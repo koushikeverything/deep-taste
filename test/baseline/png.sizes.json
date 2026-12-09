@@ -1,0 +1,22 @@
+{
+  "site/desktop-1.png": "1440×900",
+  "site/hover-1-hover.png": "315×184",
+  "site/hover-1-rest.png": "315×184",
+  "site/hover-2-hover.png": "305×172",
+  "site/hover-2-rest.png": "305×172",
+  "site/phone-1.png": "780×1688",
+  "site/phone-2.png": "780×1688",
+  "image/grid.png": "100×100",
+  "ok/application.png": "960×288",
+  "ok/fonts.png": "1120×646",
+  "ok/palette.png": "1280×508",
+  "ok/primary-button.png": "1120×366",
+  "ok/reveal.png": "960×480",
+  "ok/signature.png": "1920×792",
+  "ok/type-scale.png": "1440×544",
+  "bad/fonts.png": "1120×646",
+  "bad/palette.png": "1280×508",
+  "bad/primary-button.png": "1120×366",
+  "bad/signature.png": "1920×792",
+  "bad/type-scale.png": "1440×552"
+}

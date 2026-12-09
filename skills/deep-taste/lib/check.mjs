@@ -1,0 +1,78 @@
+// @ts-check
+// The gate on a built canvas, and single screenshots of a page or file.
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
+import { CHECK } from './page.mjs'
+
+/** @param {string} target a URL, or a file path with an optional ?query @param {string} out png @param {number} w @param {number} h @param {boolean} full */
+export async function shot(target, out, w, h, full) {
+  let url = target
+  if (!/^[a-z]+:\/\//i.test(target)) {
+    const [path, query] = target.split('?')
+    url = pathToFileURL(resolve(path)).href + (query ? '?' + query : '')
+  }
+  await withPage(async (send, events, errors) => {
+    await viewport(send, w, h, false, 2)
+    await go(send, events, url)
+    await sleep(1500)
+    if (full) {
+      const size = await evaluate(send, `({ w: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), h: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, document.body.firstElementChild?.getBoundingClientRect().height || 0) })`)
+      await screenshot(send, out, { x: 0, y: 0, width: Math.min(size.w, 4000), height: Math.min(size.h, 8000) })
+    } else await screenshot(send, out)
+    console.log(out + (errors.length ? '\nConsole errors and warnings:\n' + errors.join('\n') : '\nNo console errors.'))
+  })
+}
+
+/** The gate before a canvas is done: prints problems (exit 1) and warnings, then shoots every piece alone. @param {string} file index.html @param {string} out folder */
+export async function check(file, out) {
+  mkdirSync(out, { recursive: true })
+  const url = pathToFileURL(resolve(file)).href
+  let failed = false
+  await withPage(async (send, events, errors) => {
+    await viewport(send, 1440, 900)
+    await go(send, events, url + '?check')
+    const r = await evaluate(send, CHECK)
+    const shots = []
+    for (const it of r.items) {
+      await viewport(send, Math.max(it.w, 320), 900, false, 2)
+      await go(send, events, `${url}?solo=${encodeURIComponent(it.id)}`)
+      await sleep(900)
+      let box = await evaluate(send, `(() => { const r = document.querySelector('.tc-frame').getBoundingClientRect(); return { x: r.x, y: r.y, width: Math.ceil(r.width), height: Math.ceil(r.height) } })()`)
+      if (box.height > 900) {
+        // a tall item gets a viewport as tall as itself, so nothing is cut at the fold
+        await viewport(send, Math.max(it.w, 320), box.height, false, 2)
+        await sleep(300)
+        box = await evaluate(send, `(() => { const r = document.querySelector('.tc-frame').getBoundingClientRect(); return { x: r.x, y: r.y, width: Math.ceil(r.width), height: Math.ceil(r.height) } })()`)
+      }
+      const f = join(out, `${it.id}.png`)
+      await screenshot(send, f, box)
+      shots.push(f)
+    }
+    const errs = [...new Set(errors)]
+    errs.forEach((e) => r.problems.push('Console: ' + e))
+    // the source may sit beside the canvas as source.<ext>, shown whole in one Source piece only;
+    // no other piece uses it or a crop of it, and no other picture file ships
+    const dir = dirname(resolve(file)), pic = /\.(png|jpe?g|webp|gif|avif|heic|tiff?|bmp|mp4|mov|webm)$/i, own = /^source\.[a-z0-9]+$/i
+    const html = readFileSync(resolve(file), 'utf8')
+    const extra = readdirSync(dir).filter((n) => pic.test(n) && !own.test(n))
+    const kept = readdirSync(dir).filter((n) => own.test(n))
+    if (kept.length && !(existsSync(join(dir, '.gitignore')) && /source\.\*|source\./.test(readFileSync(join(dir, '.gitignore'), 'utf8')))) r.problems.push('Add a .gitignore beside the canvas with “source.*”: the source is someone else’s work, kept for comparison, never committed.')
+    if (extra.length) r.problems.push('Picture files beside the canvas (' + extra.join(', ') + '): crops and other pictures stay in <tmp>; every picture in a piece is drawn.')
+    const used = (t) => [...t.matchAll(/(?:src=|url\()\s*["']?([^"')\s>]+)|['"]([^'"\s]+\.(?:png|jpe?g|webp|gif|avif))['"]/gi)].map((m) => m[1] || m[2]).filter((u) => u && pic.test(u) && !/^(https?:|data:)/.test(u))
+    for (const m of html.matchAll(/<template\b[^>]*\bid="([^"]+)"[^>]*\bdata-name="([^"]*)"[^>]*>([\s\S]*?)<\/template>/g)) {
+      const refs = used(m[3]); if (!refs.length) continue
+      if (!/^Source\b/i.test(m[2])) r.problems.push(m[1] + ' uses ' + refs.join(', ') + ': only the “Source · …” piece shows the source, whole; other pieces draw their pictures.')
+    }
+    for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) for (const u of used(m[1])) r.problems.push('A script loads ' + u + ': pieces draw their pictures; never crop the source.')
+    if (r.app && !existsSync(join(dir, 'coverage.md'))) r.problems.push('The header has a Screens: line but there is no coverage.md beside the canvas: write the map with what was captured, what was skipped and why.')
+    if (r.app && existsSync(join(dir, 'coverage.md')) && /\b(TODO|unvisited)\b/i.test(readFileSync(join(dir, 'coverage.md'), 'utf8'))) r.problems.push('coverage.md still has TODO or unvisited rows: visit them, or mark them skipped with a reason.')
+    failed = r.problems.length > 0
+    console.log(`${r.title} · ${r.items.length} items`)
+    console.log(r.problems.length ? '\nFix:\n' + r.problems.map((p) => '- ' + p).join('\n') : '\nNo problems.')
+    if (r.warnings.length) console.log('\nLook at:\n' + r.warnings.map((p) => '- ' + p).join('\n'))
+    console.log('\nEach item alone at 1:1 (2x), to compare with the source:\n' + shots.join('\n'))
+  })
+  if (failed) process.exitCode = 1
+}

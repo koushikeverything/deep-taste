@@ -6,10 +6,21 @@
     "target": "es2022",
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "lib": ["es2022", "dom", "dom.iterable"],
-    "types": ["node"],
+    "lib": [
+      "es2022",
+      "dom",
+      "dom.iterable"
+    ],
+    "types": [
+      "node"
+    ],
     "strict": false,
     "skipLibCheck": true
   },
-  "include": ["skills/deep-taste/lib/**/*", "skills/deep-taste/page/**/*", "skills/deep-taste/measure.mjs"]
+  "include": [
+    "skills/deep-taste/lib/**/*",
+    "skills/deep-taste/page/**/*",
+    "skills/deep-taste/measure.mjs",
+    "types/**/*"
+  ]
 }
