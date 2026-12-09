@@ -1,6 +1,10 @@
 ---
 name: deep-taste
-description: 'Turn a whole product, public site or logged-in app, into a canvas of its taste in real code: palette, fonts, type scale, signature moment and every key element and state, for an agent to build from. It opens a real Chrome, lets the user sign in, maps the product from its help docs and sitemap, then uses it screen by screen like a person would. Also works on a single page, image, video or app screenshot. Use when asked to extract, capture or study a product''s or site''s style, design system or "taste", to cover a whole app or every page, or to build "in the style of" something; and when building with a canvas already in taste/.'
+description: 'Turn a whole product, public site or logged-in app, into a canvas of its taste in real code: palette, fonts, type scale, signature moment, every key element and its states (hover, focus, pressed, inputs, disabled), light and dark themes, plus design-token files (DTCG tokens.json, a Tailwind v4 theme) to reuse it elsewhere. It opens a real Chrome, lets the user sign in, maps the product from its docs and sitemap, then uses it screen by screen like a person would. Also works on a single page, image, video or app screenshot. Use when asked to extract, capture or study a product''s or site''s style, design system or "taste", to cover a whole app or every page, to get its dark mode or focus states, to export its tokens, or to build "in the style of" something; and when building with a canvas already in taste/. Not for cloning a site''s pages and layout (clone-it) or reading Figma variables (Figma).'
+license: MIT
+metadata:
+  version: "1.1.0"
+  forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
 # Deep taste
@@ -19,6 +23,7 @@ logged-in app, an image, a video, a PDF, a photo of an object, code you have.
 taste/<source-slug>/index.html   values (:root) + rules (header) + one <template> per piece
 taste/<source-slug>/canvas.js    copied from canvas/, never edited
 taste/<source-slug>/coverage.md  whole product only: every area, captured or skipped and why
+taste/<source-slug>/tokens.json  the values as design tokens (DTCG), + tailwind.theme.css; from `M tokens`
 ```
 
 `taste/` at the repo root unless the user names a folder. A canvas that exists for the source is
@@ -45,7 +50,7 @@ Unsure: ask once, in a line, whether to cover one page or the whole product.
 
 | Source | Do |
 | --- | --- |
-| **URL** | `M site <url> <tmp>` → desktop slices, phone screens, hover states of the first screen's actions (rest and hovered, with their transition), and a digest of what renders: fonts, type styles by use with samples, ink and fills, borders, radii, shadows, gradients, spacing, widths, transitions, the keyframes the page really uses, root variables. It declines an obvious consent banner first (accepts only if there is no decline). Look at every image, then read the digest. |
+| **URL** | `M site <url> <tmp>` → desktop slices, phone screens, and a digest of what renders: fonts, type styles by use with samples, ink and fills, borders, radii, shadows, gradients, spacing, widths, transitions, the keyframes the page really uses, root variables. **States** of the first screen's actions (`--states 4`): `state-<i>-rest|hover|focus|press.png` with each one's transition, focus reached by Tab; one safe field at rest, focused and typed (`input-*.png`); disabled controls (`disabled-<i>.png`). **Dark theme** (`--themes light,dark`, the default): if the page changes under `prefers-color-scheme: dark`, `digest.dark.json`, `desktop-dark-<n>.png` and `digest.diff.md` (what changes, light → dark); if not, it says so and writes none. `digest.json` is always light. It declines an obvious consent banner first (accepts only if there is no decline). Look at every image, then read the digest and the diff. |
 | **Image** | `M image <file> <tmp>` → palette with shares, and `grid.png`: the image with a labelled pixel grid. Read sizes off it; zoom with `M crop <file> x,y,w,h <out.png>`; exact colours with `M pick <file> x,y …`. |
 | **Video** | `ffmpeg -i <in> -vf fps=10 <tmp>/f-%03d.png`; measure stills as images; timing from frame numbers (6 frames at 10 fps = 600 ms). |
 | **Code you have** | Read the values from the files: they beat any measurement. |
@@ -152,6 +157,10 @@ Then `E close R`. Ask the user whether to keep the saved sign-in for next time; 
 **Values** go in `:root` in `<head>`, named by role, never by the source: `--taste-ground`,
 `--taste-ink`, `--taste-ink-soft`, `--taste-line`, `--taste-accent`, `--taste-sans`,
 `--taste-radius`, `--taste-ease`. Four to twelve. Pieces use them, so a builder lifts them in one go.
+Write colours as hex, `rgb()` or `oklch()`, sizes in `px` or `rem`, times in `ms`: those export
+as tokens. When `digest.diff.md` is not empty, add the dark values after the light block, same
+names, only the ones that change:
+`@media (prefers-color-scheme: dark) { :root { --taste-ink: #ededed; … } }`.
 
 **Rules** go in the header of `index.html`, before any piece:
 
@@ -295,10 +304,15 @@ type, line height and tracking, ink levels, hairlines and radii, spacing, states
 when, apart from the words, the two are interchangeable. The Application piece has no source:
 check it against the rules instead, one by one.
 
+Last, `M tokens taste/<slug>/index.html` writes beside the canvas `tokens.json` (W3C design
+tokens), `tailwind.theme.css` (a Tailwind v4 theme: `@import` it after `tailwindcss`), and, when
+there are dark values, `tokens.dark.json` and `taste.resolver.json`. Values it can't type (an `em`
+length, say) it names and leaves out of `tokens.json`; they stay in the Tailwind file.
+
 ## 6. Open and report
 
 `open taste/<slug>/index.html` (`xdg-open` on Linux, `start` on Windows). Reply in under 12 lines:
-the path, the Feels line, the palette in a line, the fonts, the other pieces, font swaps, what was
+the path, the Feels line, the palette in a line, the fonts, the other pieces, the token files, font swaps, what was
 read by eye or could not be captured, for a whole product the coverage (areas snapped / skipped,
 and the biggest skips), and the prompt to use it: `use the taste in taste/<slug> to
 build …`.
@@ -311,7 +325,9 @@ and the pieces of the kinds the work needs.`
 
 When work should follow a canvas in `taste/`: read its `:root` values and header first, then
 Palette, Fonts, Type scale and Signature, the elements the work needs, and the Application piece.
-Copy the values block as is, reuse the pieces' CSS directly, and hold every rule and Avoid. Where
+Copy the values block as is, reuse the pieces' CSS directly, and hold every rule and Avoid. In
+another project, use `tokens.json` or `@import` `tailwind.theme.css` (utilities like `text-ink`,
+`rounded-taste` then follow light and dark on their own). Where
 the canvas is silent, choose what the Application piece would. Never bring in the source's name,
 words or pictures.
 
@@ -326,6 +342,7 @@ words or pictures.
   product with it the same way (the user signs in, read-only, the map and its statuses), read the
   values from the pages' CSS and computed styles, and say that `E` did not run.
 - **Check:** read the file against the list in step 5 yourself, and say that `check` did not run.
+- **Tokens:** `M tokens` needs only Node; it never starts Chrome.
 
 ## The canvas
 
