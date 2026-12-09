@@ -43,8 +43,8 @@
     <div class="st done">1<b>Idea</b></div>
     <div class="st done">2<b>Defined</b></div>
     <div class="st done">3<b>Designed</b></div>
-    <div class="st done now">4<b>Built</b></div>
-    <div class="st">5<b>Checked</b></div>
+    <div class="st done">4<b>Built</b></div>
+    <div class="st done now">5<b>Checked</b></div>
     <div class="st">6<b>Shipped</b></div>
     <div class="st">7<b>Published</b></div>
     <div class="st">8<b>Learned</b></div>
@@ -78,6 +78,17 @@
     <p>Caught along the way: the checker's garbled message (fixed), and screenshots of blurry glows that Chrome renders slightly differently each run (tests now account for it).</p>
   </div>
 
+  <div class="card">
+    <h3>✅ Checked: three independent reviews, real routing tests, and the fixes they led to</h3>
+    <p><b>Reviews:</b> three separate reviewers, given the files and not the builder's reasoning, looked at spec rules, at how reliably Claude picks the skill, and at security. Nothing blocking, but four serious findings, all fixed and retested:</p>
+    <p><b>Pressing really can't do anything now.</b> The old press blocked the click, but a page could still react to the mouse going down, and a form could still submit. "Pressed" is now drawn by Chrome itself, with no mouse event at all. A test page counts every event and proves zero fired, through the real command.</p>
+    <p><b>Text from websites can't pose as instructions.</b> Page titles, sample text and variables are now one line each, length-capped and quoted, under a line saying they're data. Before, a page could put a fake "instructions" heading into Claude's reading.</p>
+    <p><b>Claude picks the skill for how people actually ask.</b> "Make our settings screen look like Raycast's" and "build our pricing page in vercel.com's style" are now covered. The test runs real Claude sessions with clone-it, koushik and Figma loaded beside it: 17 requests, 51 of 51 right, including six that belong elsewhere or need no skill at all.</p>
+    <p><b>A hidden bug from the original script:</b> run through a linked folder, which is how your installed copy will point at this repo, every command silently did nothing. Fixed and tested.</p>
+    <p>Also tightened: which form fields may get sample text (no password, card, code or sign-in fields, nor any field in the same form as one), token export (refuses values that could load outside files), clearer errors, and no hang when the browser is missing or broken.</p>
+    <p class="muted">Produced: docs/checks/2026-12-09-loop1.md, with raw logs. 61 of 61 tests pass, the type check is clean, plugin validation passes. Evals cost about $27.</p>
+  </div>
+
   <h2>Leverage picture: hybrid</h2>
   <p>Some of the need is already covered by what you have. The rest gets built.</p>
   <table>
@@ -91,18 +102,28 @@
   </table>
 
   <h2>Decisions waiting on you</h2>
-  <div class="card"><p>None right now. The next decisions come at ship: creating your GitHub repo, and linking the installed skill to this repo.</p></div>
+  <div class="card">
+    <p><b>Coming at ship (not yet):</b></p>
+    <p>1. <b>Link your installed skill to this repo.</b> Right now <code>~/.claude/skills/deep-taste</code> is the older copy, so your sessions still use the old version. Ship will offer to back it up and replace it with a link to <code>skills/deep-taste</code> here. A link means future fixes reach your sessions without copying.</p>
+    <p>2. <b>Create the GitHub repo and push.</b> That's yours to do. Ship gets everything ready, including the README.</p>
+    <p class="muted">Optional, any time: install the official skill validator (from the agentskills project) to run its check too. The package that shares its name on npm is someone else's, so it wasn't used.</p>
+  </div>
 
   <h2>What the system learned</h2>
-  <div class="card"><p class="muted">Nothing yet. Learnings are recorded after the build.</p></div>
+  <div class="card">
+    <p>Nine lessons are queued for the knowledge base (check report, last section). Three worth knowing:</p>
+    <p>• Blocking a click isn't the same as "nothing happens": pages react to the mouse going down too. Draw pressed states instead of pressing.</p>
+    <p>• Routing tests need room: Claude often looks around the folder before choosing a skill, and a two-step cap hid that.</p>
+    <p>• A validator check in the knowledge pack has gone stale on the current Claude Code version, so the pack needs an update.</p>
+  </div>
 
   <h2>Recommended next action</h2>
   <div class="card">
-    <p><b>✅ Check</b> (<code>/koushik-jr:check</code>). Three independent reviewers (spec rules, how reliably Claude picks the skill, security), plus the full test and validation suite. No input from you is needed.</p>
+    <p><b>📦 Ship</b> (<code>/koushik-jr:ship</code>). A fresh test run, the README with install steps, matching version numbers, clean commits, and the repo prepared for GitHub. It stops before publishing, and asks you before touching your installed copy.</p>
   </div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>About 4 of 8 stages done. The build is complete; next come independent review, then packaging. Roughly 2 decisions (creating your GitHub repo, linking the installed skill) from a published, working skill.</p></div>
+  <div class="card"><p>5 of 8 stages done. Built and independently checked; packaging is next. Two decisions away from a published, working skill: linking your installed copy, and creating the GitHub repo. A first real run on a live site you care about is the best early test after that.</p></div>
 
   <h2>Command guide</h2>
   <table>
