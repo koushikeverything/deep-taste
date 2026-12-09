@@ -1,0 +1,8 @@
+target: agent-skill
+ecosystem: claude
+state: defined
+artifact_paths:
+  root: skills/deep-taste
+docs_root: docs
+tracker:
+  path: docs/tracker.html
