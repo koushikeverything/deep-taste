@@ -1,0 +1,16 @@
+{
+  "name": "deep-taste-dev",
+  "private": true,
+  "type": "module",
+  "description": "Development harness for the deep-taste skill. The skill itself (skills/deep-taste) has no dependencies.",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "@types/node": "26.6.11",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2"
+  }
+}
