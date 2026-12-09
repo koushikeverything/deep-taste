@@ -42,8 +42,8 @@
   <div class="rail">
     <div class="st done">1<b>Idea</b></div>
     <div class="st done">2<b>Defined</b></div>
-    <div class="st done now">3<b>Designed</b></div>
-    <div class="st">4<b>Built</b></div>
+    <div class="st done">3<b>Designed</b></div>
+    <div class="st done now">4<b>Built</b></div>
     <div class="st">5<b>Checked</b></div>
     <div class="st">6<b>Shipped</b></div>
     <div class="st">7<b>Published</b></div>
@@ -68,6 +68,16 @@
     <p class="muted">Produced: docs/design/2026-12-09-loop1.md (9 build steps).</p>
   </div>
 
+  <div class="card">
+    <h3>🔨 Built: nine steps, each tested before the next</h3>
+    <p><b>Dark mode:</b> measuring a page now checks it in light and dark automatically. If the dark theme differs, you get its values, screenshots and a plain list of what changes.</p>
+    <p><b>States:</b> every key button and link is shot at rest, hovered, keyboard-focused and pressed, plus one form field (empty, focused, typed in) and any disabled controls.</p>
+    <p><b>Token export:</b> one command turns a finished canvas into the standard design-token file and a Tailwind v4 theme. A real Tailwind build from it was tested.</p>
+    <p><b>Safe to change:</b> the 640-line script is now small modules with type checking and 48 automated tests. Before the split, a recording of the old script's exact output was made, and the new code was proven to produce the same results.</p>
+    <p><b>Safety proven by tests, not promises:</b> pressing a button for a screenshot never actually clicks it, and typing never touches password or card fields and never submits a form.</p>
+    <p>Caught along the way: the checker's garbled message (fixed), and screenshots of blurry glows that Chrome renders slightly differently each run (tests now account for it).</p>
+  </div>
+
   <h2>Leverage picture: hybrid</h2>
   <p>Some of the need is already covered by what you have. The rest gets built.</p>
   <table>
@@ -88,11 +98,11 @@
 
   <h2>Recommended next action</h2>
   <div class="card">
-    <p><b>🔨 Build</b> (<code>/koushik-jr:build</code>). Nine steps, each checked before the next. First the test tooling and a recorded baseline, then the split, tests, bug fix, dark mode, states, tokens and the instructions. No input from you is needed.</p>
+    <p><b>✅ Check</b> (<code>/koushik-jr:check</code>). Three independent reviewers (spec rules, how reliably Claude picks the skill, security), plus the full test and validation suite. No input from you is needed.</p>
   </div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>About 3 of 8 stages done. Roughly 2 decisions (repo creation, install link) and 9 build steps from a published, working skill.</p></div>
+  <div class="card"><p>About 4 of 8 stages done. The build is complete; next come independent review, then packaging. Roughly 2 decisions (creating your GitHub repo, linking the installed skill) from a published, working skill.</p></div>
 
   <h2>Command guide</h2>
   <table>
