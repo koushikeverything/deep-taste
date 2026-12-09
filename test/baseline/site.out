@@ -61,10 +61,18 @@ media: 0 img, 0 svg, 0 video, 0 canvas
 
 
 Hover, before and after (element · its transition):
-<OUT>/hover-1-rest.png
-<OUT>/hover-1-hover.png  "Get started" · background-color 0.12s ease-out
-<OUT>/hover-2-rest.png
-<OUT>/hover-2-hover.png  "Read the docs" · no transition
+<OUT>/state-1-rest.png
+<OUT>/state-1-hover.png  "Get started" · background-color 0.12s ease-out
+<OUT>/state-2-rest.png
+<OUT>/state-2-hover.png  "Read the docs" · no transition
+
+Focus, press, fields and disabled controls:
+<OUT>/state-1-focus.png  focus reached by Tab
+<OUT>/state-1-press.png  held down, released off it, click blocked
+<OUT>/state-2-focus.png  focus reached by Tab
+<OUT>/state-2-press.png  held down, released off it, click blocked
+No field safe to type into on this page: no input shots.
+No disabled controls on this page.
 
 Screens (900px desktop page; 1 slices of 900px):
 <OUT>/desktop-1.png

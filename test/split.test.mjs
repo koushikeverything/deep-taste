@@ -42,7 +42,8 @@ test('A-01: site on basic.html — digest.json, digest.md, stdout and every PNG 
   assert.equal(norm(readFileSync(join(out, 'digest.json'), 'utf8'), out), base('digest.json'))
   assert.equal(norm(readFileSync(join(out, 'digest.md'), 'utf8'), out), base('digest.md'))
   assert.equal(norm(r.out + r.err, out), base('site.out'))
-  for (const f of readdirSync(out).filter((f) => f.endsWith('.png'))) assert.equal(sha(join(out, f)), hashes['site/' + f], f)
+  // every PNG the original wrote is still written, byte for byte (state-*.png are new, from U7)
+  for (const k of Object.keys(hashes).filter((k) => k.startsWith('site/'))) assert.equal(sha(join(out, k.slice(5))), hashes[k], k)
 })
 
 test('A-01: image on palette.png — palette.json, stdout and grid.png match the baseline', { skip: needsChrome }, () => {

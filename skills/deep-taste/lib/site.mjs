@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { digestMarkdown } from './digest-format.mjs'
 import { CONSENT, DIGEST, ROOTVARS, SETTLE } from './page.mjs'
-import { hoverShots } from './states.mjs'
+import { hoverShots, stateShots } from './states.mjs'
 import { diffMarkdown, digestsDiffer } from './themes.mjs'
 
 /** @param {import('./chrome.mjs').Send} send @param {'light' | 'dark'} theme */
@@ -14,9 +14,9 @@ const scheme = (send, theme) => send('Emulation.setEmulatedMedia', { features: [
 /**
  * @param {string} url
  * @param {string} out folder
- * @param {{ themes?: string[] }} [opts] themes: ['light'] or ['light', 'dark'] (default)
+ * @param {{ themes?: string[], states?: number }} [opts] themes: ['light'] or ['light', 'dark'] (default); states: how many actions to shoot (default 4)
  */
-export async function site(url, out, { themes = ['light', 'dark'] } = {}) {
+export async function site(url, out, { themes = ['light', 'dark'], states = 4 } = {}) {
   mkdirSync(out, { recursive: true })
   await withPage(async (send, events) => {
     await viewport(send, 1440, 900)
@@ -36,12 +36,17 @@ export async function site(url, out, { themes = ['light', 'dark'] } = {}) {
       await screenshot(send, f, { x: 0, y: i * 900, width: 1440, height: Math.min(900, height - i * 900) })
       files.push(f)
     }
-    const hovers = await hoverShots(send, out)
+    const hovers = await hoverShots(send, out, { count: states, states: true })
     const digest = await evaluate(send, DIGEST)
     const lightVars = themes.includes('dark') ? await evaluate(send, ROOTVARS) : null // read-only: changes no output
     writeFileSync(join(out, 'digest.json'), JSON.stringify(digest, null, 2))
     const md = digestMarkdown(digest)
     writeFileSync(join(out, 'digest.md'), md)
+    // focus, press, a field and disabled controls: after the digest, so they cannot change it
+    const more = await stateShots(send, out, async () => {
+      await go(send, events, url)
+      await sleep(1500)
+    })
 
     await viewport(send, 390, 844, true, 2)
     await go(send, events, url)
@@ -55,6 +60,7 @@ export async function site(url, out, { themes = ['light', 'dark'] } = {}) {
     console.log(md)
     if (consent) console.log(`\nClicked "${consent}" on a consent banner before capturing.`)
     if (hovers.length) console.log('\nHover, before and after (element · its transition):\n' + hovers.join('\n'))
+    console.log('\nFocus, press, fields and disabled controls:\n' + more.join('\n'))
     console.log(`\nScreens (${height}px desktop page; ${slices} slices of 900px${height > slices * 900 ? ', rest not captured' : ''}):\n` + files.join('\n'))
     console.log(`Digest: ${join(out, 'digest.json')}`)
 
