@@ -7,6 +7,7 @@
 //   node measure.mjs crop  <file> x,y,w,h <out.png> [--zoom 4]   a region enlarged, grid in source pixels
 //   node measure.mjs pick  <file> x,y [x,y …]          exact colours at points
 //   node measure.mjs check <index.html> [<dir>]        the gate: problems to fix, then every piece alone
+//   node measure.mjs tokens <index.html>                tokens.json (DTCG), tailwind.theme.css, and dark files when the canvas has them
 //   node measure.mjs shot  <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]
 //
 // deep-taste: explore.mjs imports the in-page probes (page/*.js via lib/page.mjs) (DIGEST, SETTLE, CONSENT, hoverShots…)
@@ -28,6 +29,7 @@ import { CONSENT, DIGEST, SETTLE } from './lib/page.mjs'
 import { site } from './lib/site.mjs'
 import { hoverShots } from './lib/states.mjs'
 import { parseThemes } from './lib/themes.mjs'
+import { tokens } from './lib/tokens.mjs'
 
 export { findChrome, sleep, timeout, evaluate, screenshot, viewport, hoverShots, digestMarkdown, SETTLE, DIGEST, CONSENT }
 
@@ -49,9 +51,10 @@ try {
   else if (cmd === 'crop' && a && b && rest[0] && !rest[0].startsWith('--')) await crop(resolve(a), b, resolve(rest[0]), flag('zoom', 4))
   else if (cmd === 'pick' && a && b) await pick(resolve(a), [b, ...rest])
   else if (cmd === 'check' && a) await check(a, resolve(b ?? join(tmpdir(), 'taste-check')))
+  else if (cmd === 'tokens' && a) tokens(resolve(a))
   else if (cmd === 'shot' && a && b) await shot(a, resolve(b), flag('w', 1440), flag('h', 900), rest.includes('--full'))
   else {
-    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
+    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] | tokens <index.html> | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
     process.exit(cmd ? 1 : 0)
   }
 } catch (e) {

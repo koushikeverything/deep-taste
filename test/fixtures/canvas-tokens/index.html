@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Taste · Token fixture</title>
+<style>
+  /* The canvas around the pieces, never the pieces themselves. */
+  :root { --canvas: #e9e9ec; --canvas-ink: #6e6e73; }
+  /* The taste's values, named by role. */
+  :root {
+    --taste-ground: #fafaf9;
+    --taste-ink: #111;
+    --taste-ink-soft: rgba(17, 17, 17, 0.6);
+    --taste-line: #e7e5e4;
+    --taste-accent: oklch(0.62 0.19 259);
+    --taste-focus: var(--taste-accent);
+    --taste-sans: "Inter Tight", system-ui, sans-serif;
+    --taste-radius: 6px;
+    --taste-radius-lg: 0.75rem;
+    --taste-ease: cubic-bezier(.2,.8,.2,1);
+    --taste-fast: 120ms;
+    --taste-weight-strong: 500;
+    --taste-tracking: -0.01em;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --taste-ground: #0b0b0c;
+      --taste-ink: #ededed;
+      --taste-line: rgb(255 255 255 / 8%);
+      --taste-accent: oklch(0.7 0.17 259);
+      --taste-radius: 6px;
+    }
+  }
+</style>
+</head>
+<body>
+<template id="palette" data-name="Palette · token fixture" data-w="400"><style>:host { display: block; background: var(--taste-ground); }</style><p>Tokens only.</p></template>
+</body>
+</html>
