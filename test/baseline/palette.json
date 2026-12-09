@@ -1,0 +1,28 @@
+{
+  "size": [
+    100,
+    100
+  ],
+  "palette": [
+    {
+      "hex": "#0b0b0c",
+      "share": 60,
+      "lum": 4,
+      "sat": 8
+    },
+    {
+      "hex": "#3b82f6",
+      "share": 30,
+      "lum": 48,
+      "sat": 76
+    },
+    {
+      "hex": "#f5f5f4",
+      "share": 10,
+      "lum": 96,
+      "sat": 0
+    }
+  ],
+  "light": 10,
+  "dark": 60
+}

@@ -1,0 +1,8 @@
+<ROOT>/test/fixtures/palette.png · 100×100 · 10% light, 60% dark pixels
+hex       share  lum  sat
+#0b0b0c     60%    4    8
+#3b82f6     30%   48   76
+#f5f5f4     10%   96    0
+
+<OUT>/grid.png
+100×100 px; a line every 20 px, labelled in the image's own pixels.
