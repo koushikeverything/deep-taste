@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>deep-taste · build tracker</title>
+<style>
+  :root { --bg:#fbfaf8; --ink:#1d1c1a; --soft:#6b6863; --line:#e4e1dc; --card:#ffffff; --accent:#2f6f5e; --warn:#a15c12; --now:#2f6f5e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141413; --ink:#ecebe8; --soft:#9c9993; --line:#2c2b29; --card:#1c1b1a; --accent:#7cc2ab; --warn:#e3a25a; --now:#7cc2ab; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:24px; margin:0 0 4px; letter-spacing:-0.01em; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--soft); margin:36px 0 12px; font-weight:600; }
+  .sub { color:var(--soft); margin:0; }
+  .rail { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin-top:20px; }
+  .st { border:1px solid var(--line); border-radius:8px; padding:8px 6px; font-size:12px; text-align:center; background:var(--card); color:var(--soft); }
+  .st b { display:block; font-size:11px; font-weight:500; }
+  .st.done { color:var(--ink); border-color:var(--accent); }
+  .st.done b::before { content:"✓ "; color:var(--accent); }
+  .st.now { outline:2px solid var(--now); outline-offset:1px; color:var(--ink); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:10px; }
+  .card h3 { margin:0 0 6px; font-size:15px; }
+  .card p { margin:4px 0; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--soft); font-weight:500; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; border:1px solid var(--line); }
+  .ok { color:var(--accent); border-color:var(--accent); }
+  .part { color:var(--warn); border-color:var(--warn); }
+  .muted { color:var(--soft); }
+  code { font:12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  @media (max-width:640px) { .rail { grid-template-columns:repeat(4,1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>deep-taste — loop 1</h1>
+  <p class="sub">Making your taste-extraction skill capture dark mode and interaction states, export reusable token files, and become safe to change. Updated 2026-12-09.</p>
+
+  <h2>Stage</h2>
+  <div class="rail">
+    <div class="st done">1<b>Idea</b></div>
+    <div class="st done now">2<b>Defined</b></div>
+    <div class="st">3<b>Designed</b></div>
+    <div class="st">4<b>Built</b></div>
+    <div class="st">5<b>Checked</b></div>
+    <div class="st">6<b>Shipped</b></div>
+    <div class="st">7<b>Published</b></div>
+    <div class="st">8<b>Learned</b></div>
+  </div>
+
+  <h2>What happened so far</h2>
+  <div class="card">
+    <h3>🗂 Defined: what to build, and what not to</h3>
+    <p>A 15-task improvement plan written for the original <i>extract-taste</i> was matched against your own fork, <i>deep-taste</i>. The fork already had about a quarter of the plan in some form. So this loop builds only what's missing and doesn't redo what you have.</p>
+    <p>Decided: improve the fork, in a new repo at <code>~/Documents/deep-taste</code>. Do the six high-priority tasks first. It ends up on a GitHub repo of yours.</p>
+    <p>A baseline copy of the skill, exactly as installed, is committed first. That lets "the split changed nothing" be proven byte for byte later.</p>
+    <p class="muted">Produced: SPEC.md (7 requirements, 7 acceptance checks, 6 edge cases), the leverage manifest, project config.</p>
+  </div>
+
+  <h2>Leverage picture: hybrid</h2>
+  <p>Some of the need is already covered by what you have. The rest gets built.</p>
+  <table>
+    <tr><th>Capability</th><th>Status</th><th>What closes the gap</th></tr>
+    <tr><td>No broken links outside the skill folder</td><td><span class="pill ok">already done</span></td><td>Nothing to do. The fork fixed it.</td></tr>
+    <tr><td>Dark theme capture</td><td><span class="pill part">partial</span></td><td>Only by hand, per screen, on the whole-app walk. Build: automatic light and dark passes for one-page measuring.</td></tr>
+    <tr><td>Focus, pressed, input, disabled states</td><td><span class="pill part">partial</span></td><td>Only one control at a time, on the walk. Build: real keyboard focus, press, inputs and disabled on one-page measuring.</td></tr>
+    <tr><td>Token files for other projects</td><td><span class="pill">missing</span></td><td>Build: <code>tokens.json</code> (the standard design-token format) and a Tailwind theme file.</td></tr>
+    <tr><td>Automated tests</td><td><span class="pill">missing</span></td><td>Build, with Node's own test runner (no extra packages).</td></tr>
+    <tr><td>Type checker and Tailwind, for the checks</td><td><span class="pill">missing</span></td><td>Development-only installs in the repo, as you chose. The skill itself stays dependency-free.</td></tr>
+  </table>
+
+  <h2>Decisions waiting on you</h2>
+  <div class="card"><p>None right now. The next decisions come at ship: creating your GitHub repo, and linking the installed skill to this repo.</p></div>
+
+  <h2>What the system learned</h2>
+  <div class="card"><p class="muted">Nothing yet. Learnings are recorded after the build.</p></div>
+
+  <h2>Recommended next action</h2>
+  <div class="card">
+    <p><b>🗂 Design</b> (<code>/koushik-jr:design</code>). Lay out the new file structure, the exact new commands and flags, how the skill's description should change so it's reached for at the right moments, and the safety rules for keyboard and typing input. No input from you is needed.</p>
+  </div>
+
+  <h2>Distance to published</h2>
+  <div class="card"><p>About 2 of 8 stages done. Roughly 2 decisions (repo creation, install link) and 6–8 build steps from a published, working skill.</p></div>
+
+  <h2>Command guide</h2>
+  <table>
+    <tr><th>Command</th><th>What it does</th></tr>
+    <tr><td><code>/koushik-jr:jr</code></td><td>Runs the stages in order from wherever things stand, and stops before publishing</td></tr>
+    <tr><td><code>/koushik-jr:define</code></td><td>Decides what to build, and whether anything existing already covers it</td></tr>
+    <tr><td><code>/koushik-jr:design</code></td><td>Lays out the files, commands and description before any code</td></tr>
+    <tr><td><code>/koushik-jr:build</code></td><td>Builds one checked step at a time</td></tr>
+    <tr><td><code>/koushik-jr:check</code></td><td>Independent review plus the full test and validation suite</td></tr>
+    <tr><td><code>/koushik-jr:ship</code></td><td>Docs, versions and commits, ready to publish</td></tr>
+    <tr><td><code>/koushik-jr:publish</code></td><td>Your step: making it public</td></tr>
+    <tr><td><code>/koushik-jr:evolve</code></td><td>Fixes problems found after publishing</td></tr>
+    <tr><td><code>/koushik-jr:compound</code></td><td>Saves lessons so the next build starts smarter</td></tr>
+    <tr><td><code>/koushik-jr:tracker</code></td><td>Refreshes this page</td></tr>
+  </table>
+</main>
+</body>
+</html>
