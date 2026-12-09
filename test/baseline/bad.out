@@ -4,7 +4,7 @@ Fix:
 - Rule without a number: - Text column set left, sections spaced generously
 - No “Application · …” piece: the taste on an element the source does not have.
 - Duplicate id: fonts
-- “se ion  and  etting” is a large line in type-scale, signature: each piece gets its own copy, so the canvas shows more of the taste.
+- “sessions and settings” is a large line in type-scale, signature: each piece gets its own copy, so the canvas shows more of the taste.
 - Console: taste: every item needs a unique id; skipped template#fonts
 - Picture files beside the canvas (stray.png): crops and other pictures stay in <tmp>; every picture in a piece is drawn.
 

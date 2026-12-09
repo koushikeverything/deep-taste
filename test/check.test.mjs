@@ -20,3 +20,8 @@ test('R-02: canvas-bad fails with each expected problem', { skip: needsChrome },
   const got = problems(r.out)
   for (const p of want.problems) assert.ok(got.some((g) => g.includes(p)), `missing: ${p}\ngot:\n${got.join('\n')}`)
 })
+
+test('D5: a large line repeated across pieces is quoted as written ("sessions and settings")', { skip: needsChrome }, () => {
+  const r = m(['check', join(FIX, 'canvas-bad', 'index.html'), tmp()])
+  assert.ok(problems(r.out).some((g) => g.startsWith('“sessions and settings” is a large line in type-scale, signature')), r.out)
+})
