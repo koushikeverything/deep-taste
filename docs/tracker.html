@@ -89,6 +89,14 @@
     <p class="muted">Produced: docs/checks/2026-12-09-loop1.md, with raw logs. 61 of 61 tests pass, the type check is clean, plugin validation passes. Evals cost about $27.</p>
   </div>
 
+  <div class="card">
+    <h3>📦 Shipping (in progress): packaged, linked, one check left</h3>
+    <p><b>Your sessions already run the new version.</b> The old installed copy is backed up in <code>~/.claude/skill-backups/deep-taste-1.0-2026-12-09</code>. <code>~/.claude/skills/deep-taste</code> now links to this repo, so future fixes reach your sessions without copying.</p>
+    <p><b>A clean public version is ready.</b> The <code>public</code> branch is one commit with the skill, its tests, the README and the licence. It leaves out the planning, review and tracker documents, and the name of your other project. The full working history stays on <code>main</code> here, merged and complete.</p>
+    <p><b>README written:</b> what it does, how to install it, example requests, what it does and doesn't do on pages it visits (including one known limit with consent banners), and what's new in 1.1.0.</p>
+    <p><b>Still running:</b> the final test run on a clean copy of exactly what would go public. Ship is marked done only once it passes.</p>
+  </div>
+
   <h2>Leverage picture: hybrid</h2>
   <p>Some of the need is already covered by what you have. The rest gets built.</p>
   <table>
@@ -103,10 +111,17 @@
 
   <h2>Decisions waiting on you</h2>
   <div class="card">
-    <p><b>Coming at ship (not yet):</b></p>
-    <p>1. <b>Link your installed skill to this repo.</b> Right now <code>~/.claude/skills/deep-taste</code> is the older copy, so your sessions still use the old version. Ship will offer to back it up and replace it with a link to <code>skills/deep-taste</code> here. A link means future fixes reach your sessions without copying.</p>
-    <p>2. <b>Create the GitHub repo and push.</b> That's yours to do. Ship gets everything ready, including the README.</p>
-    <p class="muted">Optional, any time: install the official skill validator (from the agentskills project) to run its check too. The package that shares its name on npm is someone else's, so it wasn't used.</p>
+    <h3>Put it on GitHub (your act, after ship finishes)</h3>
+    <p><b>Plain meaning.</b> <i>Publish now:</i> create an empty GitHub repo and push the <code>public</code> branch as its main branch, so anyone can install the skill from a link. <i>Wait:</i> keep it on this computer only; you already use it yourself.</p>
+    <p><b>Why now.</b> It's the one step the system must never take for you. Making something public is a one-way door, and it needs your GitHub account.</p>
+    <p><b>Impact.</b> Publishing takes about 5 minutes, costs nothing, and makes the skill shareable and its fixes pullable. Waiting costs nothing, but the skill only exists here.</p>
+    <p><b>Recommendation:</b> publish once the final check passes. The public version has been scrubbed of internal documents and private names, and it's tested on its own.</p>
+    <p><b>Reversibility.</b> You can delete or make the repo private later, but anything public may already be copied. The repo name and README become public as soon as you push.</p>
+    <p><b>What happens next.</b> <i>Publish:</i> tell me your GitHub username so the README's install line stops saying <code>OWNER</code>, then run the push command ship gives you. <i>Wait:</i> nothing changes, and your installed skill keeps working.</p>
+  </div>
+  <div class="card">
+    <p class="muted">Decided at ship (done): back up and link your installed skill; publish the skill, tests and README only, with fresh history; merge the work into <code>main</code>.</p>
+    <p class="muted">Optional, any time: install the official skill validator (from the agentskills project) to run its check too. The npm package with the same name is someone else's.</p>
   </div>
 
   <h2>What the system learned</h2>
@@ -119,11 +134,11 @@
 
   <h2>Recommended next action</h2>
   <div class="card">
-    <p><b>📦 Ship</b> (<code>/koushik-jr:ship</code>). A fresh test run, the README with install steps, matching version numbers, clean commits, and the repo prepared for GitHub. It stops before publishing, and asks you before touching your installed copy.</p>
+    <p><b>📦 Finish ship</b> (<code>/koushik-jr:ship</code>, already under way in this session). It's waiting on the final test run of the public version, then sets READY TO PUBLISH. No input needed. After that: <b>🚀 publish</b> (<code>/koushik-jr:publish</code>), which only you can start.</p>
   </div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>5 of 8 stages done. Built and independently checked; packaging is next. Two decisions away from a published, working skill: linking your installed copy, and creating the GitHub repo. A first real run on a live site you care about is the best early test after that.</p></div>
+  <div class="card"><p>5 of 8 stages done, the 6th nearly done. Your installed skill is already on 1.1.0. Public is one step away: about 5 minutes of yours (create the repo, push) once the final test run passes, in roughly 10 minutes. After that, a first real run on a live site you care about is the best test.</p></div>
 
   <h2>Command guide</h2>
   <table>
