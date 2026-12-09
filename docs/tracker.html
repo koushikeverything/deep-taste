@@ -41,8 +41,8 @@
   <h2>Stage</h2>
   <div class="rail">
     <div class="st done">1<b>Idea</b></div>
-    <div class="st done now">2<b>Defined</b></div>
-    <div class="st">3<b>Designed</b></div>
+    <div class="st done">2<b>Defined</b></div>
+    <div class="st done now">3<b>Designed</b></div>
     <div class="st">4<b>Built</b></div>
     <div class="st">5<b>Checked</b></div>
     <div class="st">6<b>Shipped</b></div>
@@ -57,6 +57,15 @@
     <p>Decided: improve the fork, in a new repo at <code>~/Documents/deep-taste</code>. Do the six high-priority tasks first. It ends up on a GitHub repo of yours.</p>
     <p>A baseline copy of the skill, exactly as installed, is committed first. That lets "the split changed nothing" be proven byte for byte later.</p>
     <p class="muted">Produced: SPEC.md (7 requirements, 7 acceptance checks, 6 edge cases), the leverage manifest, project config.</p>
+  </div>
+
+  <div class="card">
+    <h3>🗂 Designed: the shape of every change, before any code</h3>
+    <p>Each requirement is mapped to a concrete file, command and test. The skill's description (what makes Claude reach for it) is rewritten to cover dark mode, interaction states and token export, and it's tested against 8 sample requests, 3 of which belong to other tools.</p>
+    <p>Checked against the live specs: the standard token format (2025.10) keeps dark mode in a separate "resolver" file, and Tailwind v4 needs its theme at the top level. The design follows both, so it differs from the original plan in 4 small, recorded ways.</p>
+    <p>Safety is built into the code, not just written in the instructions: typing never presses Enter or touches password or card fields, and "pressed" screenshots can't click through to anything.</p>
+    <p>Found while reading: a small bug in the canvas checker that garbles one of its messages. It gets its own fix and test.</p>
+    <p class="muted">Produced: docs/design/2026-12-09-loop1.md (9 build steps).</p>
   </div>
 
   <h2>Leverage picture: hybrid</h2>
@@ -79,11 +88,11 @@
 
   <h2>Recommended next action</h2>
   <div class="card">
-    <p><b>🗂 Design</b> (<code>/koushik-jr:design</code>). Lay out the new file structure, the exact new commands and flags, how the skill's description should change so it's reached for at the right moments, and the safety rules for keyboard and typing input. No input from you is needed.</p>
+    <p><b>🔨 Build</b> (<code>/koushik-jr:build</code>). Nine steps, each checked before the next. First the test tooling and a recorded baseline, then the split, tests, bug fix, dark mode, states, tokens and the instructions. No input from you is needed.</p>
   </div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>About 2 of 8 stages done. Roughly 2 decisions (repo creation, install link) and 6–8 build steps from a published, working skill.</p></div>
+  <div class="card"><p>About 3 of 8 stages done. Roughly 2 decisions (repo creation, install link) and 9 build steps from a published, working skill.</p></div>
 
   <h2>Command guide</h2>
   <table>
