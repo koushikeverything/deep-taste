@@ -9,11 +9,7 @@ before(() => {
   if (needsChrome) return
   const out = join(tmp(), 'site')
   const r = m(['site', fileUrl(join(FIX, 'basic.html')), out, '--themes', 'light'])
-  if (r.code !== 0) {
-    // --themes arrives in U6; until then run without it
-    const r2 = m(['site', fileUrl(join(FIX, 'basic.html')), out])
-    assert.equal(r2.code, 0, r2.err)
-  }
+  assert.equal(r.code, 0, r.err)
   d = json(join(out, 'digest.json'))
 })
 

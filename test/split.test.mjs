@@ -37,7 +37,7 @@ test('A-01: pane-probes.src.mjs regenerates pane-probes.js byte-identical', () =
 
 test('A-01: site on basic.html — digest.json, digest.md, stdout and every PNG match the baseline', { skip: needsChrome }, () => {
   const out = join(tmp(), 'site')
-  const r = m(['site', fileUrl(join(FIX, 'basic.html')), out])
+  const r = m(['site', fileUrl(join(FIX, 'basic.html')), out, '--themes', 'light']) // the dark pass (U6) only adds output
   assert.equal(r.code, 0, r.err)
   assert.equal(norm(readFileSync(join(out, 'digest.json'), 'utf8'), out), base('digest.json'))
   assert.equal(norm(readFileSync(join(out, 'digest.md'), 'utf8'), out), base('digest.md'))

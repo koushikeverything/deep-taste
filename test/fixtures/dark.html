@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Dark fixture</title>
+<style>
+  :root { --ground: #fafaf9; --ink: #111111; --line: #e7e5e4; --accent: #2563eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ground: #0b0b0c; --ink: #ededed; --line: #26262a; --accent: #3b82f6; }
+  }
+  html, body { margin: 0; }
+  body { background: var(--ground); color: var(--ink); font: 400 15px/24px system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 48px 24px; }
+  .btn { font: inherit; color: #ffffff; background: var(--accent); border: 0; border-radius: 6px; padding: 10px 16px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 24px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Two themes</h1>
+  <p>The same page under a light and a dark colour scheme.</p>
+  <button class="btn" type="button">Continue</button>
+  <div class="card"><p>A card with a hairline that changes with the theme.</p></div>
+</main>
+</body>
+</html>
