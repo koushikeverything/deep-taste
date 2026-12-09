@@ -42,7 +42,7 @@ export function findChrome() {
  */
 export async function withPage(fn) {
   const chrome = findChrome()
-  if (!chrome) throw new Error('No Chrome, Chromium, Edge or Brave found. Install one, or set CHROME_PATH to its binary.')
+  if (!chrome) throw new Error(process.env.CHROME_PATH ? `CHROME_PATH=${process.env.CHROME_PATH} does not exist, and no other Chrome, Chromium, Edge or Brave was found.` : 'No Chrome, Chromium, Edge or Brave found. Install one, or set CHROME_PATH to its binary. Without a browser, follow "Without Chrome" in SKILL.md.')
   const profile = mkdtempSync(join(tmpdir(), 'taste-'))
   const browser = spawn(chrome, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--hide-scrollbars', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
   const input = /** @type {import('node:stream').Writable} */ (browser.stdio[3])
@@ -77,9 +77,20 @@ export async function withPage(fn) {
     }
     buf.push(chunk.subarray(from))
   })
+  // If the browser dies or never speaks DevTools over the pipe, fail every call instead of hanging
+  let dead = null
+  const die = (why) => {
+    dead ??= new Error(`Chrome at ${chrome} ${why}. Point CHROME_PATH at a Chromium-based browser (Chrome, Chromium, Edge, Brave).`)
+    for (const p of pending.values()) p.fail(dead)
+    pending.clear()
+  }
+  browser.on('exit', (code) => die(`exited (code ${code}) before the work was done`))
+  browser.on('error', (e) => die(`could not start: ${e.message}`))
+  input.on('error', () => die('closed its DevTools pipe'))
   let session
   const raw = (method, params = {}, sessionId = undefined) =>
     new Promise((ok, fail) => {
+      if (dead) return fail(dead)
       pending.set(++id, { ok, fail })
       input.write(JSON.stringify({ id, method, params, sessionId }) + '\0')
     })
@@ -88,7 +99,8 @@ export async function withPage(fn) {
   /** @type {Events} */
   const events = (method) => new Promise((ok) => waiters.set(method, [...(waiters.get(method) ?? []), ok]))
   try {
-    const { targetId } = await raw('Target.createTarget', { url: 'about:blank' })
+    const first = setTimeout(() => die('did not answer DevTools over a pipe within 30 s'), 30000)
+    const { targetId } = await raw('Target.createTarget', { url: 'about:blank' }).finally(() => clearTimeout(first))
     session = (await raw('Target.attachToTarget', { targetId, flatten: true })).sessionId
     await send('Page.enable')
     await send('Runtime.enable')

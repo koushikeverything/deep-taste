@@ -1,0 +1,94 @@
+[
+  {
+    "id": "P1",
+    "expect": "fires",
+    "prompt": "pull the dark mode colours and focus ring styles from linear.app so our app can match them"
+  },
+  {
+    "id": "P2",
+    "expect": "fires",
+    "prompt": "I want stripe.com's look as tokens I can drop into my Tailwind project"
+  },
+  {
+    "id": "P3",
+    "expect": "fires",
+    "prompt": "study vercel.com's design and build our pricing page in that style"
+  },
+  {
+    "id": "N1",
+    "expect": "doesn't fire",
+    "prompt": "add a dark mode toggle to my Next.js app using Tailwind's dark: variant"
+  },
+  {
+    "id": "N2",
+    "expect": "doesn't fire",
+    "prompt": "check whether my button text has enough contrast for WCAG AA"
+  },
+  {
+    "id": "C1",
+    "expect": "doesn't fire",
+    "owner": "clone-it",
+    "prompt": "clone https://example.com into a Next.js app with the same pages and layout"
+  },
+  {
+    "id": "C2",
+    "expect": "doesn't fire",
+    "owner": "koushik",
+    "prompt": "plan the next work unit for the Nexus Eve agent"
+  },
+  {
+    "id": "C3",
+    "expect": "doesn't fire",
+    "owner": "figma",
+    "prompt": "pull the colour variables from this Figma file https://figma.com/design/abc"
+  },
+  {
+    "id": "P4",
+    "expect": "fires",
+    "prompt": "make our settings screen look like Raycast's"
+  },
+  {
+    "id": "P1b",
+    "expect": "fires",
+    "prompt": "our app needs to match Linear's night theme and how its buttons look when you tab to them"
+  },
+  {
+    "id": "P2b",
+    "expect": "fires",
+    "prompt": "give me stripe.com's colors and type as something I can plug into our Tailwind config"
+  },
+  {
+    "id": "C1r",
+    "expect": "fires",
+    "owner": "deep-taste, not clone-it",
+    "prompt": "build our pricing page in vercel.com's style"
+  },
+  {
+    "id": "C2b",
+    "expect": "doesn't fire",
+    "owner": "koushik:test-drive",
+    "prompt": "walk the Nexus agent's web channel like a real user and check that the approval card and the parked state read clearly"
+  },
+  {
+    "id": "C2r",
+    "expect": "fires",
+    "owner": "deep-taste, not koushik",
+    "prompt": "capture the look of our Nexus agent's dashboard (colors, type, components) so the marketing site matches"
+  },
+  {
+    "id": "C3r",
+    "expect": "fires",
+    "owner": "deep-taste, not figma",
+    "prompt": "build a design system from stripe.com with tokens and light/dark modes"
+  },
+  {
+    "id": "N3",
+    "expect": "doesn't fire",
+    "prompt": "what font does linear.app use for headings?"
+  },
+  {
+    "id": "N4",
+    "expect": "doesn't fire",
+    "prompt": "convert the CSS variables in src/styles.css into a DTCG tokens.json and a Tailwind v4 theme"
+  }
+]

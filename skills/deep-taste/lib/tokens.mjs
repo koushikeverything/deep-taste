@@ -10,7 +10,7 @@
 // - light and dark are a resolver's theme modifier over separate token files, not a mode in the format.
 // - Tailwind theme variables must be top level, so dark values live on plain :root variables and
 //   @theme inline points at them.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 /** @typedef {{ name: string, value: string }} Decl */
@@ -51,13 +51,17 @@ export function readTasteVars(html) {
       for (const d of decls(body)) light.set(d.name, d.value)
       i = end + 1
     } else {
-      const next = css.indexOf('{', i)
+      const next = css.indexOf('{', i), semi = css.indexOf(';', i)
       if (next < 0) break
+      if (semi >= 0 && semi < next) { i = semi + 1; continue } // @import, @charset, @layer a, b; — no block of their own
       i = block(css, next).end + 1
     }
   }
   return { light, dark }
 }
+
+// Values never exported: they could fetch (url() or an at-rule) or break out of a declaration.
+const UNSAFE = /url\s*\(|@|[{}\\]|;/i
 
 const round = (n, d = 4) => Math.round(n * 10 ** d) / 10 ** d
 const hex2 = (n) => Math.round(n).toString(16).padStart(2, '0')
@@ -93,6 +97,9 @@ const EASE = { ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out
 const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|-apple-system|blinkmacsystemfont|math|emoji)$/i
 
 /** Font families in order, quotes removed. @param {string} v */
+// Single words that read as a colour or a CSS-wide keyword, never as a font family
+const KEYWORDS = /^(white|black|gr[ae]y|silver|red|maroon|orange|yellow|olive|lime|green|teal|aqua|cyan|blue|navy|fuchsia|magenta|purple|pink|brown|transparent|currentcolor|inherit|initial|unset|revert|none|normal)$/i
+
 const families = (v) => v.split(',').map((f) => f.trim().replace(/^["']|["']$/g, '')).filter(Boolean)
 
 /**
@@ -118,6 +125,8 @@ export function typeOf(name, v) {
   }
   if (EASE[v]) return { $type: 'cubicBezier', $value: EASE[v] }
   if (/^\d{3}$/.test(v) && +v >= 100 && +v <= 900 && /weight/.test(name)) return { $type: 'number', $value: +v }
+  if (/^[\d.]+$/.test(v)) return { skip: 'a bare number; name it with "weight" for a font weight, or give it a unit' }
+  if (KEYWORDS.test(v)) return { skip: 'a CSS keyword, not a font; write colours as hex, rgb() or oklch() to export them' }
   const fam = families(v)
   if (v.includes(',') || /["']/.test(v) || fam.some((f) => GENERIC.test(f)) || /sans|serif|mono|font|display|heading|body|text/.test(name)) {
     if (fam.every((f) => /^[\w .-]+$/.test(f))) return { $type: 'fontFamily', $value: fam.length === 1 ? fam[0] : fam }
@@ -206,13 +215,24 @@ export function toTailwind(light, dark, types, from) {
 export function writeTokens(file) {
   const html = readFileSync(file, 'utf8')
   const { light, dark } = readTasteVars(html)
-  if (!light.size) throw new Error(`No --taste-* values in :root of ${file}; step 2 of SKILL.md puts them there.`)
+  if (!light.size) {
+    if (/--taste-[\w-]+\s*:/.test(html)) throw new Error(`Found --taste-* declarations in ${file}, but not in a top-level :root { } (or @media (prefers-color-scheme: dark) { :root { } }) inside a <style> in <head>. Move them there; step 2 of SKILL.md shows the shape.`)
+    throw new Error(`No --taste-* values in :root of ${file}; step 2 of SKILL.md puts them there.`)
+  }
+  const refused = []
+  for (const [label, m] of /** @type {[string, Map<string, string>][]} */ ([['', light], [' (dark)', dark]])) for (const [k, v] of [...m]) if (UNSAFE.test(v)) { m.delete(k); refused.push({ name: k + label, value: v.slice(0, 80), why: 'refused: url(), @, braces or backslashes could load or inject CSS in projects that import the theme' }) }
+  if (!light.size) throw new Error(`Every --taste-* value in ${file} was refused (url(), @, braces or backslashes).`)
   const dir = dirname(file), slug = basename(dir)
   const base = toDtcg(light)
   const written = [], notes = []
-  const put = (name, data) => { const p = join(dir, name); writeFileSync(p, typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n'); written.push(p) }
+  const put = (name, data) => {
+    const p = join(dir, name)
+    if (lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${p} is a symbolic link; refusing to write through it. Remove it and run again.`)
+    writeFileSync(p, typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n')
+    written.push(p)
+  }
   put('tokens.json', base.tokens)
-  let skipped = base.skipped
+  let skipped = refused.concat(base.skipped)
   const changed = new Map([...dark].filter(([k, v]) => light.get(k) !== v))
   if (changed.size) {
     const d = toDtcg(changed, base.types)

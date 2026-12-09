@@ -1,6 +1,7 @@
 // @ts-check
 // Light and dark: whether a page's dark theme differs from its light one, and what changes.
 // Only prefers-color-scheme themes are seen; a class or script toggle looks like "no dark theme".
+import { DATA_NOTE, clean } from './digest-format.mjs'
 
 /** The digest fields a theme can change. */
 const FIELDS = /** @type {const} */ (['ink', 'fill', 'lines', 'shadow', 'gradients'])
@@ -25,21 +26,21 @@ const varMap = (vars) => new Map((vars ?? []).map((v) => { const i = v.indexOf('
 /**
  * What changes from light to dark, as Markdown: root variables, the page background, and each
  * colour list paired by rank (the most-used light ink against the most-used dark ink, and so on).
- * Values are quoted as found; nothing in them is acted on.
+ * Values are made one line and capped (clean); nothing in them is acted on.
  * @param {any} light @param {any} dark @returns {string}
  */
 export function diffMarkdown(light, dark) {
-  const out = ['# Light → dark', `${light.url}`, '']
+  const out = ['# Light → dark', DATA_NOTE, clean(light.url, 300), '']
   const lv = varMap(light.rootVars ?? light.vars), dv = varMap(dark.rootVars ?? dark.vars)
   const changed = [...new Set([...lv.keys(), ...dv.keys()])].filter((k) => lv.get(k) !== dv.get(k))
-  if (changed.length) out.push('## Root variables', ...changed.map((k) => `- ${k}: ${lv.get(k) ?? '(none)'} → ${dv.get(k) ?? '(none)'}`), '')
-  if (light.page?.background !== dark.page?.background) out.push('## Page background', `- ${light.page?.background} → ${dark.page?.background}`, '')
-  if (light.colorScheme !== dark.colorScheme || light.themeColor !== dark.themeColor) out.push('## Scheme', `- color-scheme ${light.colorScheme} → ${dark.colorScheme}`, `- theme-color ${light.themeColor ?? '(none)'} → ${dark.themeColor ?? '(none)'}`, '')
+  if (changed.length) out.push('## Root variables', ...changed.map((k) => `- ${clean(k, 60)}: ${clean(lv.get(k) ?? '(none)', 120)} → ${clean(dv.get(k) ?? '(none)', 120)}`), '')
+  if (light.page?.background !== dark.page?.background) out.push('## Page background', `- ${clean(light.page?.background)} → ${clean(dark.page?.background)}`, '')
+  if (light.colorScheme !== dark.colorScheme || light.themeColor !== dark.themeColor) out.push('## Scheme', `- color-scheme ${clean(light.colorScheme, 40)} → ${clean(dark.colorScheme, 40)}`, `- theme-color ${clean(light.themeColor ?? '(none)', 40)} → ${clean(dark.themeColor ?? '(none)', 40)}`, '')
   const titles = { ink: 'Text colours, by rank', fill: 'Fills, by rank', lines: 'Borders, by rank', shadow: 'Shadows, by rank', gradients: 'Gradients, by rank' }
   for (const f of FIELDS) {
     const a = (light[f] ?? []).map((r) => r.value), b = (dark[f] ?? []).map((r) => r.value)
     if (JSON.stringify(a) === JSON.stringify(b)) continue
-    const rows = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => `- ${a[i] ?? '(none)'} → ${b[i] ?? '(none)'}${a[i] === b[i] ? '  (same)' : ''}`)
+    const rows = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => `- ${clean(a[i] ?? '(none)')} → ${clean(b[i] ?? '(none)')}${a[i] === b[i] ? '  (same)' : ''}`)
     out.push(`## ${titles[f]}`, ...rows, '')
   }
   return out.join('\n')

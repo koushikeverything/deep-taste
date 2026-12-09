@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test } from 'node:test'
-import { M, ROOT, SKILL } from './helpers.mjs'
+import { M, ROOT, SKILL, m, tmp } from './helpers.mjs'
 
 const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]))
 const files = walk(SKILL)
@@ -56,4 +56,27 @@ test('A-02: with no Chrome, Chrome tests are skipped, never failed', () => {
   assert.match(r.stdout, /ℹ skipped 2/)
   assert.match(r.stdout, /ℹ fail 0/)
   assert.match(r.stdout, /No Chrome, Chromium, Edge or Brave found/)
+})
+
+test('F-08: a browser that dies at once fails with a message, not a hang', () => {
+  const fake = join(tmp(), 'chrome')
+  writeFileSync(fake, '#!/bin/sh\nexit 3\n')
+  chmodSync(fake, 0o755)
+  const t = Date.now()
+  const r = m(['site', 'https://example.invalid', join(tmp(), 'x'), '--themes', 'light'], { env: { ...process.env, CHROME_PATH: fake }, timeout: 60_000 })
+  assert.equal(r.code, 1, r.err)
+  assert.match(r.err + r.out, /Chrome at .* (exited|closed its DevTools pipe|did not answer)/)
+  assert.ok(Date.now() - t < 40_000)
+})
+
+test('R-06: frontmatter declares what the skill needs (compatibility)', () => {
+  assert.match(readFileSync(join(SKILL, 'SKILL.md'), 'utf8').split('---')[1], /^compatibility: '.*Node 18\+.*Chromium-based browser/m)
+})
+
+test('F-10: run through a symlinked skill folder (how ~/.claude/skills links to a clone), measure.mjs still runs', () => {
+  const link = join(tmp(), 'deep-taste')
+  symlinkSync(SKILL, link)
+  const r = spawnSync(process.execPath, [join(link, 'measure.mjs')], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /node measure\.mjs site <url> <dir>/)
 })

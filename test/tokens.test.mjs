@@ -1,8 +1,9 @@
 // R-05: the canvas's --taste-* values as DTCG 2025.10 tokens and a Tailwind v4 theme.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { before, test } from 'node:test'
 import { FIX, ROOT, SKILL, json, m, tmp } from './helpers.mjs'
 
@@ -96,4 +97,52 @@ test('S3: lib/tokens.mjs cannot start a browser or reach the network', () => {
   const imports = [...src.matchAll(/^import .* from '([^']+)'/gm)].map((x) => x[1]).sort()
   assert.deepEqual(imports, ['node:fs', 'node:path'])
   assert.doesNotMatch(src, /\bfetch\(|withPage|child_process/)
+})
+
+const canvas = (css) => {
+  const d = join(tmp(), 'c')
+  mkdirSync(d)
+  writeFileSync(join(d, 'index.html'), `<!doctype html><html><head><style>${css}</style></head><body></body></html>`)
+  return d
+}
+
+test('F-05: an @import, @charset or @layer statement before :root does not hide its values', () => {
+  const d = canvas('@charset "utf-8"; @import url("https://fonts.googleapis.com/css2?family=Inter"); @layer base, ui; :root { --taste-ink: #111111; --taste-radius: 6px }')
+  const r = m(['tokens', join(d, 'index.html')])
+  assert.equal(r.code, 0, r.err)
+  assert.deepEqual(Object.keys(json(join(d, 'tokens.json')).taste).sort(), ['ink', 'radius'])
+})
+
+test('F-05: --taste-* values outside a top-level :root are named as misplaced, not as missing', () => {
+  const d = canvas('@layer base { :root { --taste-ink: #111111 } }')
+  const r = m(['tokens', join(d, 'index.html')])
+  assert.equal(r.code, 1)
+  assert.match(r.err + r.out, /Found --taste-\* declarations .* but not in a top-level :root/)
+})
+
+test('S4: a value that could load or inject CSS (url(), at-rules, braces, backslashes) is refused and named', () => {
+  const d = canvas(':root { --taste-ink: #111111; --taste-bg: url(https://evil.example/x.png); --taste-hack: red\;}')
+  const r = m(['tokens', join(d, 'index.html')])
+  assert.equal(r.code, 0, r.err)
+  assert.ok(!readFileSync(join(d, 'tailwind.theme.css'), 'utf8').includes('evil.example'))
+  assert.ok(!JSON.stringify(json(join(d, 'tokens.json'))).includes('evil.example'))
+  assert.match(r.out, /--taste-bg: url\(https:\/\/evil\.example\/x\.png\) — refused/)
+})
+
+test('S4: an output file that is a symbolic link is refused, and nothing is written through it', () => {
+  const d = canvas(':root { --taste-ink: #111111 }')
+  const outside = join(tmp(), 'outside.json')
+  writeFileSync(outside, 'untouched')
+  symlinkSync(outside, join(d, 'tokens.json'))
+  const r = m(['tokens', join(d, 'index.html')])
+  assert.equal(r.code, 1)
+  assert.match(r.err + r.out, /is a symbolic link; refusing to write through it/)
+  assert.equal(readFileSync(outside, 'utf8'), 'untouched')
+})
+
+test('F-05 (amended): a colour keyword or a bare number under a font-ish name is left out, not typed as a font', async () => {
+  const { typeOf } = await import(pathToFileURL(join(SKILL, 'lib', 'tokens.mjs')).href)
+  for (const [n, v] of [['text', 'white'], ['body-muted', 'gray'], ['heading', '600']]) assert.ok('skip' in typeOf(n, v), `${n}: ${v}`)
+  assert.deepEqual(typeOf('sans', 'Inter'), { $type: 'fontFamily', $value: 'Inter' })
+  assert.deepEqual(typeOf('weight-strong', '600'), { $type: 'number', $value: 600 })
 })

@@ -1,9 +1,9 @@
 // @ts-check
 // A live URL: desktop slices, state shots, the digest, then phone screens.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
-import { digestMarkdown } from './digest-format.mjs'
+import { digestMarkdown, quote } from './digest-format.mjs'
 import { CONSENT, DIGEST, ROOTVARS, SETTLE } from './page.mjs'
 import { hoverShots, stateShots } from './states.mjs'
 import { diffMarkdown, digestsDiffer } from './themes.mjs'
@@ -43,10 +43,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     const md = digestMarkdown(digest)
     writeFileSync(join(out, 'digest.md'), md)
     // focus, press, a field and disabled controls: after the digest, so they cannot change it
-    const more = await stateShots(send, out, async () => {
-      await go(send, events, url)
-      await sleep(1500)
-    })
+    const more = await stateShots(send, out)
 
     await viewport(send, 390, 844, true, 2)
     await go(send, events, url)
@@ -58,7 +55,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
       files.push(f)
     }
     console.log(md)
-    if (consent) console.log(`\nClicked "${consent}" on a consent banner before capturing.`)
+    if (consent) console.log(`\nClicked ${quote(consent, 40)} on a consent banner before capturing.`)
     if (hovers.length) console.log('\nHover, before and after (element · its transition):\n' + hovers.join('\n'))
     console.log('\nFocus, press, fields and disabled controls:\n' + more.join('\n'))
     console.log(`\nScreens (${height}px desktop page; ${slices} slices of 900px${height > slices * 900 ? ', rest not captured' : ''}):\n` + files.join('\n'))
@@ -79,6 +76,8 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     const light = { ...digest, rootVars: lightVars }
     if (!digestsDiffer(light, dark)) {
       console.log('\nno dark theme detected: the page looks the same under prefers-color-scheme: dark. A theme switched by a class or a script is not seen here; toggle it by hand, or use explore.mjs snap --theme dark after switching.')
+      const stale = ['digest.dark.json', 'digest.dark.md', 'digest.diff.md'].filter((f) => existsSync(join(out, f)))
+      if (stale.length) console.log(`${stale.join(', ')} in ${out} are from an earlier run and do not describe this page. Delete them, or use a fresh folder.`)
       return
     }
     writeFileSync(join(out, 'digest.dark.json'), JSON.stringify(dark, null, 2))

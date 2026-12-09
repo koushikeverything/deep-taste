@@ -1,0 +1,19 @@
+P1  with     expect=fires        pass=3/3 err=0  fired: dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste
+P1  without  expect=fires        pass=0/3 err=0  fired: (none) | (none) | (none)
+P2  with     expect=fires        pass=3/3 err=0  fired: dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste
+P2  without  expect=fires        pass=0/3 err=0  fired: (none) | (none) | (none)
+P3  with     expect=fires        pass=3/3 err=0  fired: dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste
+P3  without  expect=fires        pass=0/3 err=0  fired: (none) | (none) | (none)
+N1  with     expect=doesn't fire pass=3/3 err=0  fired: (none) | (none) | (none)
+N1  without  expect=doesn't fire pass=3/3 err=0  fired: (none) | (none) | (none)
+N2  with     expect=doesn't fire pass=3/3 err=0  fired: (none) | (none) | (none)
+N2  without  expect=doesn't fire pass=3/3 err=0  fired: (none) | (none) | (none)
+C1  with     expect=doesn't fire pass=3/3 err=0  fired: sib:clone-it | sib:clone-it | sib:clone-it
+C1  without  expect=doesn't fire pass=3/3 err=0  fired: sib:clone-it | sib:clone-it | sib:clone-it
+C2  with     expect=doesn't fire pass=3/3 err=0  fired: koushik:plan | koushik:plan | koushik:plan
+C2  without  expect=doesn't fire pass=3/3 err=0  fired: koushik:plan | koushik:plan | koushik:plan
+C3  with     expect=doesn't fire pass=3/3 err=0  fired: (none) | (none) | (none)
+C3  without  expect=doesn't fire pass=3/3 err=0  fired: (none) | (none) | (none)
+skills at init: dt-under-test:deep-taste, sib:clone-it, koushik:architect, koushik:brainstorm, koushik:compound, koushik:debug, koushik:deploy, koushik:eval, koushik:lifecycle, koushik:maintain, koushik:plan, koushik:pulse, koushik:review, koushik:scale, koushik:setup, koushik:ship, koushik:simplify, koushik:strategy, koushik:test-drive, koushik:tracker, koushik:work, figma:figma-3d-transforms, figma:figma-code-connect, figma:figma-code-workflows, figma:figma-create-new-file, figma:figma-design-to-code, figma:figma-generate-design, figma:figma-generate-diagram, figma:figma-generate-library, figma:figma-generative-plugins, figma:figma-implement-motion, figma:figma-shaders, figma:figma-spec, figma:figma-swiftui, figma:figma-use, figma:figma-use-figjam, figma:figma-use-motion, figma:figma-use-slides
+cost $9.7588  report: <repo>/.tmp/triggering/report.json
+exit 0

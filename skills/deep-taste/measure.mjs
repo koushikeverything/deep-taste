@@ -18,22 +18,24 @@
 //
 // This file is the CLI only: parsing and dispatch. The work is in lib/*.mjs; what runs inside the
 // page is in page/*.js.
+import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { evaluate, findChrome, screenshot, sleep, timeout, viewport } from './lib/chrome.mjs'
 import { check, shot } from './lib/check.mjs'
 import { digestMarkdown } from './lib/digest-format.mjs'
 import { crop, gridImage, image, pick } from './lib/image.mjs'
 import { CONSENT, DIGEST, SETTLE } from './lib/page.mjs'
 import { site } from './lib/site.mjs'
-import { hoverShots } from './lib/states.mjs'
+import { hoverShots, parseStates } from './lib/states.mjs'
 import { parseThemes } from './lib/themes.mjs'
 import { tokens } from './lib/tokens.mjs'
 
 export { findChrome, sleep, timeout, evaluate, screenshot, viewport, hoverShots, digestMarkdown, SETTLE, DIGEST, CONSENT }
 
-const main = process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+// Real paths on both sides: run through a symlink (a linked skill folder, /var on macOS) it must still run
+const main = !!process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))
 const [cmd, a, b, ...rest] = main ? process.argv.slice(2) : []
 if (main) {
 const flag = (n, d) => {
@@ -45,7 +47,7 @@ const text = (n, d) => {
   return i >= 0 ? String(rest[i + 1]) : d
 }
 try {
-  if (cmd === 'site' && a && b) await site(a, resolve(b), { themes: parseThemes(text('themes', 'light,dark')), states: flag('states', 4) })
+  if (cmd === 'site' && a && b) await site(a, resolve(b), { themes: parseThemes(text('themes', 'light,dark')), states: parseStates(text('states', '4')) })
   else if (cmd === 'image' && a && b) await image(resolve(a), resolve(b))
   else if (cmd === 'grid' && a && b) await gridImage(resolve(a), resolve(b))
   else if (cmd === 'crop' && a && b && rest[0] && !rest[0].startsWith('--')) await crop(resolve(a), b, resolve(rest[0]), flag('zoom', 4))
