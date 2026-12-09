@@ -12,7 +12,8 @@ export const FIX = join(ROOT, 'test', 'fixtures')
 export const BASE = join(ROOT, 'test', 'baseline')
 
 const { findChrome } = await import(pathToFileURL(M).href)
-export const chrome = findChrome()
+// DEEP_TASTE_TEST_NO_CHROME=1 simulates a machine without Chrome (A-02: Chrome tests skip, never fail).
+export const chrome = process.env.DEEP_TASTE_TEST_NO_CHROME ? null : findChrome()
 /** Pass as the `skip` option of a Chrome-dependent test: a reason string when there is no Chrome. */
 export const needsChrome = chrome ? false : 'No Chrome, Chromium, Edge or Brave found (set CHROME_PATH): Chrome tests skipped.'
 

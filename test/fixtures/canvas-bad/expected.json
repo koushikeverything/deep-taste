@@ -1,0 +1,10 @@
+{
+  "exit": 1,
+  "problems": [
+    "Rule without a number: - Text column set left, sections spaced generously",
+    "No “Application · …” piece",
+    "Duplicate id: fonts",
+    "Console: taste: every item needs a unique id",
+    "Picture files beside the canvas (stray.png)"
+  ]
+}
