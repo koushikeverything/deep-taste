@@ -1,0 +1,23 @@
+// @ts-check
+// The in-page scripts, read from page/*.js. Each file's leading // comment lines are dropped, so the
+// string handed to Runtime.evaluate (and inlined by pane-probes.src.mjs) is the script alone.
+import { readFileSync } from 'node:fs'
+
+/** @param {string} name file name in page/, without .js @returns {string} */
+export const load = (name) =>
+  readFileSync(new URL(`../page/${name}.js`, import.meta.url), 'utf8')
+    .replace(/^(\/\/.*\n)+/, '')
+    .trimEnd()
+
+export const SETTLE = load('settle')
+export const DIGEST = load('digest')
+export const CONSENT = load('consent')
+export const CHECK = load('check')
+export const GRID = load('grid')
+export const TARGETS = load('targets')
+export const PALETTE = load('palette')
+export const GRIDIMAGE = load('gridimage')
+export const CROP = load('crop')
+export const PICK = load('pick')
+export const ROOTVARS = load('rootvars')
+export const FIELDS = load('fields')

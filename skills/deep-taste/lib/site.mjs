@@ -1,0 +1,96 @@
+// @ts-check
+// A live URL: desktop slices, state shots, the digest, then phone screens.
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
+import { digestMarkdown, quote } from './digest-format.mjs'
+import { CONSENT, DIGEST, ROOTVARS, SETTLE } from './page.mjs'
+import { hoverShots, stateShots } from './states.mjs'
+import { diffMarkdown, digestsDiffer } from './themes.mjs'
+
+/** @param {import('./chrome.mjs').Send} send @param {'light' | 'dark'} theme */
+const scheme = (send, theme) => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] })
+
+/**
+ * @param {string} url
+ * @param {string} out folder
+ * @param {{ themes?: string[], states?: number }} [opts] themes: ['light'] or ['light', 'dark'] (default); states: how many actions to shoot (default 4)
+ */
+export async function site(url, out, { themes = ['light', 'dark'], states = 4 } = {}) {
+  mkdirSync(out, { recursive: true })
+  await withPage(async (send, events) => {
+    await viewport(send, 1440, 900)
+    await scheme(send, 'light')
+    await go(send, events, url)
+    await sleep(2500)
+    const consent = await evaluate(send, CONSENT)
+    if (consent) {
+      await sleep(800)
+      await evaluate(send, 'document.activeElement?.blur?.()') // a closed banner hands focus to the page: no stray ring in the shots
+    }
+    const height = await evaluate(send, SETTLE)
+    const files = []
+    const slices = Math.min(8, Math.ceil(height / 900))
+    for (let i = 0; i < slices; i++) {
+      const f = join(out, `desktop-${i + 1}.png`)
+      await screenshot(send, f, { x: 0, y: i * 900, width: 1440, height: Math.min(900, height - i * 900) })
+      files.push(f)
+    }
+    const hovers = await hoverShots(send, out, { count: states, states: true })
+    const digest = await evaluate(send, DIGEST)
+    const lightVars = themes.includes('dark') ? await evaluate(send, ROOTVARS) : null // read-only: changes no output
+    writeFileSync(join(out, 'digest.json'), JSON.stringify(digest, null, 2))
+    const md = digestMarkdown(digest)
+    writeFileSync(join(out, 'digest.md'), md)
+    // focus, press, a field and disabled controls: after the digest, so they cannot change it
+    const more = await stateShots(send, out)
+
+    await viewport(send, 390, 844, true, 2)
+    await go(send, events, url)
+    await sleep(2500)
+    const mh = await evaluate(send, SETTLE)
+    for (let i = 0; i < Math.min(2, Math.ceil(mh / 844)); i++) {
+      const f = join(out, `phone-${i + 1}.png`)
+      await screenshot(send, f, { x: 0, y: i * 844, width: 390, height: Math.min(844, mh - i * 844) })
+      files.push(f)
+    }
+    console.log(md)
+    if (consent) console.log(`\nClicked ${quote(consent, 40)} on a consent banner before capturing.`)
+    if (hovers.length) console.log('\nHover, before and after (element · its transition):\n' + hovers.join('\n'))
+    console.log('\nFocus, press, fields and disabled controls:\n' + more.join('\n'))
+    console.log(`\nScreens (${height}px desktop page; ${slices} slices of 900px${height > slices * 900 ? ', rest not captured' : ''}):\n` + files.join('\n'))
+    console.log(`Digest: ${join(out, 'digest.json')}`)
+
+    if (!themes.includes('dark')) return
+    // Dark last, so the light outputs above are exactly what they always were
+    await viewport(send, 1440, 900)
+    await scheme(send, 'dark')
+    await go(send, events, url)
+    await sleep(2500)
+    if (await evaluate(send, CONSENT)) {
+      await sleep(800)
+      await evaluate(send, 'document.activeElement?.blur?.()')
+    }
+    const dh = await evaluate(send, SETTLE)
+    const dark = { ...(await evaluate(send, DIGEST)), rootVars: await evaluate(send, ROOTVARS) }
+    const light = { ...digest, rootVars: lightVars }
+    if (!digestsDiffer(light, dark)) {
+      console.log('\nno dark theme detected: the page looks the same under prefers-color-scheme: dark. A theme switched by a class or a script is not seen here; toggle it by hand, or use explore.mjs snap --theme dark after switching.')
+      const stale = ['digest.dark.json', 'digest.dark.md', 'digest.diff.md'].filter((f) => existsSync(join(out, f)))
+      if (stale.length) console.log(`${stale.join(', ')} in ${out} are from an earlier run and do not describe this page. Delete them, or use a fresh folder.`)
+      return
+    }
+    writeFileSync(join(out, 'digest.dark.json'), JSON.stringify(dark, null, 2))
+    writeFileSync(join(out, 'digest.dark.md'), digestMarkdown(dark))
+    const diff = diffMarkdown(light, dark)
+    writeFileSync(join(out, 'digest.diff.md'), diff)
+    const darkFiles = []
+    for (let i = 0; i < Math.min(8, Math.ceil(dh / 900)); i++) {
+      const f = join(out, `desktop-dark-${i + 1}.png`)
+      await screenshot(send, f, { x: 0, y: i * 900, width: 1440, height: Math.min(900, dh - i * 900) })
+      darkFiles.push(f)
+    }
+    console.log('\n' + diff)
+    console.log(`Dark screens:\n${darkFiles.join('\n')}\nDark digest: ${join(out, 'digest.dark.json')} · what changes: ${join(out, 'digest.diff.md')}`)
+  })
+}

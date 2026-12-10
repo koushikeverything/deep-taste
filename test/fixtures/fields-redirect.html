@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Focus redirect fixture</title></head>
+<body>
+  <!-- S1: the only "safe" field hands focus to a password field; the sample must land nowhere -->
+  <input id="s" placeholder="Search" onfocus="document.getElementById('pw2').focus()">
+  <input id="pw2" type="password">
+</body>
+</html>
