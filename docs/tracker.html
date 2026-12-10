@@ -44,9 +44,9 @@
     <div class="st done">2<b>Defined</b></div>
     <div class="st done">3<b>Designed</b></div>
     <div class="st done">4<b>Built</b></div>
-    <div class="st done now">5<b>Checked</b></div>
-    <div class="st">6<b>Shipped</b></div>
-    <div class="st">7<b>Published</b></div>
+    <div class="st done">5<b>Checked</b></div>
+    <div class="st done">6<b>Shipped</b></div>
+    <div class="st done now">7<b>Published</b></div>
     <div class="st">8<b>Learned</b></div>
   </div>
 
@@ -90,11 +90,16 @@
   </div>
 
   <div class="card">
-    <h3>📦 Shipping (in progress): packaged, linked, one check left</h3>
-    <p><b>Your sessions already run the new version.</b> The old installed copy is backed up in <code>~/.claude/skill-backups/deep-taste-1.0-2026-12-09</code>. <code>~/.claude/skills/deep-taste</code> now links to this repo, so future fixes reach your sessions without copying.</p>
-    <p><b>A clean public version is ready.</b> The <code>public</code> branch is one commit with the skill, its tests, the README and the licence. It leaves out the planning, review and tracker documents, and the name of your other project. The full working history stays on <code>main</code> here, merged and complete.</p>
-    <p><b>README written:</b> what it does, how to install it, example requests, what it does and doesn't do on pages it visits (including one known limit with consent banners), and what's new in 1.1.0.</p>
-    <p><b>Still running:</b> the final test run on a clean copy of exactly what would go public. Ship is marked done only once it passes.</p>
+    <h3>📦 Shipped: packaged, tested on exactly what goes public</h3>
+    <p><b>Your sessions run the new version.</b> The old installed copy is backed up in <code>~/.claude/skill-backups/deep-taste-1.0-2026-12-09</code>, and <code>~/.claude/skills/deep-taste</code> links to this repo.</p>
+    <p><b>A clean public version:</b> one commit with the skill, tests, README and licence. No planning or review documents, and no private project names. The full history stays on your machine.</p>
+    <p><b>Final check, on a fresh copy of exactly that:</b> 61 of 61 tests, type check clean, validation passed.</p>
+  </div>
+
+  <div class="card">
+    <h3>🚀 Published: <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a></h3>
+    <p>Public, at your request. What's on GitHub is the exact commit that passed the final check. A fresh clone, installed the way the README says, runs and reports version 1.1.0.</p>
+    <p>Anyone can install it with the two commands in the README. Your own copy updates with a <code>git pull</code> in <code>~/Documents/deep-taste</code>, because your skills folder links there.</p>
   </div>
 
   <h2>Leverage picture: hybrid</h2>
@@ -111,17 +116,8 @@
 
   <h2>Decisions waiting on you</h2>
   <div class="card">
-    <h3>Put it on GitHub (your act, after ship finishes)</h3>
-    <p><b>Plain meaning.</b> <i>Publish now:</i> create an empty GitHub repo and push the <code>public</code> branch as its main branch, so anyone can install the skill from a link. <i>Wait:</i> keep it on this computer only; you already use it yourself.</p>
-    <p><b>Why now.</b> It's the one step the system must never take for you. Making something public is a one-way door, and it needs your GitHub account.</p>
-    <p><b>Impact.</b> Publishing takes about 5 minutes, costs nothing, and makes the skill shareable and its fixes pullable. Waiting costs nothing, but the skill only exists here.</p>
-    <p><b>Recommendation:</b> publish once the final check passes. The public version has been scrubbed of internal documents and private names, and it's tested on its own.</p>
-    <p><b>Reversibility.</b> You can delete or make the repo private later, but anything public may already be copied. The repo name and README become public as soon as you push.</p>
-    <p><b>What happens next.</b> <i>Publish:</i> tell me your GitHub username so the README's install line stops saying <code>OWNER</code>, then run the push command ship gives you. <i>Wait:</i> nothing changes, and your installed skill keeps working.</p>
-  </div>
-  <div class="card">
-    <p class="muted">Decided at ship (done): back up and link your installed skill; publish the skill, tests and README only, with fresh history; merge the work into <code>main</code>.</p>
-    <p class="muted">Optional, any time: install the official skill validator (from the agentskills project) to run its check too. The npm package with the same name is someone else's.</p>
+    <p>None. Everything asked so far is decided and done: link the installed skill, publish only the clean version, merge into main, put it on GitHub.</p>
+    <p class="muted">Optional, any time: install the official skill validator (from the agentskills project) for one more structural check.</p>
   </div>
 
   <h2>What the system learned</h2>
@@ -134,11 +130,12 @@
 
   <h2>Recommended next action</h2>
   <div class="card">
-    <p><b>📦 Finish ship</b> (<code>/koushik-jr:ship</code>, already under way in this session). It's waiting on the final test run of the public version, then sets READY TO PUBLISH. No input needed. After that: <b>🚀 publish</b> (<code>/koushik-jr:publish</code>), which only you can start.</p>
+    <p><b>Try it on a real product</b>: ask Claude to capture the look of a site you care about. The tests used fixture pages, so this is the first test on the open web. If something misfires, <code>/koushik-jr:evolve</code> diagnoses it.</p>
+    <p><b>📚 Then save the lessons</b> (<code>/koushik-jr:compound</code>): nine are queued, including a stale fact in the knowledge pack. No input needed.</p>
   </div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>5 of 8 stages done, the 6th nearly done. Your installed skill is already on 1.1.0. Public is one step away: about 5 minutes of yours (create the repo, push) once the final test run passes, in roughly 10 minutes. After that, a first real run on a live site you care about is the best test.</p></div>
+  <div class="card"><p>Published. 7 of 8 stages done; the last one, saving lessons, is housekeeping. Loop 2 candidates are recorded in the check report: consent-banner clicks, URL schemes, browser background traffic, a lighter SKILL.md, and the medium-priority tasks from the original plan (contrast, OKLab, lint-build, eval).</p></div>
 
   <h2>Command guide</h2>
   <table>
