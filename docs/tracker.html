@@ -46,8 +46,8 @@
     <div class="st done">4<b>Built</b></div>
     <div class="st done">5<b>Checked</b></div>
     <div class="st done">6<b>Shipped</b></div>
-    <div class="st done now">7<b>Published</b></div>
-    <div class="st">8<b>Learned</b></div>
+    <div class="st done">7<b>Published</b></div>
+    <div class="st done now">8<b>Learned</b></div>
   </div>
 
   <h2>What happened so far</h2>
@@ -102,6 +102,13 @@
     <p>Anyone can install it with the two commands in the README. Your own copy updates with a <code>git pull</code> in <code>~/Documents/deep-taste</code>, because your skills folder links there.</p>
   </div>
 
+  <div class="card">
+    <h3>🧠 Learned: routing tests can quietly test the wrong thing</h3>
+    <p>Checking "does Claude pick this skill?" fooled us three ways this loop, each with no error. An older copy of the skill answered instead of the new one. A two-step limit cut off real picks. And one test run reached for a publishing tool.</p>
+    <p><b>Now automatic:</b> every routing test checks that only the skill under test is loaded by that name, and stops with "ISOLATION FAILED" if not. Tests cut off by the step limit are counted and named, never read as "didn't fire". Publishing tools are blocked. A unit test runs these checks in the normal test suite, and a live run confirmed them.</p>
+    <p class="muted">Saved: docs/solutions/evals/headless-triggering-evals.md, CONCEPTS.md (shared terms), and four facts for the koushik-jr knowledge pack: a validator change in Claude Code 2.1.316, the isolation flag, the step limit, and a look-alike npm package. Eight more lessons are queued in the check report, one per compound run.</p>
+  </div>
+
   <h2>Leverage picture: hybrid</h2>
   <p>Some of the need is already covered by what you have. The rest gets built.</p>
   <table>
@@ -122,20 +129,18 @@
 
   <h2>What the system learned</h2>
   <div class="card">
-    <p>Nine lessons are queued for the knowledge base (check report, last section). Three worth knowing:</p>
-    <p>• Blocking a click isn't the same as "nothing happens": pages react to the mouse going down too. Draw pressed states instead of pressing.</p>
-    <p>• Routing tests need room: Claude often looks around the folder before choosing a skill, and a two-step cap hid that.</p>
-    <p>• A validator check in the knowledge pack has gone stale on the current Claude Code version, so the pack needs an update.</p>
+    <p>🧠 <b>Routing tests must isolate the skill, allow enough steps, and block real tools.</b> Now enforced by a guard on every run (<code>test/triggering/guard.mjs</code>) and a unit test.</p>
+    <p class="muted">Still queued (check report, last section): draw pressed states instead of pressing; quote page text before the agent reads it; compare real paths when a script checks whether it's the main one; how to handle screenshots that vary between runs; the look-alike validator package.</p>
   </div>
 
   <h2>Recommended next action</h2>
   <div class="card">
-    <p><b>Try it on a real product</b>: ask Claude to capture the look of a site you care about. The tests used fixture pages, so this is the first test on the open web. If something misfires, <code>/koushik-jr:evolve</code> diagnoses it.</p>
-    <p><b>📚 Then save the lessons</b> (<code>/koushik-jr:compound</code>): nine are queued, including a stale fact in the knowledge pack. No input needed.</p>
+    <p><b>🔀 Merge <code>loop1-compound</code> into <code>main</code></b> (yours). It holds this lesson, the runner guard, its test and this tracker update, all local. Nothing in it is on GitHub yet; the guard and its test reach the public repo with the next release.</p>
+    <p><b>Then try the skill on a real product.</b> If something misfires, <code>/koushik-jr:evolve</code>. When you're ready for loop 2, <code>/koushik-jr:jr</code>. It ends at a pull request for you to merge.</p>
   </div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>Published. 7 of 8 stages done; the last one, saving lessons, is housekeeping. Loop 2 candidates are recorded in the check report: consent-banner clicks, URL schemes, browser background traffic, a lighter SKILL.md, and the medium-priority tasks from the original plan (contrast, OKLab, lint-build, eval).</p></div>
+  <div class="card"><p>Done: published, and the loop's main lesson is saved with a guard. All 8 stages are complete for loop 1. Loop 2 candidates: consent-banner clicks, URL-scheme limits, browser background traffic, a lighter SKILL.md, and the medium-priority tasks from the original plan.</p></div>
 
   <h2>Command guide</h2>
   <table>

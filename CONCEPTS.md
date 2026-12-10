@@ -1,0 +1,10 @@
+# Concepts
+
+The shared vocabulary for this project: one name per idea, so sessions don't invent five names for one thing.
+
+- **Taste canvas.** The `taste/<slug>/index.html` page the skill produces: the product's values in `:root`, plus every key element as a working piece. Agents build from it.
+- **Ablation arm.** In a triggering eval, the same prompts run with the skill under test removed. The difference between the arms is what the skill itself contributes (`test/triggering/run.mjs --arms with,without`).
+- **Isolation (triggering evals).** The skill under test is the only skill by its name in the run, and siblings are loaded on purpose. Checked on every run by `test/triggering/guard.mjs`.
+- **Turn-capped run.** A headless run that ended on `--max-turns` before any skill call. A fire or misfire may be hidden, so it's counted, never read as "didn't fire".
+- **Drawn press.** A pressed state shown by forcing `:active` through DevTools, with no input event sent. It's the opposite of a real press with a click blocker (S2).
+- **Public tree.** The `public` branch: `main` minus `SPEC.md`, `docs/` and `.koushik-jr/`, with private names neutralised. It's built fresh for each release, and it's what GitHub's `main` holds.
