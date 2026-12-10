@@ -20,7 +20,7 @@ still works, at lower fidelity.
 directory, so a `git pull` updates it:
 
 ```bash
-git clone https://github.com/OWNER/deep-taste.git ~/src/deep-taste
+git clone https://github.com/koushikeverything/deep-taste.git ~/src/deep-taste
 ```
 
 ```bash
