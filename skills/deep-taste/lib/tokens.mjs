@@ -10,6 +10,10 @@
 // - light and dark are a resolver's theme modifier over separate token files, not a mode in the format.
 // - Tailwind theme variables must be top level, so dark values live on plain :root variables and
 //   @theme inline points at them.
+// - shadow, verified live 2026-12-14 against designtokens.org/tr/2025.10/format/ §Shadow: $type
+//   "shadow"; $value one shadow object or an array of them; each MUST have color (a colour value
+//   object), offsetX, offsetY, blur and spread (dimensions, px or rem), and MAY have inset (boolean).
+//   Tailwind v4 reads box-shadow sizes from --shadow-* theme variables.
 import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
@@ -154,6 +158,32 @@ const KEYWORDS = /^(white|black|gr[ae]y|silver|red|maroon|orange|yellow|olive|li
 
 const families = (v) => v.split(',').map((f) => f.trim().replace(/^["']|["']$/g, '')).filter(Boolean)
 
+const NAMED_COLOR = { black: '#000000', white: '#ffffff' }
+
+/**
+ * A box-shadow as a DTCG shadow token: one layer an object, several an array; transparent
+ * 0 0 0 0 layers dropped. null when the value isn't a shadow at all; { skip } when it is one
+ * (by its name, or by colour-carrying layers) that DTCG can't hold.
+ * @param {string} name @param {string} v
+ * @returns {{ $type: 'shadow', $value: any } | { skip: string } | null}
+ */
+export function shadowToken(name, v) {
+  const named = /shadow|elevation|depth/.test(name)
+  const layers = parseShadow(v)
+  if (!layers || !layers.length || !(named || layers.every((l) => l.color))) {
+    return named && !/^\s*none\s*$/i.test(v) ? { skip: 'a shadow DTCG 2025.10 cannot hold: each layer needs lengths in px or rem and a hex, rgb() or oklch() colour, with no var() or calc()' } : null
+  }
+  const out = []
+  for (const l of layers) {
+    if (blankLayer(l)) continue
+    const c = color(NAMED_COLOR[(l.color ?? '').toLowerCase()] ?? l.color ?? '')
+    if (!c) return { skip: `a shadow layer's colour (${l.color ?? 'none given'}) is not hex, rgb() or oklch(), so DTCG 2025.10 cannot hold it` }
+    out.push({ color: c, offsetX: l.x, offsetY: l.y, blur: l.blur, spread: l.spread, ...(l.inset ? { inset: true } : {}) })
+  }
+  if (!out.length) return { skip: 'every shadow layer is transparent; nothing to export' }
+  return { $type: 'shadow', $value: out.length === 1 ? out[0] : out }
+}
+
 /**
  * One value as a DTCG token, or the reason it can't be one.
  * @param {string} name without the --taste- prefix @param {string} v
@@ -176,6 +206,8 @@ export function typeOf(name, v) {
     return { $type: 'cubicBezier', $value: p }
   }
   if (EASE[v]) return { $type: 'cubicBezier', $value: EASE[v] }
+  const sh = shadowToken(name, v)
+  if (sh) return sh
   if (/^\d{3}$/.test(v) && +v >= 100 && +v <= 900 && /weight/.test(name)) return { $type: 'number', $value: +v }
   if (/^[\d.]+$/.test(v)) return { skip: 'a bare number; name it with "weight" for a font weight, or give it a unit' }
   if (KEYWORDS.test(v)) return { skip: 'a CSS keyword, not a font; write colours as hex, rgb() or oklch() to export them' }
@@ -235,6 +267,7 @@ export function twName(name, type) {
   if (type === 'cubicBezier') return `--ease-${rest('ease')}`
   if (type === 'number' && /weight/.test(name)) return `--font-weight-${rest('weight')}`
   if (type === 'dimension' && /radius/.test(name)) return `--radius-${rest('radius')}`
+  if (type === 'shadow') return `--shadow-${rest('shadow')}`
   if (type === 'dimension' && /space|gap/.test(name)) return `--spacing-${rest('space').replace(/(^|-)gap(-|$)/, '$1') || 'taste'}`
   return null
 }
