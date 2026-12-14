@@ -48,5 +48,5 @@ export function digestMarkdown(d) {
     list('Root variables', d.vars.map((v) => ({ value: v })), (r) => clean(r.value)),
   ].join('\n') +
     // only on explore snaps, which measure icons (R-07); appended so other digests keep their bytes
-    (d.icons?.styles?.length ? `\n## Icons (size · paint · stroke · colour), by count\n${d.icons.styles.map((r) => `- ${clean(r.value)}  ×${r.weight}`).join('\n')}\nSets: ${Object.entries(d.icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: icons.json says vendorable)\n` : '')
+    (d.icons?.styles?.length ? `\n## Icons (size · paint · stroke · colour · context), by count\n${d.icons.styles.map((r) => `- ${clean(r.value)}  ×${r.weight}`).join('\n')}\nSets: ${Object.entries(d.icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: icons.json says vendorable)\n` : '')
 }

@@ -2,6 +2,10 @@
 // Runs in the page, not in Node: the icons on the page (R-07), each inline SVG (top level, icon-sized)
 // and icon-font glyph with its box, glyph extent, stroke width, paint (fill or stroke) and colour, and
 // its identity from class tokens, a data-icon attribute or a <use> symbol id.
+// I1: the colour is the one painted: the most common computed fill (or stroke) of the SVG's shapes,
+// a <use>'s symbol resolved against the <use> (currentColor = its color); a CSS mask icon (8–32 px,
+// mask-image with a background colour) takes its background colour; a Private Use Area ::before glyph
+// its color. Each icon also records its context: tab, nav, button, link, row, heading or other.
 // S13, enforced here:
 // - `vendorable: true` only for an allow-listed open set, identified without ambiguity, and never for
 //   a logo. Licences (as given in the loop-2 brief, checked live 2026-12-14): Octicons MIT, Lucide
@@ -81,6 +85,61 @@
     return false
   }
 
+  // I1: where an icon sits, from role or tag: the nearest tab, nav/rail item, button, link, row or heading
+  const contextOf = (el) => {
+    for (let e = el.parentElement, i = 0; e && e !== document.body && i < 8; e = e.parentElement, i++) {
+      const role = e.getAttribute('role') || ''
+      const tag = e.tagName.toLowerCase()
+      if (role === 'tab') return 'tab'
+      if (/^h[1-6]$/.test(tag) || role === 'heading') return 'heading'
+      const inNav = !!e.closest('nav, aside, [role=navigation], [role=tablist], [role=menubar]')
+      if (/^(tr|li)$/.test(tag) || /^(row|listitem|option|treeitem|gridcell)$/.test(role)) return inNav ? 'nav' : 'row'
+      if (tag === 'button' || /^(button|menuitem|menuitemcheckbox|menuitemradio|switch)$/.test(role) || (tag === 'input' && /^(button|submit)$/i.test(e.type))) return inNav ? 'nav' : 'button'
+      if ((tag === 'a' && e.hasAttribute('href')) || role === 'link') return inNav ? 'nav' : 'link'
+    }
+    return el.closest('nav, aside, [role=navigation]') ? 'nav' : 'other'
+  }
+  // I1: the painted colour of one shape: a <use> is resolved into its symbol, where an unset or
+  // currentColor paint takes the <use>'s own computed paint or color
+  const SHAPE_SEL = 'path, circle, rect, line, polyline, polygon, ellipse'
+  const paintsOf = (s) => {
+    const cs = getComputedStyle(s)
+    const own = (k) => {
+      const v = k === 'fill' ? cs.fill : cs.stroke
+      if (v === 'none') return null
+      if (k === 'fill' && !(+cs.fillOpacity > 0)) return null
+      if (k === 'stroke' && !(parseFloat(cs.strokeWidth) > 0 && +cs.strokeOpacity > 0)) return null
+      return colorOf(v)
+    }
+    if (s.tagName.toLowerCase() !== 'use') return [{ fill: own('fill'), stroke: own('stroke'), width: parseFloat(cs.strokeWidth) }]
+    const ref = (s.getAttribute('href') || s.getAttribute('xlink:href') || '').trim()
+    let target = null
+    try { target = ref.startsWith('#') ? document.getElementById(ref.slice(1)) : null } catch {}
+    if (!target) return [{ fill: own('fill'), stroke: own('stroke'), width: parseFloat(cs.strokeWidth) }]
+    const shapes = target.matches(SHAPE_SEL) ? [target] : [...target.querySelectorAll(SHAPE_SEL)].slice(0, 60)
+    // the first paint attribute or inline style from the shape up to the symbol, else the <use>'s
+    const spec = (t, k) => {
+      for (let e = t; e; e = e.parentElement) {
+        const v = (e.style && e.style.getPropertyValue(k)) || e.getAttribute(k)
+        if (v) return v.trim()
+        if (e === target) break
+      }
+      return null
+    }
+    return shapes.map((t) => {
+      const one = (k) => {
+        const v = spec(t, k)
+        if (v == null || /^inherit$/i.test(v)) return own(k)
+        if (/^none$/i.test(v)) return null
+        if (/^currentcolor$/i.test(v)) return colorOf(cs.color)
+        return colorOf(getComputedStyle(t)[k]) || colorOf(v)
+      }
+      const w = parseFloat(spec(t, 'stroke-width') || cs.strokeWidth)
+      return { fill: one('fill'), stroke: one('stroke'), width: w }
+    })
+  }
+  const most = (m) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+
   // S13: the allow-listed rebuild of an SVG
   const ELS = new Set(['svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'use'])
   const ATTRS = new Set(['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'points', 'width', 'height', 'viewBox', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule', 'clip-rule', 'transform', 'opacity'])
@@ -159,17 +218,18 @@
     if (r.width < 4 || r.height < 4 || r.right <= 0 || r.left >= innerWidth || hiddenUp(svg)) continue
     const logo = isLogo(svg)
     if (Math.max(r.width, r.height) > 64 && !(logo && r.width <= 320 && r.height <= 120)) continue // an illustration or chart, not an icon
-    let stroke = null, filled = false, stroked = false, fillColor = null, strokeColor = null
+    // I1: count the painted colour of every shape; the icon's colour covers the most shapes
+    let stroke = null, filled = false, stroked = false
+    const fills = new Map(), strokes = new Map()
     for (const s of [...svg.querySelectorAll(SHAPES)].slice(0, 60)) {
       if (s.closest('foreignObject')) continue
-      const cs = getComputedStyle(s)
-      const f = cs.fill !== 'none' && +cs.fillOpacity > 0 && colorOf(cs.fill)
-      const k = cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0 && +cs.strokeOpacity > 0 && colorOf(cs.stroke)
-      if (f) { filled = true; fillColor ??= f }
-      if (k) { stroked = true; stroke ??= round(parseFloat(cs.strokeWidth)); strokeColor ??= k }
+      for (const p of paintsOf(s)) {
+        if (p.fill) { filled = true; fills.set(p.fill, (fills.get(p.fill) || 0) + 1) }
+        if (p.stroke) { stroked = true; stroke ??= round(p.width); strokes.set(p.stroke, (strokes.get(p.stroke) || 0) + 1) }
+      }
     }
     if (!filled && !stroked) continue
-    const color = filled ? fillColor : strokeColor
+    const color = filled ? most(fills) : most(strokes)
     let extent = [round(r.width), round(r.height)]
     try {
       const bb = /** @type {SVGSVGElement} */ (svg).getBBox()
@@ -189,16 +249,37 @@
     }
     icons.push({
       kind: 'svg', box: [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)], extent, stroke: stroked ? stroke : null, paint, color,
+      context: contextOf(svg),
       ...id, vendorable, ...(logo ? { logo: true } : {}),
       style: `${Math.round(Math.max(r.width, r.height))}px ${paint}${stroked ? ' ' + stroke : ''} ${color}`,
       svg: ref ?? null,
     })
   }
-  // icon fonts: a ligature (Material) or a private-use glyph in ::before (Font Awesome, Phosphor, Tabler)
-  const ctx = document.createElement('canvas').getContext('2d')
-  for (const el of document.querySelectorAll('i, span, em, b')) {
+  // I1: CSS mask icons: an element 8–32 px with a mask-image and a background colour, painted that colour
+  for (const el of document.body.querySelectorAll('*')) {
     if (icons.length >= 300) break
-    if (el.children.length) continue
+    if (el.closest('svg')) continue
+    const cs = getComputedStyle(el)
+    const mask = cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : cs.webkitMaskImage && cs.webkitMaskImage !== 'none' ? cs.webkitMaskImage : ''
+    if (!mask) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 8 || r.height < 8 || r.width > 32 || r.height > 32 || r.right <= 0 || r.left >= innerWidth || hiddenUp(el)) continue
+    const color = colorOf(cs.backgroundColor)
+    if (!color) continue
+    const name = (mask.match(/([\w-]+)\.svg/) || [])[1] || null
+    icons.push({
+      kind: 'mask', box: [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)], extent: [round(r.width), round(r.height)], stroke: null, paint: 'fill', color,
+      context: contextOf(el), set: null, name, vendorable: false,
+      style: `${Math.round(Math.max(r.width, r.height))}px fill ${color}`,
+      svg: null,
+    })
+  }
+  // icon fonts: a ligature (Material) or a private-use glyph in ::before (Font Awesome, Phosphor, Tabler,
+  // or a product's own font: I1, a Private Use Area glyph counts on its own)
+  const ctx = document.createElement('canvas').getContext('2d')
+  for (const el of document.body.querySelectorAll('*')) {
+    if (icons.length >= 300) break
+    if (el.children.length || el.closest('svg')) continue
     const cs = getComputedStyle(el)
     const before = getComputedStyle(el, '::before')
     const pua = /^["'][-]["']$/.test(before.content) || /^["'](?:[\ud83c-\udbff][\udc00-\udfff])["']$/.test(before.content)
@@ -206,7 +287,8 @@
     const byClass = tokensOf(el).some((t) => setOf(t))
     const byFont = /icon|material|awesome|phosphor|tabler|glyph|symbols/i.test(cs.fontFamily + ' ' + before.fontFamily)
     if (!(pua || (byClass && text && text.length <= 40 && !/\s/.test(text)) || (byFont && text && text.length <= 40))) continue
-    if (!byClass && !byFont) continue
+    if (!byClass && !byFont && !pua) continue
+    if (!pua && !/^(i|span|em|b)$/i.test(el.tagName)) continue // beyond i/span/em/b, only a Private Use Area glyph
     const r = el.getBoundingClientRect()
     if (r.width < 4 || r.height < 4 || r.right <= 0 || r.left >= innerWidth || hiddenUp(el)) continue
     const src = pua ? before : cs
@@ -222,6 +304,7 @@
     const color = colorOf(src.color)
     icons.push({
       kind: 'font', box: [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)], extent, stroke: null, paint: 'fill', color,
+      context: contextOf(el),
       ...id, vendorable: !logo && !!id.set && VENDORABLE.has(id.set), ...(logo ? { logo: true } : {}),
       style: `${round(parseFloat(src.fontSize))}px font ${color}`,
       svg: null,

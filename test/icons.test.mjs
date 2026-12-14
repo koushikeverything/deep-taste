@@ -103,11 +103,47 @@ describe('icons.html through explore.mjs snap', { skip: needsChrome }, () => {
 
   test('R-07: the digest summarises icon styles and sets, and digest.md and the snap output show them', () => {
     assert.deepEqual(digest.icons.sets, { lucide: 2, custom: 5, 'material-symbols': 1, fontawesome: 1 }) // R-07: sets, logo left out (S5's url()-paint icon is the second lucide)
-    assert.ok(digest.icons.styles.some((s) => s.value === '16px stroke 2 #6e6e6e' && s.weight === 1)) // R-07: top styles
+    assert.ok(digest.icons.styles.some((s) => s.value === '16px stroke 2 #6e6e6e · button' && s.weight === 1)) // R-07: top styles (I1: by context)
     const md = readFileSync(join(dir, 'digest.md'), 'utf8')
-    assert.match(md, /## Icons[^\n]*\n- 16px stroke 2 #6e6e6e {2}×1\n/) // R-07: digest.md summarises icon style
+    assert.match(md, /## Icons[^\n]*\n- 16px stroke 2 #6e6e6e · button {2}×1\n/) // R-07: digest.md summarises icon style (I1: with its context)
     assert.match(md, /Sets: lucide 2, custom 5, material-symbols 1, fontawesome 1/)
-    assert.match(snap.out, /^icons: 16px stroke 2 #6e6e6e \| /m) // R-07: the snap prints it
+    assert.match(snap.out, /^icons: 16px stroke 2 #6e6e6e · button \| /m) // R-07: the snap prints it (I1: with its context)
     assert.match(snap.out, /icons: .*icons\.json \(10\)/) // R-07: icons.json written (9 + S5's fixture icon)
+  })
+})
+
+describe('I1: icon colour is the colour painted, with its context', { skip: needsChrome }, () => {
+  let server
+  let found
+  let md
+  const run = join(tmp('dt-icon-colours-'), 'run')
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/icon-colours.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    const s = await explore(['snap', run, 'colours', '--still'], env)
+    assert.equal(s.code, 0, s.err)
+    found = json(join(run, 'snaps', '01-colours', 'icons.json'))
+    md = readFileSync(join(run, 'snaps', '01-colours', 'digest.md'), 'utf8')
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('I1: tab icons whose paths use fill: currentColor under color #7b68ee record #7b68ee and context tab', () => {
+    const tabs = found.icons.filter((i) => i.context === 'tab')
+    assert.equal(tabs.length, 3) // I1
+    for (const i of tabs) assert.deepEqual([i.paint, i.color], ['fill', '#7b68ee']) // I1: the painted colour, not the svg's default black
+    assert.match(md, /^- 16px fill #7b68ee · tab {2}×3$/m) // I1: digest.md shows colour by context
+  })
+
+  test('I1: a path with fill="#e5484d", a mask icon with background-color #30a46c, and a <use> of a currentColor symbol', () => {
+    const at = (ctx, kind) => found.icons.find((i) => i.context === ctx && (!kind || i.kind === kind))
+    assert.equal(at('heading')?.color, '#e5484d') // I1: the path's own fill, context heading
+    assert.deepEqual([at('button', 'mask')?.color, at('button', 'mask')?.kind], ['#30a46c', 'mask']) // I1: the mask's background colour, context button
+    assert.equal(at('row')?.color, '#e5484d') // I1: the symbol's currentColor resolved against the <use> (its li's colour), context row
+    assert.ok(!found.icons.some((i) => i.color === '#000000'), JSON.stringify(found.icons.map((i) => i.style))) // I1: none reported as #000000
+    for (const l of ['- 16px fill #e5484d · heading  ×1', '- 16px fill #30a46c · button  ×1', '- 16px fill #e5484d · row  ×1']) assert.ok(md.includes(l), `I1: ${l}\n${md}`) // I1: coloured styles get their own line
   })
 })

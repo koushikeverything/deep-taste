@@ -67,8 +67,9 @@ const ICONS = load('icons')
 const FINGERPRINT = `(() => { const c = (e) => { const s = getComputedStyle(e); return [s.color, s.backgroundColor, s.borderTopColor, s.colorScheme].join(' ') }; return [document.documentElement, document.body, ...[...document.body.querySelectorAll('*')].slice(0, 40)].map(c).join('|') })()`
 
 /**
- * The digest's icon summary (R-07): the most used styles ("16px stroke 2 #6e6e6e") and how many icons
- * each set has ("custom" when no set was identified). Logos are left out.
+ * The digest's icon summary (R-07): the most used styles by context ("16px fill #7b68ee · tab", I1)
+ * and how many icons each set has ("custom" when no set was identified). Logos are left out. The 8
+ * most used styles, plus every coloured (non-neutral) style however rare (I1).
  * @param {{ icons: any[] }} found icons.json
  */
 export function iconSummary(found) {
@@ -77,10 +78,21 @@ export function iconSummary(found) {
   const sets = {}
   for (const i of found.icons) {
     if (i.logo) continue
-    styles.set(i.style, (styles.get(i.style) || 0) + 1)
+    const key = i.context ? `${i.style} · ${i.context}` : i.style
+    styles.set(key, (styles.get(key) || 0) + 1)
     sets[i.set || 'custom'] = (sets[i.set || 'custom'] || 0) + 1
   }
-  return { styles: [...styles].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([value, weight]) => ({ value, weight })), sets }
+  const ranked = [...styles].sort((a, b) => b[1] - a[1])
+  const keep = ranked.filter(([v], n) => n < 8 || coloured(v)).slice(0, 24)
+  return { styles: keep.map(([value, weight]) => ({ value, weight })), sets }
+}
+
+/** I1: does an icon style's colour carry a hue (not black, white or a grey)? @param {string} style */
+export function coloured(style) {
+  const m = String(style).match(/#([0-9a-f]{6})\b/i)
+  if (!m) return false
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))
+  return Math.max(r, g, b) - Math.min(r, g, b) > 24
 }
 
 /** @param {unknown} s */

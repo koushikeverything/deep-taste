@@ -104,6 +104,14 @@ function shellOf(snaps) {
     .map((r) => ({ kind: r.kind, label: r.label, box: r.box, screens: r.all, N: withEls.length }))
 }
 
+/** I1: does an icon style's colour carry a hue (not black, white or a grey)? @param {string} style */
+const coloured = (style) => {
+  const m = String(style).match(/#([0-9a-f]{6})\b/i)
+  if (!m) return false
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))
+  return Math.max(r, g, b) - Math.min(r, g, b) > 24
+}
+
 /** R-07: icon styles ranked by screens, then count; sets summed (each snap already leaves logos out). @param {any[]} snaps */
 function iconsOf(snaps) {
   const m = new Map()
@@ -196,7 +204,7 @@ export async function merge(run) {
     themeSection('Dark', themes.dark, darkSnaps),
     Object.keys(darkOnly).length ? '\n## Dark only (on dark screens and on no light screen; listed in full)\n' + Object.entries(darkOnly).map(([c, vs]) => `\n### ${CATS[c]}\n` + vs.map((v) => `- ${clean(v, 300)}`).join('\n')).join('\n') + '\n' : '',
     shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line saying why not)\n` + shell.map((r) => `- ${clean(r.kind, 30)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
-    icons.styles.length ? '\n## Icons (size · paint · stroke · colour)\n' + icons.styles.slice(0, 16).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
+    icons.styles.length ? '\n## Icons (size · paint · stroke · colour · context; coloured styles always listed)\n' + icons.styles.filter((r, n) => n < 16 || coloured(r.value)).slice(0, 40).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
     keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${clean(v, 300)} · ${k}/${N}`).join('\n') : '',
     stateNotes.length ? '\n## Control states (forced through DevTools)\n' + stateNotes.join('\n\n') : '',
   ].join('\n')

@@ -190,7 +190,8 @@ Swatches and finishes at a size where the material reads (metal, glass, fabric),
 piece shows a different part of the taste, never the same idea twice.
 
 **Icons as measured.** The app digest's Icons section gives the size, stroke and filled-or-outline
-style; draw every icon at that. When `icons.json` marks a glyph `vendorable` (an open set: Octicons,
+style; draw every icon at that. Icons take their colours per context from it (`16px fill #7b68ee ·
+tab`): never default a coloured context to grey. When `icons.json` marks a glyph `vendorable` (an open set: Octicons,
 Lucide, Heroicons, Phosphor, Tabler, Feather, Material Symbols), use that glyph as it is and name
 the set and licence in `coverage.md`; otherwise draw your own in the measured style. Never the
 product's logo.
