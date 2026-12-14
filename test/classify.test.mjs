@@ -46,17 +46,18 @@ describe('E classify through explore.mjs, on fixtures', { skip: needsChrome }, (
     assert.deepEqual(readdirSync(tdir).filter((n) => n.startsWith('taste-')), []) // T7: the browser exited before its profile was removed
   })
 
-  test('T7: Ctrl-C during classify removes the throwaway profile too', async () => {
+  for (const [sig, code] of [['SIGINT', 130], ['SIGHUP', 129]])
+  test(`T7 / P3 j: ${sig} during classify removes the throwaway profile too, and exits ${code}`, async () => {
     const tdir = tmp('dt-tmpdir-')
     const p = spawn(process.execPath, [join(SKILL, 'explore.mjs'), 'classify', server.url + '/slow'], { env: { ...process.env, ...env, TMPDIR: tdir, TMP: tdir, TEMP: tdir }, stdio: 'ignore' })
     const until = Date.now() + 15000
     while (!readdirSync(tdir).some((n) => n.startsWith('taste-')) && Date.now() < until) await new Promise((r) => setTimeout(r, 100))
     assert.ok(readdirSync(tdir).some((n) => n.startsWith('taste-')), 'the profile was created')
     await new Promise((r) => setTimeout(r, 1500))
-    const closed = new Promise((r) => p.once('close', r))
-    p.kill('SIGINT')
-    await closed
-    assert.deepEqual(readdirSync(tdir).filter((n) => n.startsWith('taste-')), []) // T7: SIGINT cleanup
+    const closed = new Promise((r) => p.once('close', (c) => r(c)))
+    p.kill(sig)
+    assert.equal(await closed, code) // P3 j: 128 + the signal's number
+    assert.deepEqual(readdirSync(tdir).filter((n) => n.startsWith('taste-')), []) // T7: cleanup on the signal
   })
 
   test('A-01 / S16: a marketing page with a Log in link is a website, ask: true, with its loginUrl', () => {
