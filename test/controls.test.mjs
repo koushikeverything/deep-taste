@@ -53,6 +53,26 @@ describe('toolbar.html through explore.mjs', { skip: needsChrome }, () => {
     assert.match(after.out, /^"Toolbar fixture · clicks 0 · published 0"$/m) // T2: nothing clicked
   })
 
+  test('S14 / P2-4: "+ New", "＋ Add" and an unnamed "(icon: create-task)" are ⚠; so are a listbox option, a pressed button, a slider and a range', () => {
+    const f = flags(look.out)
+    for (const l of ['+ New', '＋ Add', '(icon: create-task)']) assert.equal(f[l], true, `P2-4: ${l} must be flagged`) // P2-4: leading symbols and the icon prefix are stripped
+    for (const l of ['Ann Lee', 'Bold', 'Priority', 'Volume']) assert.equal(f[l], true, `P2-4: ${l} must be flagged`) // P2-4: custom selects and toggles
+    assert.equal(f['Newest first'], false) // P2-4: a pressed button in a sort group changes the view
+  })
+
+  test('S14 / P2-4: a click on each without --ok is refused, and the click counter stays 0', async () => {
+    const fresh = await explore(['look', run], env)
+    for (const l of ['+ New', '＋ Add', '(icon: create-task)', 'Ann Lee', 'Bold']) {
+      const n = (fresh.out.match(new RegExp(`^\\[(\\d+)\\] \\S+ ${JSON.stringify(l).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm')) || [])[1]
+      assert.ok(n, l)
+      const r = await explore(['click', run, n], env)
+      assert.equal(r.code, 1, l) // P2-4: refused
+      assert.match(r.err, /looks like it changes real data\. Ask the user first/, l) // P2-4
+    }
+    const after = await explore(['look', run], env)
+    assert.match(after.out, /^"Toolbar fixture · clicks 0 · published 0"$/m) // P2-4: nothing clicked
+  })
+
   test('S14 / D10: Search, More, Open sidebar, Share (a popup), a tab, Filter and formless type-less buttons are not flagged', () => {
     const f = flags(look.out)
     for (const l of ['Search ⌘ K', 'More', 'Open sidebar', 'Share', 'Overview', 'Filter', 'Planner', 'My Work']) assert.equal(f[l], false, `D10: ${l} only changes the view`)
@@ -70,7 +90,7 @@ describe('toolbar.html through explore.mjs', { skip: needsChrome }, () => {
     assert.match(pub.err, /Meta\+Enter is the shortcut of "Publish", which looks like it changes real data\. Ask the user first/) // R-11: names the control
     const k = await explore(['key', run, 'Meta+k'], env)
     assert.equal(k.code, 0, k.err) // R-11: Search's shortcut is a view, like clicking Search
-    assert.match(k.out, /^Open on top: dialog$/m) // the search dialog opened
+    assert.match(k.out, /^Open on top: listbox, dialog$/m) // the search dialog opened (the listbox is the P2-4 Assignee list, always shown)
     assert.match(k.out, /^"Toolbar fixture · clicks 0 · published 0"$/m) // S14: nothing was published, nothing clicked (S3: the title is quoted)
   })
 })

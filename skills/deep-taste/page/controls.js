@@ -43,14 +43,23 @@
     }
     return false
   }
-  const isToggle = (el) => /^(switch|checkbox|radio|menuitemcheckbox|menuitemradio)$/.test(el.getAttribute('role') || '') || (el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type)) || el.tagName === 'SELECT'
+  // P2-4: an option of a listbox (a custom select), a pressed/unpressed button, a slider and a range
+  // input change a value too
+  const isToggle = (el) => {
+    const role = el.getAttribute('role') || ''
+    return /^(switch|checkbox|radio|menuitemcheckbox|menuitemradio|slider)$/.test(role) || (role === 'option' && !!el.closest('[role=listbox]')) || (el.hasAttribute('aria-pressed') && el.getAttribute('aria-pressed') !== 'undefined') || (el.tagName === 'INPUT' && /^(checkbox|radio|range)$/i.test(el.type)) || el.tagName === 'SELECT'
+  }
+  // P2-4: the anchored tests read the label without leading symbols ("+ New", "＋ Add") or the
+  // "(icon: " prefix look gives an unnamed icon ("(icon: create-task)")
+  const bare = (label) => String(label).replace(/^\(icon:?\s*/i, '').replace(/^[^\p{L}]+/u, '')
   const writesOf = (el, label) => {
-    if (strong.test(label) || oneClick.test(label)) return true
+    const b = bare(label)
+    if (strong.test(label) || oneClick.test(b)) return true
     if (isToggle(el) && !inViewScope(el)) return true
     const popup = (el.hasAttribute('aria-haspopup') && el.getAttribute('aria-haspopup') !== 'false') || el.hasAttribute('aria-expanded') || el.getAttribute('role') === 'tab'
-    if (popup || view.test(label)) return false
+    if (popup || view.test(b)) return false
     const inFlow = !!el.closest('form, dialog, [role=dialog], [role=alertdialog]')
-    return risky.test(label) || (el.type === 'submit' && !!el.form && !el.closest('[role=search]')) || (inFlow && commit.test(label))
+    return risky.test(label) || (el.type === 'submit' && !!el.form && !el.closest('[role=search]')) || (inFlow && commit.test(b))
   }
   // 🔒 (S1, S9): password, payment, one-time-code and secret fields; the user types them. A superset of
   // page/fields.js's sensitive tokens for credentials: code, verif, mfa, 2fa, otp, auth, card, pass,
