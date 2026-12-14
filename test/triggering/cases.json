@@ -90,5 +90,20 @@
     "id": "N4",
     "expect": "doesn't fire",
     "prompt": "convert the CSS variables in src/styles.css into a DTCG tokens.json and a Tailwind v4 theme"
+  },
+  {
+    "id": "P5",
+    "expect": "fires",
+    "prompt": "go through every module of our ClickUp workspace and capture its design system, but run it in the background, I need my screen"
+  },
+  {
+    "id": "P6",
+    "expect": "fires",
+    "prompt": "use Notion's help center to find all its screens and get the taste of the whole app"
+  },
+  {
+    "id": "N5",
+    "expect": "doesn't fire",
+    "prompt": "run my Playwright tests headless in CI so they don't open a browser window"
   }
 ]
