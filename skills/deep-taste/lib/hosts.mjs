@@ -29,8 +29,8 @@ export function registrable(host) {
 /** @typedef {{ domains: string[], hosts: string[], secure?: boolean }} Allow secure: the user's URL was https, so nothing is fetched over http (S6) */
 
 /**
- * S11: may this URL be fetched? http(s) only, and its host is one of the allowed domains (or a
- * subdomain of one), or exactly one of the hosts the user passed. Pure.
+ * S11: may this URL be fetched? http(s) only (https only when allow.secure, P3 f), and its host is
+ * one of the allowed domains (or a subdomain of one), or exactly one of the hosts the user passed. Pure.
  * @param {string} url @param {Allow} allow
  */
 export function allowedHost(url, allow) {
@@ -41,6 +41,7 @@ export function allowedHost(url, allow) {
     return false
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return false
+  if (allow.secure && u.protocol !== 'https:') return false // P3 (f): secure means https only, here too
   const h = u.hostname.toLowerCase()
   return allow.hosts.includes(h) || allow.domains.some((d) => h === d || h.endsWith('.' + d))
 }

@@ -54,6 +54,9 @@ describe('pure parts', () => {
     assert.ok(!lib.allowedHost('http://evil.example/steal', allow)) // S11
     assert.ok(!lib.allowedHost('file:///etc/passwd', { domains: [], hosts: [''] })) // S11: http(s) only
     assert.ok(!lib.allowedHost('not a url', allow)) // S11
+    assert.ok(!lib.allowedHost('http://help.clickup.com/hc', { ...allow, secure: true })) // S6 / P3 f: secure is enforced by allowedHost itself
+    assert.ok(lib.allowedHost('https://help.clickup.com/hc', { ...allow, secure: true })) // P3 f
+    assert.ok(lib.allowedHost('http://help.clickup.com/hc', allow)) // P3 f: http still allowed when the user's URL was http
   })
 
   const SHARED = ['vercel.app', 'github.io', 'netlify.app', 'pages.dev', 'notion.site', 'herokuapp.com', 'web.app', 'firebaseapp.com', 'azurewebsites.net', 'cloudfront.net', 'workers.dev', 'fly.dev', 'onrender.com', 'webflow.io', 'framer.website', 'zendesk.com', 'helpscoutdocs.com', 'gitbook.io', 'readme.io', 'readthedocs.io']
