@@ -33,8 +33,10 @@
     const hit = KIND.find(([, re]) => re.test(t))
     if (!hit || (hit[0] === 'app' && /\b(source|positions|roles|menu|new tab|in app store)\b/i.test(t))) continue
     const raw = el.getAttribute('href')
-    const href = raw && !/^(#|javascript:|mailto:)/i.test(raw) ? /** @type {HTMLAnchorElement} */ (el).href : null
-    links.push({ kind: hit[0], text: t, href })
+    // T1: only an http(s) link counts (no file:, data:, javascript:, mailto: or fragment)
+    const abs = raw && !/^#/.test(raw) ? /** @type {HTMLAnchorElement} */ (el).href : ''
+    const href = abs && /^https?:\/\//i.test(abs) ? abs : null
+    links.push({ kind: hit[0], text: t, href, ...(abs && !href ? { rejected: abs.slice(0, 300) } : {}) })
   }
 
   // Marketing: a large first-screen heading, pricing, a nav of marketing pages, a big footer

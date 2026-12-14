@@ -32,6 +32,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
 import { CLASSIFY, decide } from './classify.mjs'
+import { sameSite } from './hosts.mjs'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 import { CONSENT, probe } from './page.mjs'
 
@@ -385,10 +386,14 @@ const toProduct = (run, url) =>
   withTab(run, async (c) => {
     const page = await evaluate(c.send, CLASSIFY).catch(() => null)
     const v = decide(url, page)
-    if (v.kind !== 'website' || !page) return null
+    // T1: links decide() would not follow (another site, or not http(s)) are named, never opened
+    const offs = v.evidence.filter((e) => e.startsWith('page: off-domain link, not followed: ')).map((e) => e.slice(6))
+    const said = offs.length ? `The saved profile landed on ${clean(page?.url ?? url, 300)}; ${offs.join('; ')}.` : ''
+    if (v.kind !== 'website' || !page) return said ? { ...(await pageState(c)), note: said } : null
     const here = [page.url, url].map((u) => u.replace(/\/$/, ''))
     const target = [v.appUrl, v.loginUrl].find((u) => u && !here.includes(u.replace(/\/$/, '')))
-    if (!target) return null
+    if (!target) return said ? { ...(await pageState(c)), note: said } : null
+    if (!sameSite(url, target)) return { ...(await pageState(c)), note: `Found an app or sign-in link on another site, not followed: ${quote(target, 300)}.` } // T1: defence in depth
     await navigate(c, target)
     const ps = await pageState(c)
     return { ...ps, note: `The saved profile landed on the marketing site (${clean(page.url, 300)}). Tried the product's ${target === v.appUrl ? 'app' : 'sign-in'} URL once: ${clean(target, 300)}, now at ${clean(ps.st.url, 300)}.` }

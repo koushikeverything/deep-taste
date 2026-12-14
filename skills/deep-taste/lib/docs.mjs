@@ -19,53 +19,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
+import { allowedHost, registrable } from './hosts.mjs'
 import { pattern } from './walk.mjs'
 
 export const LIMITS = { pages: 60, bodies: 40, bytes: 2 * 1024 * 1024, ms: 15_000, title: 140, path: 160 }
 const UA = 'Mozilla/5.0 (compatible; deep-taste)'
 
-// Two-part public suffixes common enough to matter; anything else counts its last two labels.
-const TWO_PART = new Set('co.uk org.uk ac.uk gov.uk me.uk ltd.uk plc.uk co.jp ne.jp or.jp ac.jp co.kr or.kr co.in net.in org.in com.au net.au org.au edu.au com.br net.br com.cn net.cn org.cn com.mx co.nz org.nz co.za com.sg com.tr com.tw com.hk co.il com.ar com.my co.id com.ph com.vn com.ua com.pl com.es com.co'.split(' '))
-
-// S11: shared hosting suffixes, from the Public Suffix List's private section. Under one, every
-// customer is its own registrable domain (acme.vercel.app), never the whole platform (vercel.app),
-// so a link to attacker.vercel.app is another domain.
-export const SHARED_SUFFIXES = new Set(
-  'vercel.app github.io netlify.app pages.dev notion.site herokuapp.com web.app firebaseapp.com azurewebsites.net cloudfront.net workers.dev fly.dev onrender.com webflow.io framer.website zendesk.com helpscoutdocs.com gitbook.io readme.io readthedocs.io'.split(' '),
-)
-
-/**
- * The registrable domain (eTLD+1) of a host, by a simple rule: the last two labels, or three under
- * a known two-part suffix such as co.uk or a shared hosting suffix such as vercel.app (S11). An IP
- * address, localhost, a one-label host or a bare shared suffix is itself.
- * @param {string} host
- */
-export function registrable(host) {
-  const h = host.toLowerCase().replace(/\.$/, '')
-  if (/^\d+(\.\d+){3}$/.test(h) || h.includes(':') || h.startsWith('[') || !h.includes('.')) return h
-  const p = h.split('.')
-  const two = p.slice(-2).join('.')
-  return p.slice(TWO_PART.has(two) || SHARED_SUFFIXES.has(two) ? -3 : -2).join('.')
-}
-
-/** @typedef {{ domains: string[], hosts: string[], secure?: boolean }} Allow secure: the user's URL was https, so nothing is fetched over http (S6) */
-
-/**
- * S11: may this URL be fetched? http(s) only, and its host is one of the allowed domains (or a
- * subdomain of one), or exactly one of the hosts the user passed. Pure.
- * @param {string} url @param {Allow} allow
- */
-export function allowedHost(url, allow) {
-  let u
-  try {
-    u = new URL(url)
-  } catch {
-    return false
-  }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return false
-  const h = u.hostname.toLowerCase()
-  return allow.hosts.includes(h) || allow.domains.some((d) => h === d || h.endsWith('.' + d))
-}
+export { SHARED_SUFFIXES, allowedHost, registrable } from './hosts.mjs'
+/** @typedef {import('./hosts.mjs').Allow} Allow */
 
 /**
  * @typedef {{ status: number, url: string, type: string, text: string, cut?: boolean }} Got

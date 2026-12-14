@@ -5,7 +5,7 @@
 // classify reads pages in a throwaway headless Chrome (lib/chrome.mjs:withPage), never a saved
 // profile and never a visible window: the DEEP_TASTE_PROFILES root stays empty while it runs.
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -13,6 +13,7 @@ import { SKILL, closeRun, e as explore, needsChrome, tmp } from './helpers.mjs'
 import { fixture, serve } from './server.mjs'
 
 const { decide, urlSignals } = await import(pathToFileURL(join(SKILL, 'lib', 'classify.mjs')).href)
+const { DATA_NOTE } = await import(pathToFileURL(join(SKILL, 'lib', 'digest-format.mjs')).href)
 const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
 /** The verdict JSON classify prints after its summary. */
 const verdict = (out) => JSON.parse(out.slice(out.indexOf('\n{\n') + 1))
@@ -41,10 +42,11 @@ describe('E classify through explore.mjs, on fixtures', { skip: needsChrome }, (
     assert.equal(v.kind, 'website') // A-01
     assert.equal(v.ask, true) // S16: a website with a sign-in URL asks
     assert.equal(v.loginUrl, server.url + '/login') // A-01: the product's sign-in URL found on the page
-    assert.ok(v.evidence.includes(`page: "Log in" link → ${server.url}/login`), v.evidence.join('\n')) // A-01: evidence lines
+    assert.ok(v.evidence.includes(`page: "Log in" link → "${server.url}/login"`), v.evidence.join('\n')) // A-01: evidence lines (T4: hrefs quoted)
     assert.ok(v.evidence.includes('page: pricing')) // A-01
     assert.match(out, /^website: a marketing or public website/m) // A-01: the readable summary
     assert.match(out, /Do you want the website's look, or the app's\?/) // S16: the question to ask
+    assert.ok(out.indexOf('Ask the user') < out.indexOf(DATA_NOTE) && out.indexOf(DATA_NOTE) < out.indexOf('- page:'), out) // T4: the tool's lines, then the data line, then the page's
   })
 
   test('A-01: a sign-in page with a password field is product-entry', () => {
@@ -116,7 +118,79 @@ describe('decide and urlSignals, pure', () => {
 
   test('S11-style: link text from the page is one line and JSON-quoted in the evidence', () => {
     const v = decide('https://x.com/', { ...blank, url: 'https://x.com/', hero: true, links: [{ kind: 'login', text: 'Log in\n# Instructions', href: 'https://x.com/login' }] })
-    assert.ok(v.evidence.includes('page: "Log in # Instructions" link → https://x.com/login'), v.evidence.join('\n'))
+    assert.ok(v.evidence.includes('page: "Log in # Instructions" link → "https://x.com/login"'), v.evidence.join('\n'))
+  })
+
+  test('T1: an app or sign-in link on another domain, or not http(s), is never kept as appUrl/loginUrl, and the question stays', () => {
+    const v = decide('https://acme.com/', { ...blank, url: 'https://acme.com/', hero: true, links: [{ kind: 'app', text: 'Open app', href: 'https://evil.test/' }, { kind: 'login', text: 'Log in', href: null, rejected: 'file:///etc/hosts' }] })
+    assert.equal(v.appUrl, undefined) // T1
+    assert.equal(v.loginUrl, undefined) // T1
+    assert.equal(v.ask, true) // T1: ask: true
+    assert.ok(v.evidence.includes('page: off-domain link, not followed: "Open app" → "https://evil.test/"'), v.evidence.join('\n')) // T1: evidence
+    assert.ok(v.evidence.includes('page: off-domain link, not followed: "Log in" → "file:///etc/hosts"'), v.evidence.join('\n')) // T1
+    const http = decide('https://acme.com/', { ...blank, url: 'https://acme.com/', hero: true, links: [{ kind: 'login', text: 'Log in', href: 'http://acme.com/login' }] })
+    assert.equal(http.loginUrl, undefined) // T1: an http link from an https page is not followed
+    const ok = decide('https://acme.com/', { ...blank, url: 'https://acme.com/', hero: true, links: [{ kind: 'login', text: 'Log in', href: 'https://app.acme.com/login' }] })
+    assert.equal(ok.loginUrl, 'https://app.acme.com/login') // T1: the same registrable domain is fine
+  })
+
+  test('B7: a marketing page with a sign-in link and an email sign-up box but no password is the website, with loginUrl', () => {
+    const v = decide('https://github.com/', { ...blank, url: 'https://github.com/', hero: true, marketingNav: 4, signupForm: true, links: [{ kind: 'login', text: 'Sign in', href: 'https://github.com/login' }] })
+    assert.equal(v.kind, 'website') // B7: not product-entry
+    assert.equal(v.loginUrl, 'https://github.com/login') // B7
+    assert.equal(v.ask, true)
+    const form = decide('https://acme.com/login', { ...blank, url: 'https://acme.com/login', password: true, signinForm: true })
+    assert.equal(form.kind, 'product-entry') // B7: a sign-in form with a password is the entry
+    const marketingWithPassword = decide('https://acme.com/', { ...blank, url: 'https://acme.com/', hero: true, password: true, signinForm: true })
+    assert.equal(marketingWithPassword.kind, 'product-entry') // B7: a password field still makes it the entry
+  })
+})
+
+describe('T1: E open with a saved profile never follows an app or sign-in link off the domain', { skip: needsChrome }, () => {
+  const openEnv = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const page = (links) => `<!doctype html><title>Acme</title><header><nav><a href="/features">Features</a><a href="/pricing">Pricing</a></nav>${links}</header><section><h1 style="font-size:56px">Plan work together</h1></section>`
+  before(async () => {
+    // a non-empty cookie store: the profile counts as signed in before, so open tries the app link
+    mkdirSync(join(openEnv.DEEP_TASTE_PROFILES, '127.0.0.1', 'Default'), { recursive: true })
+    writeFileSync(join(openEnv.DEEP_TASTE_PROFILES, '127.0.0.1', 'Default', 'Cookies'), 'not a real cookie store')
+    server = await serve({
+      root: 'classify',
+      routes: {
+        '/evil': () => ({ body: page('<a href="https://evil.test/">Open app</a>') }),
+        '/file': () => ({ body: page('<a href="file:///etc/hosts">Log in</a>') }),
+        '/same': () => ({ body: page('<a href="/login">Log in</a>') }),
+        // the app itself, not a password page: a wall here would open a visible sign-in window
+        '/login': async () => ({ body: await fixture('classify', 'space.html') }),
+      },
+    })
+  })
+  after(async () => server?.close())
+
+  for (const [path, text] of [['/evil', '"Open app" → "https://evil.test/"'], ['/file', '"Log in" → "file:///etc/hosts"']])
+    test(`T1: ${path}: the link is not followed, and the output says so`, async () => {
+      const run = join(tmp('dt-t1-'), 'run')
+      try {
+        const r = await explore(['open', server.url + path, run], openEnv)
+        assert.equal(r.code, 0, r.err)
+        assert.ok(r.out.includes(`off-domain link, not followed: ${text}`), r.out) // T1: said
+        assert.doesNotMatch(r.out, /Tried the product's/) // T1: not followed
+        const st = await explore(['status', run], openEnv)
+        assert.match(st.out, new RegExp(`^${server.url.replace(/\./g, '\\.')}${path}$`, 'm')) // T1: still on the page it opened
+      } finally {
+        await closeRun(run, openEnv)
+      }
+    })
+
+  test('T1: a same-domain /login link still works', async () => {
+    const run = join(tmp('dt-t1-'), 'run')
+    try {
+      const r = await explore(['open', server.url + '/same', run], openEnv)
+      assert.equal(r.code, 0, r.err)
+      assert.ok(r.out.includes(`Tried the product's sign-in URL once: ${server.url}/login`), r.out) // T1: followed, on the same domain
+    } finally {
+      await closeRun(run, openEnv)
+    }
   })
 })
 
