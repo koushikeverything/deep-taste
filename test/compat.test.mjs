@@ -22,7 +22,7 @@ test('A-06 / S6: the shipped skill has no package.json and imports only node: bu
 
 test('A-06: every original command keeps its usage, unchanged apart from new optional flags', () => {
   const r = spawnSync(process.execPath, [M], { encoding: 'utf8' })
-  for (const u of ['image <file> <dir>', 'grid <file> <out.png>', 'crop <file> x,y,w,h <out.png> [--zoom 4]', 'pick <file> x,y [x,y …]', 'check <taste/slug/index.html> [out]', 'shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]']) assert.ok(r.stdout.includes(u), u)
+  for (const u of ['image <file> <dir>', 'grid <file> <out.png>', 'crop <file> x,y,w,h <out.png> [--zoom 4]', 'pick <file> x,y [x,y …]', 'check <index.html> [<dir>]', 'shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]']) assert.ok(r.stdout.includes(u), u)
   assert.match(r.stdout, /site <url> <dir>/)
 })
 
@@ -46,6 +46,20 @@ test('R-06: frontmatter is portable-tier only, and name equals the folder', () =
   assert.match(fm, /^name: deep-taste$/m)
   const desc = fm.match(/^description: '([\s\S]*?)'$/m)[1].replace(/''/g, "'")
   assert.ok(desc.length <= 1024, String(desc.length))
+})
+
+test("A-13: the description is the design doc's verbatim, version 1.2.0, and every reference link resolves inside the folder", () => {
+  const fm = skillMd.match(/^---\n([\s\S]*?)\n---/)[1]
+  const line = fm.match(/^description: '[\s\S]*?'$/m)[0]
+  const design = readFileSync(join(ROOT, 'docs', 'design', '2026-12-14-loop2.md'), 'utf8')
+  assert.ok(design.includes(line), 'description differs from docs/design/2026-12-14-loop2.md') // A-13: triggering is designed, not edited in build
+  assert.match(fm, /version: "1\.2\.0"/) // A-13
+  for (const doc of ['SKILL.md', join('references', 'walk.md')]) {
+    const src = readFileSync(join(SKILL, doc), 'utf8')
+    assert.doesNotMatch(src, /\]\(\.\.\//, doc) // A-07: nothing outside the folder
+    for (const [, href] of src.matchAll(/\]\(((?:references|page|canvas|lib)\/[^)#\s]+)\)/g)) assert.ok(existsSync(join(SKILL, href)), `${doc} → ${href}`) // A-07
+  }
+  assert.match(skillMd, /\]\(references\/walk\.md\)/) // A-13: the walk detail is one link away
 })
 
 test('A-02: with no Chrome, Chrome tests are skipped, never failed', () => {
