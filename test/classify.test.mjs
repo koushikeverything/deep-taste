@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { spawn } from 'node:child_process'
 import { after, before, describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { SKILL, closeRun, e as explore, needsChrome, tmp } from './helpers.mjs'
@@ -27,6 +28,7 @@ describe('E classify through explore.mjs, on fixtures', { skip: needsChrome }, (
       routes: {
         '/app': () => ({ status: 302, headers: { location: '/' }, body: '' }),
         '/login': async () => ({ body: await fixture('classify', 'account.html') }),
+        '/slow': () => new Promise((r) => setTimeout(() => r({ body: '<title>slow</title>' }), 20000)),
       },
     })
     for (const [k, path] of Object.entries({ marketing: '/', login: '/account.html', app: '/space.html', redirect: '/app' })) {
@@ -36,6 +38,26 @@ describe('E classify through explore.mjs, on fixtures', { skip: needsChrome }, (
     }
   })
   after(() => server?.close())
+
+  test('T7: classify leaves no taste-* throwaway profile behind', async () => {
+    const tdir = tmp('dt-tmpdir-')
+    const r = await explore(['classify', server.url + '/'], { ...env, TMPDIR: tdir, TMP: tdir, TEMP: tdir })
+    assert.equal(r.code, 0, r.err)
+    assert.deepEqual(readdirSync(tdir).filter((n) => n.startsWith('taste-')), []) // T7: the browser exited before its profile was removed
+  })
+
+  test('T7: Ctrl-C during classify removes the throwaway profile too', async () => {
+    const tdir = tmp('dt-tmpdir-')
+    const p = spawn(process.execPath, [join(SKILL, 'explore.mjs'), 'classify', server.url + '/slow'], { env: { ...process.env, ...env, TMPDIR: tdir, TMP: tdir, TEMP: tdir }, stdio: 'ignore' })
+    const until = Date.now() + 15000
+    while (!readdirSync(tdir).some((n) => n.startsWith('taste-')) && Date.now() < until) await new Promise((r) => setTimeout(r, 100))
+    assert.ok(readdirSync(tdir).some((n) => n.startsWith('taste-')), 'the profile was created')
+    await new Promise((r) => setTimeout(r, 1500))
+    const closed = new Promise((r) => p.once('close', r))
+    p.kill('SIGINT')
+    await closed
+    assert.deepEqual(readdirSync(tdir).filter((n) => n.startsWith('taste-')), []) // T7: SIGINT cleanup
+  })
 
   test('A-01 / S16: a marketing page with a Log in link is a website, ask: true, with its loginUrl', () => {
     const { v, out } = got.marketing

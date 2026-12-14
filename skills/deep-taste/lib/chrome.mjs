@@ -40,11 +40,39 @@ export function findChrome() {
  * @param {(send: Send, events: Events, errors: string[]) => Promise<T>} fn
  * @returns {Promise<T>}
  */
+/** T7: throwaway profiles and their browsers still alive, removed on exit or Ctrl-C if the work is cut short. @type {Map<string, import('node:child_process').ChildProcess>} */
+const live = new Map()
+let hooked = false
+const sweep = () => {
+  for (const [profile, browser] of live) {
+    try {
+      browser.kill('SIGKILL')
+    } catch {}
+    try {
+      rmSync(profile, { recursive: true, force: true })
+    } catch {}
+  }
+  live.clear()
+}
+const hook = () => {
+  if (hooked) return
+  hooked = true
+  process.once('exit', sweep)
+  for (const sig of /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP']))
+    process.once(sig, () => {
+      sweep()
+      process.exit(sig === 'SIGINT' ? 130 : 143)
+    })
+}
+
 export async function withPage(fn) {
   const chrome = findChrome()
   if (!chrome) throw new Error(process.env.CHROME_PATH ? `CHROME_PATH=${process.env.CHROME_PATH} does not exist, and no other Chrome, Chromium, Edge or Brave was found.` : 'No Chrome, Chromium, Edge or Brave found. Install one, or set CHROME_PATH to its binary. Without a browser, follow "Without Chrome" in SKILL.md.')
   const profile = mkdtempSync(join(tmpdir(), 'taste-'))
+  hook()
   const browser = spawn(chrome, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--hide-scrollbars', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  live.set(profile, browser)
+  const exited = new Promise((r) => (browser.exitCode !== null || browser.signalCode !== null ? r(undefined) : browser.once('exit', () => r(undefined))))
   const input = /** @type {import('node:stream').Writable} */ (browser.stdio[3])
   const output = /** @type {import('node:stream').Readable} */ (browser.stdio[4])
   const pending = new Map()
@@ -107,11 +135,16 @@ export async function withPage(fn) {
     await send('Runtime.enable')
     return await fn(send, events, errors)
   } finally {
+    // T7: wait for the browser to exit (it writes to its profile until then), SIGKILL after 5 s
     browser.kill()
-    await new Promise((r) => setTimeout(r, 300))
+    if ((await timeout(exited.then(() => true), 5000)) !== true) {
+      browser.kill('SIGKILL')
+      await timeout(exited, 2000)
+    }
     try {
-      rmSync(profile, { recursive: true, force: true })
+      rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
     } catch {}
+    live.delete(profile)
   }
 }
 
