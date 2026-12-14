@@ -1,12 +1,13 @@
 # deep-taste
 
 An [Agent Skill](https://agentskills.io/specification) that captures a product's look and feel as a
-canvas of working code: colors, fonts, type scale, the signature moment, every key element and its
-states, light and dark themes, plus design-token files (DTCG `tokens.json` and a Tailwind v4 theme).
-An agent then builds from that canvas instead of guessing.
+canvas of working code: colors, fonts, type scale, icons, the signature moment, every key element
+and its states, light and dark themes, plus design-token files (DTCG `tokens.json` and a Tailwind v4
+theme) and the open-licence font files. An agent then builds from that canvas instead of guessing.
 
-It works on a public site, on a logged-in app (it opens a real Chrome and lets you sign in), or on a
-single page, image, video or screenshot.
+It works on a signed-in app, a public site, or a single page, image, video or screenshot. For an
+app, it maps every module from the product's help docs. You sign in once in a small window, then it
+walks the app in a hidden browser while you keep working.
 
 Forked from [ibelick/skills `extract-taste`](https://github.com/ibelick/skills/tree/main/skills/extract-taste) (MIT).
 
@@ -41,12 +42,16 @@ Just ask. The skill is picked up for requests like these:
 - "make our settings screen look like Raycast's"
 - "give me stripe.com's colors and type as something I can plug into our Tailwind config"
 - "map every screen of our app and build its design system"
+- "go through every module of our workspace and capture its design system, in the background"
+
+When you give a website link, it checks whether the link is the marketing site or the app. If you
+might mean the app behind it, it asks which one you want.
 
 It's meant to stay out of the way for copying a site's pages and content (use a cloning skill), Figma
 files, and converting your own CSS variables into tokens.
 
 The result is a folder under `taste/` with an `index.html` canvas. Open it in a browser to see every
-piece; `tokens.json` and `tailwind.theme.css` sit beside it.
+piece. `tokens.json`, `tailwind.theme.css` and a `fonts/` folder sit beside it.
 
 ## What the scripts do
 
@@ -57,9 +62,14 @@ The agent runs these. You can too.
 | `node measure.mjs site <url> <dir> [--themes light,dark] [--states 4]` | Desktop and phone screenshots and a digest of what renders: fonts, type styles, colours, borders, radii, shadows, spacing, transitions, root variables. Also the first screen's actions at rest, hovered, keyboard-focused and pressed; one safe form field; disabled controls. Then a dark pass: if the page changes under `prefers-color-scheme: dark`, the dark digest, screenshots, and what changes. |
 | `node measure.mjs image <file> <dir>` | Palette with shares, plus a pixel grid to read sizes off. |
 | `node measure.mjs crop`, `pick`, `grid` | A region enlarged, exact colours at points, a labelled grid. |
-| `node measure.mjs check <index.html>` | The quality gate for a canvas: problems to fix, then every piece shot alone. |
+| `node measure.mjs check <index.html> [out] [--run <R>]` | The quality gate for a canvas: problems to fix, then every piece shot alone. With `--run`, it also holds the canvas to the app's measurements: values no piece uses, rules that forbid a measured value, edges drawn as rings where the app uses borders, type sizes never measured, pieces missing their dark look, and shell elements with no piece. |
+| `node measure.mjs fonts <taste/slug>` | Checks each font's licence with Fontsource. Open fonts (OFL, Apache, MIT) are downloaded into `fonts/` with their licence and wired up with a local `@font-face`. A proprietary font is never copied; it names an open substitute. |
 | `node measure.mjs tokens <index.html>` | `tokens.json` (DTCG 2025.10), `tailwind.theme.css` (Tailwind v4), and `tokens.dark.json` plus `taste.resolver.json` when the canvas has dark values. |
-| `node explore.mjs …` | Whole-product walks in a visible Chrome: sign in, map the app from its docs and sitemap, use it screen by screen. |
+| `node explore.mjs classify <url>` | Says whether a link is a website, a sign-in or sign-up page, or the app, and finds the app behind a website. |
+| `node explore.mjs docs <product-url> <R>` | Reads the product's `llms.txt`, help-centre article list or sitemaps into `docs.json`, and seeds `map.md` with one row per module. `docs <R> --search "<term>"` finds an article. |
+| `node explore.mjs open`, `login`, `look`, `click`, `snap`, `states`, `merge`, `close` … | The whole-product walk, in a hidden Chrome with a saved sign-in. Each `snap` is 1440×900 at 1× and writes the style digest, `elements.json` (each control's box, font, padding) and `icons.json`. `merge` splits light and dark and lists the persistent shell. |
+| `node explore.mjs coverage <R>` | Modules visited, left and skipped, against `map.md`. |
+| `node explore.mjs status <R>` | Hidden or visible, signed in or not. |
 
 ## How it treats the pages it visits
 
@@ -74,9 +84,36 @@ The agent runs these. You can too.
 - **Throwaway browser, except for sign-ins.** `measure.mjs` uses a throwaway Chrome profile over a
   pipe, with no extensions and no open port. `explore.mjs` keeps a signed-in profile per site under
   `~/.cache/deep-taste/profiles/` until you ask it to forget.
+- **Out of your way.** Walks run in a hidden (headless) Chrome. A window opens only for you to sign
+  in, and closes when you're in. Nothing brings a window to the front. It never hides that it is
+  automated and never solves a challenge: if a product blocks hidden browsers, it falls back to a
+  window at the side and says so.
+- **Read-only in your product.** `explore.mjs` refuses controls that look like writes (delete, send,
+  publish, pay, invite…) unless you approve that one action. Controls that only change the view
+  (search, menus, sidebar toggles, tabs) are allowed. It never types into password, code or card
+  fields.
+- **Bounded reading of docs and fonts.** `docs` makes GET requests only, to the product's own domain
+  (plus a help URL you pass), within page, size and time limits. `fonts` downloads only from
+  Fontsource and only open-licence files, into the canvas's `fonts/` folder.
 - **Consent banners.** `site` tries to decline a consent banner, and accepts only when there is no
   decline. Known limit: it matches buttons by their text (OK, Allow, Agree…), so a page with such a
   button outside any banner can have it clicked. A fix is planned for the next release.
+
+## What's new in 1.2.0
+
+- **Website or app:** `classify` tells a marketing site from the app, and the agent asks which you
+  mean when it isn't clear.
+- **Your screen stays yours:** sign in once in a small window, then the walk runs hidden with the
+  same measurements.
+- **Every module, from the docs:** `docs` maps the product from its help centre before the walk;
+  `coverage` tracks what's left.
+- **Closer canvases:** every snap at one viewport, per-element measurements (`elements.json`), icon
+  styles and open icon sets (`icons.json`), light and dark kept apart in the merge, and the
+  persistent shell listed. `check --run` holds the canvas to the measurements, `fonts` brings the
+  real open fonts, and layered shadows export as DTCG shadow arrays.
+- **Fixes from a five-product benchmark:** no false ⚠ on menus and sidebar toggles, `states` no
+  longer crashes or loses numbering, the phone pass reports a desktop layout it changed, and `check`
+  no longer flags system fonts, inline SVG or fitting pieces.
 
 ## What's new in 1.1.0
 
