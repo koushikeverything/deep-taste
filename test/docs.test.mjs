@@ -56,7 +56,7 @@ describe('pure parts', () => {
     assert.ok(!lib.allowedHost('not a url', allow)) // S11
   })
 
-  const SHARED = ['vercel.app', 'github.io', 'netlify.app', 'pages.dev', 'notion.site', 'herokuapp.com', 'web.app', 'firebaseapp.com', 'azurewebsites.net', 'cloudfront.net', 'workers.dev', 'fly.dev', 'onrender.com', 'webflow.io', 'framer.website', 'zendesk.com', 'helpscoutdocs.com', 'gitbook.io', 'readme.io']
+  const SHARED = ['vercel.app', 'github.io', 'netlify.app', 'pages.dev', 'notion.site', 'herokuapp.com', 'web.app', 'firebaseapp.com', 'azurewebsites.net', 'cloudfront.net', 'workers.dev', 'fly.dev', 'onrender.com', 'webflow.io', 'framer.website', 'zendesk.com', 'helpscoutdocs.com', 'gitbook.io', 'readme.io', 'readthedocs.io']
 
   test('S11: under a shared hosting suffix the registrable domain is acme.<suffix>, never the whole platform', () => {
     for (const s of SHARED) {
@@ -83,6 +83,32 @@ describe('pure parts', () => {
     assert.equal(await net.get('https://attacker.vercel.app/llms.txt'), null) // S11: refused, no request (a request would reach the real network)
     assert.ok(net.refused.has('https://attacker.vercel.app/llms.txt')) // S11
     assert.equal(net.count.pages, 0) // S11: nothing spent from the budget, nothing sent
+  })
+
+  test('S6: an https start never fetches http, and a redirect from https to http is never followed', async () => {
+    const real = globalThis.fetch
+    /** @type {string[]} */
+    const calls = []
+    // a stand-in for the network: https://acme.example/llms.txt redirects to http (no real request is made)
+    globalThis.fetch = /** @type {any} */ (async (url) => {
+      calls.push(String(url))
+      if (String(url).startsWith('https://acme.example/llms.txt')) return new Response(null, { status: 302, headers: { location: 'http://acme.example/llms.txt' } })
+      if (String(url).startsWith('https://acme.example/moved')) return new Response(null, { status: 301, headers: { location: 'http://docs.acme.example/a' } })
+      return new Response('plain http, should never be read', { status: 200 })
+    })
+    try {
+      const secure = lib.fetchBounded({ domains: ['acme.example'], hosts: ['acme.example'], secure: true }, { trace: false })
+      assert.equal(await secure.get('https://acme.example/llms.txt'), null) // S6: the https → http hop is refused
+      assert.deepEqual(calls, ['https://acme.example/llms.txt']) // S6: the http URL is never requested
+      assert.equal(await secure.get('http://acme.example/sitemap.xml'), null) // S6: an https start never fetches http at all
+      assert.equal(calls.length, 1) // S6
+      const plain = lib.fetchBounded({ domains: ['acme.example'], hosts: ['acme.example'] }, { trace: false })
+      assert.equal(await plain.get('https://acme.example/moved'), null) // S6: a downgrade is refused even when the start was not flagged secure
+      assert.deepEqual(calls, ['https://acme.example/llms.txt', 'https://acme.example/moved']) // S6
+      assert.equal((await plain.get('http://acme.example/x'))?.status, 200) // an http start (a local fixture) still works over http
+    } finally {
+      globalThis.fetch = real
+    }
   })
 
   test('F-11: a product URL yields itself, help., docs., support. and <domain>/help; a help URL yields itself', () => {
@@ -326,6 +352,7 @@ describe('E sitemap: every page kept and titled, by locale (bench ClickUp #11, F
     assert.equal(r.code, 0, r.err)
     assert.match(r.out, /^4 pages from 3 sitemap file\(s\), \d+ patterns\./m) // R-03: console grouped as before
     assert.match(r.out, /^Locale en: 2 page\(s\) in other locales left out/m) // F-02
+    assert.ok(r.out.indexOf(DATA_NOTE) > 0 && r.out.indexOf(DATA_NOTE) < r.out.indexOf('  e.g. ')) // S10: the URLs print under the data line
     const j = json(out)
     const pages = Object.values(j).flatMap((g) => g.pages)
     assert.equal(pages.length, 4) // R-03: every URL, not 3 examples
