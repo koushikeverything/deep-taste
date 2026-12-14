@@ -35,6 +35,13 @@
   <!-- formless, type-less buttons: not a submit (D10) -->
   <button>Planner</button>
   <button>My Work</button>
+  <!-- T2: one-click writes outside any form: flagged; "New page" opens a create menu and is ⚠ anyway -->
+  <button aria-haspopup="menu">New page</button>
+  <button>Add task</button>
+  <button>Duplicate</button>
+  <button aria-label="Star">★</button>
+  <div role="switch" aria-checked="false" tabindex="0" aria-label="Email notifications" style="display:inline-block;width:32px;height:18px;border:1px solid #d0d7de;border-radius:9px"></div>
+  <div role="group" aria-label="Filter options"><label><input type="checkbox" aria-label="Show done"> Show done</label></div>
   <!-- still flagged: a write verb with no popup, and a submit inside a form -->
   <button>Archive</button>
 </div>

@@ -26,8 +26,27 @@
   const strong = /\b(delete|remove|destroy|send|post|publish|invite|pay|buy|purchase|checkout|check out|subscribe|unsubscribe|archive|submit|transfer|deploy|merge|revoke|leave|sign out|log ?out|approve|reject|confirm|reset|restore|rotate|regenerate|disconnect|deactivate|cancel (plan|subscription))\b/i
   const commit = /^(create|add|save|done|continue|next|finish|import|upload|apply|update|ok|yes)\b/i
   const view = /^(search|more|menu|filters?|sort|views?|tabs?)\b|^(open|close|toggle|collapse|expand|show|hide) (the )?(side ?bar|menu|panel|nav|navigation)\b/i
+  // T2: one-click writes, flagged everywhere (not only in forms or dialogs), popup or not: a "New" or
+  // "Add" that opens a create menu is ⚠ too (the user can approve opening it with --ok)
+  const oneClick = /^(new|create|add|duplicate|copy to|move to)\b|\b(star|unstar|pin|unpin|follow|unfollow|like|unlike|watch|unwatch|mark as|assign|archive|favou?rite|unfavou?rite)\b/i
+  // T2: a switch, checkbox, radio or select changes a setting, unless it only filters or sorts the view
+  const VIEW_SCOPE = /\b(filters?|sort|view options?)\b/i
+  const nameOf = (e) => e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')
+  const inViewScope = (el) => {
+    if (el.closest('[role=search]')) return true
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      if (VIEW_SCOPE.test(nameOf(e) || e.querySelector(':scope > legend')?.textContent || '')) return true
+      if (e.matches('[role=menu], [role=listbox], [role=dialog], dialog, [popover]') && e.id) {
+        const opener = document.querySelector(`[aria-controls="${CSS.escape(e.id)}"]`)
+        if (opener && VIEW_SCOPE.test(nameOf(opener) || opener.textContent || '')) return true
+      }
+    }
+    return false
+  }
+  const isToggle = (el) => /^(switch|checkbox|radio|menuitemcheckbox|menuitemradio)$/.test(el.getAttribute('role') || '') || (el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type)) || el.tagName === 'SELECT'
   const writesOf = (el, label) => {
-    if (strong.test(label)) return true
+    if (strong.test(label) || oneClick.test(label)) return true
+    if (isToggle(el) && !inViewScope(el)) return true
     const popup = (el.hasAttribute('aria-haspopup') && el.getAttribute('aria-haspopup') !== 'false') || el.hasAttribute('aria-expanded') || el.getAttribute('role') === 'tab'
     if (popup || view.test(label)) return false
     const inFlow = !!el.closest('form, dialog, [role=dialog], [role=alertdialog]')
