@@ -323,7 +323,7 @@ export async function snap(run, name, o) {
   mkdirSync(dir, { recursive: true })
   await withTab(run, async (c) => {
     const wall = await evaluate(c.send, probe('loginState'))
-    if (/identity provider|refused/.test(wall.signals.join(' '))) throw new Error(`This is the identity provider's page (${new URL(wall.url).hostname}), not the product: nothing to snap here.`)
+    if (/identity provider|refused/.test(wall.signals.join(' '))) throw new Error(`This is the identity provider's page (${new URL(wall.url).hostname}), not the product: nothing to snap here. Wait for the user to finish signing in, then run: login <run>`)
     if (wall.wall && c.s.mode === 'headless') throw new Error(hiddenWall(wall))
     const st = { open: await evaluate(c.send, OPEN_LAYERS) } // read without renumbering look's controls (R-12)
     const still = !!(o.still || st.open.length > 0)

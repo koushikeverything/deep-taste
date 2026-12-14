@@ -20,7 +20,7 @@ import { DATA_NOTE, quote } from './digest-format.mjs'
  * @typedef {{ rows: Row[], visited: number, skipped: number, unvisited: number, pct: number, next: Row[] }} Coverage
  */
 
-export const NO_MAP = "Run `E docs <product> R` first, or write `R/map.md` from the app's navigation."
+export const NO_MAP = "Run `docs <product-url> <run>` first, or write `map.md` in the run folder from the app's navigation."
 
 /** A cell's text: a JSON-quoted string is unquoted; \| is a literal bar. @param {string} c */
 function unquote(c) {

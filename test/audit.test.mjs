@@ -97,7 +97,7 @@ test('A-04: without a digest the audit is skipped in one line that says how to t
 test('A-04: --run on a folder with no app-digest.json stops with what to run first', () => {
   const r = m(['check', canvas('canvas-audit-ok'), tmp(), '--run', tmp()])
   assert.equal(r.code, 1) // A-04: never a silent pass without the measurements asked for
-  assert.match(r.err, /No app-digest\.json in .*Run `E merge .*` first/)
+  assert.match(r.err, /No app-digest\.json in .*Run `merge .*` first/) // F-12: no E shorthand in messages
 })
 
 test('R-04: the header parser reads Dismissed:, and the audit honours it', async () => {

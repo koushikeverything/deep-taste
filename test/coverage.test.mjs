@@ -73,7 +73,7 @@ test('F-12: coverage with no map.md exits 1 and says how to make one', async () 
   const run = runWith(null)
   const r = await explore(['coverage', run], env)
   assert.equal(r.code, 1) // F-12
-  assert.ok(r.err.includes("Run `E docs <product> R` first, or write `R/map.md` from the app's navigation."), r.err) // F-12: the message
+  assert.ok(r.err.includes("Run `docs <product-url> <run>` first, or write `map.md` in the run folder from the app's navigation."), r.err) // F-12: the message, no E/R shorthand
   assert.throws(() => coverageSummary(run), /No map\.md/) // F-12: the exported function too
 })
 

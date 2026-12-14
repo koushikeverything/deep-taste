@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { test } from 'node:test'
 import { M, ROOT, SKILL, m, tmp } from './helpers.mjs'
 
@@ -11,13 +11,28 @@ const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirect
 const files = walk(SKILL)
 const skillMd = readFileSync(join(SKILL, 'SKILL.md'), 'utf8')
 
+/** Every module specifier in a source: static import/export … from, bare import '…', dynamic import('…'), require('…'). @param {string} src */
+const specifiers = (src) => [
+  ...[...src.matchAll(/^\s*(?:import|export)\s[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]),
+  ...[...src.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]),
+  ...[...src.matchAll(/\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g)].map((m) => m[1]),
+  ...[...src.matchAll(/\brequire\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g)].map((m) => m[1]),
+]
+
 test('A-06 / S6: the shipped skill has no package.json and imports only node: built-ins or its own files', () => {
   assert.ok(!files.some((f) => /package(-lock)?\.json$|node_modules/.test(f)))
+  let n = 0
   for (const f of files.filter((f) => /\.m?js$/.test(f))) {
-    for (const [, spec] of readFileSync(f, 'utf8').matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm)) {
-      assert.ok(spec.startsWith('node:') || spec.startsWith('./') || spec.startsWith('../'), `${relative(ROOT, f)} imports ${spec}`)
+    for (const spec of specifiers(readFileSync(f, 'utf8'))) {
+      n++
+      assert.ok(spec.startsWith('node:') || spec.startsWith('./') || spec.startsWith('../'), `S6: ${relative(ROOT, f)} imports ${spec}`) // S6: no package import, static or dynamic
+      if (spec.startsWith('node:')) continue
+      const to = resolve(dirname(f), spec)
+      assert.ok(to.startsWith(SKILL + sep), `S6: ${relative(ROOT, f)} imports ${spec}, outside the skill folder`) // S6 / A-07: every relative import stays inside the folder
     }
   }
+  assert.ok(n > 20, String(n)) // the scan sees the imports
+  assert.deepEqual(specifiers("const a = await import('left-pad'); const b = require(\"x\")\nimport y from '../../z.mjs'"), ['../../z.mjs', 'left-pad', 'x']) // S6: the matcher catches dynamic import and require
 })
 
 test('A-06: every original command keeps its usage, unchanged apart from new optional flags', () => {
@@ -58,8 +73,34 @@ test("A-13: the description is the design doc's verbatim, version 1.2.0, and eve
     const src = readFileSync(join(SKILL, doc), 'utf8')
     assert.doesNotMatch(src, /\]\(\.\.\//, doc) // A-07: nothing outside the folder
     for (const [, href] of src.matchAll(/\]\(((?:references|page|canvas|lib)\/[^)#\s]+)\)/g)) assert.ok(existsSync(join(SKILL, href)), `${doc} → ${href}`) // A-07
+    // A-07: every markdown link that is not http(s) or a #fragment is relative and resolves inside the folder
+    for (const [, raw] of src.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
+      if (/^(https?:|mailto:|#)/i.test(raw)) continue
+      const href = raw.replace(/#.*$/, '')
+      assert.ok(!isAbsolute(href) && !/^[a-z]+:/i.test(href) && !href.startsWith('~'), `A-07: ${doc} links an absolute path: ${raw}`) // A-07
+      const to = resolve(dirname(join(SKILL, doc)), href)
+      assert.ok(to.startsWith(SKILL + sep) && existsSync(to), `A-07: ${doc} → ${raw}`) // A-07: inside the folder, and there
+    }
   }
   assert.match(skillMd, /\]\(references\/walk\.md\)/) // A-13: the walk detail is one link away
+})
+
+test('A-03: printed and thrown messages use plain commands, never the E / R shorthand of SKILL.md', () => {
+  let n = 0
+  for (const f of files.filter((f) => /\.m?js$/.test(f) && !f.includes(`${sep}canvas${sep}`))) {
+    readFileSync(f, 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\/\*)/.test(line)) return // comments may use the shorthand
+        if (!/console\.(log|error|warn)|new Error|throw|['"`]/.test(line)) return
+        n++
+        assert.doesNotMatch(line, /\\?`E /, `A-03: ${relative(ROOT, f)}:${i + 1} says \`E …\``) // A-03: "docs <product-url> <run>", not "E docs"
+        assert.doesNotMatch(line, / R\\?`/, `A-03: ${relative(ROOT, f)}:${i + 1} says … R\``) // A-03: "<run>", not R
+      })
+  }
+  assert.ok(n > 100, String(n))
+  const walkSrc = readFileSync(join(SKILL, 'lib', 'walk.mjs'), 'utf8')
+  assert.match(walkSrc, /nothing to snap here\. Wait for the user to finish signing in, then run: login <run>/) // A-02: the identity-provider refusal names the next step
 })
 
 test('A-02: with no Chrome, Chrome tests are skipped, never failed', () => {

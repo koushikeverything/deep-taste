@@ -39,7 +39,7 @@ const show = (p) => { const r = relative(process.cwd(), p); return !r ? '.' : r.
 export function findDigest(file, run) {
   if (run) {
     const p = existsSync(run) && statSync(run).isFile() ? run : join(run, 'app-digest.json')
-    if (!existsSync(p)) throw new Error(`No app-digest.json in ${run}. Run \`E merge ${run}\` first, or leave out --run to check the canvas alone.`)
+    if (!existsSync(p)) throw new Error(`No app-digest.json in ${run}. Run \`merge ${run}\` first, or leave out --run to check the canvas alone.`)
     return { path: p, note: '' }
   }
   const beside = join(dirname(resolve(file)), 'app-digest.json')
