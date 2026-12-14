@@ -56,6 +56,61 @@ describe('pure parts', () => {
     assert.ok(!lib.allowedHost('not a url', allow)) // S11
   })
 
+  const SHARED = ['vercel.app', 'github.io', 'netlify.app', 'pages.dev', 'notion.site', 'herokuapp.com', 'web.app', 'firebaseapp.com', 'azurewebsites.net', 'cloudfront.net', 'workers.dev', 'fly.dev', 'onrender.com', 'webflow.io', 'framer.website', 'zendesk.com', 'helpscoutdocs.com', 'gitbook.io', 'readme.io', 'readthedocs.io']
+
+  test('S11: under a shared hosting suffix the registrable domain is acme.<suffix>, never the whole platform', () => {
+    for (const s of SHARED) {
+      assert.equal(lib.registrable(`acme.${s}`), `acme.${s}`, s) // S11: the customer, as under the Public Suffix List
+      assert.equal(lib.registrable(`help.acme.${s}`), `acme.${s}`, s) // S11: a subdomain of the customer
+      assert.equal(lib.registrable(s), s, s) // S11: the bare suffix is itself
+    }
+    assert.equal(lib.registrable('www.vercel.com'), 'vercel.com') // S11: the platform's own site is unchanged
+  })
+
+  test('S11: allowedHost for a product on a shared suffix admits its own subdomains and refuses another customer of the platform', () => {
+    for (const s of SHARED) {
+      const allow = { domains: [lib.registrable(`acme.${s}`)], hosts: [`acme.${s}`] }
+      assert.ok(lib.allowedHost(`https://acme.${s}/docs`, allow), s) // S11: the product itself
+      assert.ok(lib.allowedHost(`https://docs.acme.${s}/a`, allow), s) // S11: its own subdomain
+      assert.ok(!lib.allowedHost(`https://attacker.${s}/llms.txt`, allow), s) // S11: another customer is another domain
+      assert.ok(!lib.allowedHost(`https://${s}/`, allow), s) // S11: nor the platform itself
+    }
+  })
+
+  test('S11: fetchBounded refuses attacker.vercel.app for acme.vercel.app before any request is made', async () => {
+    const allow = { domains: [lib.registrable('acme.vercel.app')], hosts: ['acme.vercel.app'] }
+    const net = lib.fetchBounded(allow, { trace: false })
+    assert.equal(await net.get('https://attacker.vercel.app/llms.txt'), null) // S11: refused, no request (a request would reach the real network)
+    assert.ok(net.refused.has('https://attacker.vercel.app/llms.txt')) // S11
+    assert.equal(net.count.pages, 0) // S11: nothing spent from the budget, nothing sent
+  })
+
+  test('S6: an https start never fetches http, and a redirect from https to http is never followed', async () => {
+    const real = globalThis.fetch
+    /** @type {string[]} */
+    const calls = []
+    // a stand-in for the network: https://acme.example/llms.txt redirects to http (no real request is made)
+    globalThis.fetch = /** @type {any} */ (async (url) => {
+      calls.push(String(url))
+      if (String(url).startsWith('https://acme.example/llms.txt')) return new Response(null, { status: 302, headers: { location: 'http://acme.example/llms.txt' } })
+      if (String(url).startsWith('https://acme.example/moved')) return new Response(null, { status: 301, headers: { location: 'http://docs.acme.example/a' } })
+      return new Response('plain http, should never be read', { status: 200 })
+    })
+    try {
+      const secure = lib.fetchBounded({ domains: ['acme.example'], hosts: ['acme.example'], secure: true }, { trace: false })
+      assert.equal(await secure.get('https://acme.example/llms.txt'), null) // S6: the https → http hop is refused
+      assert.deepEqual(calls, ['https://acme.example/llms.txt']) // S6: the http URL is never requested
+      assert.equal(await secure.get('http://acme.example/sitemap.xml'), null) // S6: an https start never fetches http at all
+      assert.equal(calls.length, 1) // S6
+      const plain = lib.fetchBounded({ domains: ['acme.example'], hosts: ['acme.example'] }, { trace: false })
+      assert.equal(await plain.get('https://acme.example/moved'), null) // S6: a downgrade is refused even when the start was not flagged secure
+      assert.deepEqual(calls, ['https://acme.example/llms.txt', 'https://acme.example/moved']) // S6
+      assert.equal((await plain.get('http://acme.example/x'))?.status, 200) // an http start (a local fixture) still works over http
+    } finally {
+      globalThis.fetch = real
+    }
+  })
+
   test('F-11: a product URL yields itself, help., docs., support. and <domain>/help; a help URL yields itself', () => {
     assert.deepEqual(lib.candidates('https://www.notion.so').map((c) => c.base), ['https://www.notion.so', 'https://help.notion.so', 'https://docs.notion.so', 'https://support.notion.so', 'https://notion.so/help']) // F-11
     assert.deepEqual(lib.candidates('https://help.clickup.com/hc/en-us'), [{ base: 'https://help.clickup.com/hc', help: true }]) // F-11: a help URL as given
@@ -225,10 +280,55 @@ test('F-01: no docs at all is not an error: E docs says so and points at the app
     const run = join(tmp('dt-docs-'), 'run')
     const r = await explore(['docs', server.url + '/', run], env)
     assert.equal(r.code, 0, r.err) // F-01: not an error
-    assert.match(r.out, /^No docs found for 127\.0\.0\.1 .*build R\/map\.md from the app's navigation/m) // F-01
+    assert.match(r.out, /^No docs found for 127\.0\.0\.1 .*build map\.md in the run folder from the app's navigation/m) // F-01
     assert.ok(!existsSync(join(run, 'map.md'))) // F-01
   } finally {
     await server.close()
+  }
+})
+
+test('S11: an llms.txt link to another customer of a shared hosting suffix is left out and never requested', async () => {
+  const llms = ['# Acme', '## Guides', '- [Start](/docs/start)', '- [Phish](https://attacker.vercel.app/llms.txt)', '- [Other site](https://attacker.github.io/docs/a)', '- [Platform](https://vercel.app/docs)'].join('\n')
+  const server = await serve({ root: 'docs-server', routes: { '/llms.txt': () => ({ type: 'text/plain', body: llms }), '/robots.txt': () => ({ status: 404, body: '' }) } })
+  try {
+    const run = join(tmp('dt-docs-'), 'run')
+    const r = await explore(['docs', server.url + '/', run], env)
+    assert.equal(r.code, 0, r.err)
+    const urls = gets(r.err)
+    assert.ok(urls.length > 0, r.err) // the trace is on
+    for (const u of urls) assert.ok(u.startsWith(server.url + '/'), u) // S11: only the fixture host is ever requested
+    assert.ok(!/vercel\.app|github\.io/.test(urls.join('\n'))) // S11: attacker.<suffix> never requested
+    assert.ok(!json(join(run, 'docs.json')).articles.some((a) => /vercel\.app|github\.io/.test(a.url))) // S11: nor listed
+    assert.match(r.out, /3 link\(s\) to other domains left out, never fetched\./) // S11: and said
+  } finally {
+    await server.close()
+  }
+})
+
+test('F-11 / S11: a help link on another domain on the home page is printed as a ready docs command, never requested', async () => {
+  const home = '<!doctype html><title>Acme</title><nav><a href="/pricing">Pricing</a> <a href="http://help.other.example/">Help center</a></nav>'
+  const server = await serve({ root: 'app-login', routes: { '/': () => ({ body: home }), '/robots.txt': () => ({ status: 404, body: '' }) } })
+  try {
+    const run = join(tmp('dt-docs-'), 'run')
+    const r = await explore(['docs', server.url + '/', run], env)
+    assert.equal(r.code, 0, r.err) // F-11: still not an error
+    assert.match(r.out, /^Found a help link on another domain \(not fetched\): http:\/\/help\.other\.example\nRun: docs http:\/\/help\.other\.example <run>$/m) // F-11: a ready command
+    assert.ok(!gets(r.err).some((u) => u.includes('other.example'))) // S11: never requested
+    assert.ok(!/refused http:\/\/help\.other\.example/.test(r.err)) // S11: not even attempted
+    assert.doesNotMatch(r.out, /No docs found .*help\.other\.example/) // the bases tried do not include it
+  } finally {
+    await server.close()
+  }
+})
+
+test('R-03: docs --search with an empty term says it needs one, exit 1', async () => {
+  const run = tmp('dt-docs-')
+  writeFileSync(join(run, 'docs.json'), JSON.stringify({ articles: [] }))
+  for (const term of ['', '   ']) {
+    const r = await explore(['docs', run, '--search', term], env)
+    assert.equal(r.code, 1) // R-03
+    assert.match(r.err, /^docs --search needs a search term$/m) // R-03: says what is missing, not the bare usage
+    assert.doesNotMatch(r.out, /node explore\.mjs open/) // R-03: no usage dump
   }
 })
 
@@ -236,7 +336,7 @@ test('R-03: docs --search without a docs.json says how to make one, exit 1', asy
   const run = tmp('dt-docs-')
   const r = await explore(['docs', run, '--search', 'x'], env)
   assert.equal(r.code, 1)
-  assert.match(r.err, /No docs\.json in .*Run `E docs <product> R` first\./) // R-03
+  assert.match(r.err, /No docs\.json in .*Run `docs <product-url> <run>` first\./) // R-03: no E/R shorthand
 })
 
 describe('E sitemap: every page kept and titled, by locale (bench ClickUp #11, F-02)', () => {
@@ -252,6 +352,7 @@ describe('E sitemap: every page kept and titled, by locale (bench ClickUp #11, F
     assert.equal(r.code, 0, r.err)
     assert.match(r.out, /^4 pages from 3 sitemap file\(s\), \d+ patterns\./m) // R-03: console grouped as before
     assert.match(r.out, /^Locale en: 2 page\(s\) in other locales left out/m) // F-02
+    assert.ok(r.out.indexOf(DATA_NOTE) > 0 && r.out.indexOf(DATA_NOTE) < r.out.indexOf('  e.g. ')) // S10: the URLs print under the data line
     const j = json(out)
     const pages = Object.values(j).flatMap((g) => g.pages)
     assert.equal(pages.length, 4) // R-03: every URL, not 3 examples

@@ -2,7 +2,7 @@
 // A live URL: desktop slices, state shots, the digest, then phone screens.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
+import { evaluate, go, markRendered, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { digestMarkdown, quote } from './digest-format.mjs'
 import { CONSENT, DIGEST, ROOTVARS, SETTLE } from './page.mjs'
 import { hoverShots, stateShots } from './states.mjs'
@@ -38,6 +38,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     }
     const hovers = await hoverShots(send, out, { count: states, states: true })
     const digest = await evaluate(send, DIGEST)
+    await markRendered(send, digest.type) // F1: the face that actually drew each type row
     const lightVars = themes.includes('dark') ? await evaluate(send, ROOTVARS) : null // read-only: changes no output
     writeFileSync(join(out, 'digest.json'), JSON.stringify(digest, null, 2))
     const md = digestMarkdown(digest)
@@ -55,7 +56,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
       files.push(f)
     }
     console.log(md)
-    if (consent) console.log(`\nClicked ${quote(consent, 40)} on a consent banner before capturing.`)
+    if (consent) console.log(consent.startsWith('declined: ') ? `\nDeclined a consent banner (clicked ${quote(consent.slice(10), 40)}) before capturing.` : '\nHid a consent banner with CSS before capturing (it had no decline button; nothing was accepted).')
     if (hovers.length) console.log('\nHover, before and after (element · its transition):\n' + hovers.join('\n'))
     console.log('\nFocus, press, fields and disabled controls:\n' + more.join('\n'))
     console.log(`\nScreens (${height}px desktop page; ${slices} slices of 900px${height > slices * 900 ? ', rest not captured' : ''}):\n` + files.join('\n'))
@@ -72,7 +73,9 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
       await evaluate(send, 'document.activeElement?.blur?.()')
     }
     const dh = await evaluate(send, SETTLE)
-    const dark = { ...(await evaluate(send, DIGEST)), rootVars: await evaluate(send, ROOTVARS) }
+    const darkDigest = await evaluate(send, DIGEST)
+    await markRendered(send, darkDigest.type) // F1
+    const dark = { ...darkDigest, rootVars: await evaluate(send, ROOTVARS) }
     const light = { ...digest, rootVars: lightVars }
     if (!digestsDiffer(light, dark)) {
       console.log('\nno dark theme detected: the page looks the same under prefers-color-scheme: dark. A theme switched by a class or a script is not seen here; toggle it by hand, or use explore.mjs snap --theme dark after switching.')

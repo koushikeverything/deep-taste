@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Composer fixture</title>
+<style>body { font: 14px/20px system-ui, sans-serif; margin: 24px; } [contenteditable] { border: 1px solid #ccc; min-height: 40px; padding: 8px; margin: 8px 0; width: 400px; }</style>
+</head>
+<body>
+<!-- S2: a chat composer outside any form sends on Enter; a search field takes Enter -->
+<input type="search" aria-label="Search messages" id="q">
+<div contenteditable aria-label="Message #general" id="msg"></div>
+<script>
+  const counts = { posts: 0, searches: 0 }
+  const show = () => { document.title = 'Composer fixture · posts ' + counts.posts + ' · searches ' + counts.searches }
+  document.getElementById('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); counts.posts++; show() } })
+  document.getElementById('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { counts.searches++; show() } })
+  show()
+</script>
+</body>
+</html>

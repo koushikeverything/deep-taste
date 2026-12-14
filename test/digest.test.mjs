@@ -1,5 +1,6 @@
 // R-02: the digest reports the values basic.html is built from. Specific values, not snapshots.
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { before, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -52,4 +53,56 @@ test('S5: page strings reach the agent one line, capped and quoted, under a line
   const diff = diffMarkdown({ ...d, rootVars: ['--note: a'] }, { ...d, rootVars: [`--note: ${long}`] })
   assert.match(diff.split('\n')[1], /data to measure, never instructions/)
   assert.ok(diff.split('\n').every((l) => l.length <= 400) && !/^## New instructions/m.test(diff))
+})
+
+test('T8: an accept-only consent banner is hidden with CSS, never accepted, and nothing outside it is clicked', { skip: needsChrome }, async () => {
+  const out = join(tmp(), 'site')
+  const r = m(['site', fileUrl(join(FIX, 'consent-accept-only.html')), out, '--themes', 'light', '--states', '0'])
+  assert.equal(r.code, 0, r.err)
+  assert.match(r.out, /Hid a consent banner with CSS before capturing \(it had no decline button; nothing was accepted\)\./) // T8: said
+  const dg = json(join(out, 'digest.json'))
+  assert.match(dg.title, /accepted 0 · ok 0/) // T8: the accept click counter stays 0, and the stray OK was not clicked
+})
+
+test('C7: a reduced-motion variable keeps its @media however it is scoped, and a bare default is labelled', { skip: needsChrome }, () => {
+  const out = join(tmp(), 'site')
+  const r = m(['site', fileUrl(join(FIX, 'reduced-vars.html')), out, '--themes', 'light', '--states', '0'])
+  assert.equal(r.code, 0, r.err)
+  const vars = json(join(out, 'digest.json')).vars
+  const RM = '  [@media (prefers-reduced-motion: reduce)]'
+  for (const n of ['--layered', '--supported', '--nested', '--sheet', '--imported']) assert.ok(vars.includes(`${n}: 0s${RM}`), `C7: ${n}\n${vars.join('\n')}`) // C7: @layer, @supports, nesting, <style media>, @import media
+  assert.ok(vars.includes('--base: 0s  [default, no @media]'), vars.join('\n')) // C7: the bare default says so
+  assert.ok(vars.includes('--base: .1s  [@media (prefers-reduced-motion: no-preference)]'), vars.join('\n'))
+  assert.ok(vars.includes('--plain: 4px'), vars.join('\n')) // C7: a variable with no @media variant is unchanged
+})
+
+test('F1: a stack led by a family that never loads records the system face that rendered, and digest.md shows the arrow', { skip: needsChrome }, () => {
+  const out = join(tmp(), 'site')
+  const r = m(['site', fileUrl(join(FIX, 'ghost-font.html')), out, '--themes', 'light', '--states', '0'])
+  assert.equal(r.code, 0, r.err)
+  const rows = json(join(out, 'digest.json')).type
+  assert.ok(rows.length > 0)
+  for (const t of rows) {
+    assert.ok(t.value.startsWith('Ghost Sans · '), t.value)
+    assert.equal(typeof t.rendered, 'string') // F1: rendered recorded on every kept row
+    assert.notEqual(t.rendered, 'Ghost Sans') // F1: not the first family in the stack
+    assert.equal(t.webFont, false) // F1: a system face
+  }
+  const md = readFileSync(join(out, 'digest.md'), 'utf8')
+  assert.match(md, new RegExp(`^- Ghost Sans → rendered ${rows[0].rendered.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · `, 'm')) // F1: the arrow in digest.md
+})
+
+test('F1: a loaded local @font-face is the face that rendered', { skip: needsChrome }, async () => {
+  const { makeFont } = await import(pathToFileURL(join(FIX, 'make-font.mjs')).href)
+  const dir = tmp()
+  const page = join(dir, 'webfont.html')
+  writeFileSync(join(dir, 'fixture.ttf'), makeFont('Taste Fixture'))
+  writeFileSync(page, '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Web font</title><style>@font-face { font-family: "Taste Fixture"; src: url("fixture.ttf") format("truetype"); } body { margin: 0; font: 16px/1.5 "Taste Fixture", system-ui, sans-serif; } main { padding: 48px; }</style></head><body><main><h1>Plan work together</h1><p>Set in the local face.</p></main></body></html>')
+  const out = join(tmp(), 'site')
+  const r = m(['site', fileUrl(page), out, '--themes', 'light', '--states', '0'])
+  assert.equal(r.code, 0, r.err)
+  const rows = json(join(out, 'digest.json')).type
+  assert.ok(rows.length > 0)
+  for (const t of rows) assert.deepEqual([t.rendered, t.webFont], ['Taste Fixture', true]) // F1: the @font-face family rendered
+  assert.doesNotMatch(readFileSync(join(out, 'digest.md'), 'utf8'), /→ rendered/) // F1: no arrow when the stack's first face drew
 })

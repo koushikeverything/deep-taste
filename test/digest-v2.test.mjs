@@ -13,6 +13,7 @@ import { after, before, describe, test } from 'node:test'
 import { BASE, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
 import { serve } from './server.mjs'
 
+const { DATA_NOTE } = await import(new URL('../skills/deep-taste/lib/digest-format.mjs', import.meta.url).href)
 const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
 
 describe('hidden-text.html through explore.mjs snap', { skip: needsChrome }, () => {
@@ -79,7 +80,7 @@ describe('hidden-text.html through explore.mjs snap', { skip: needsChrome }, () 
   })
 
   test('A-10: root vars from @media carry the media text; a var() value shows what it resolves to', () => {
-    assert.deepEqual(d.vars, ['--dur: .1s', '--ramp-blue: #0d99ff', '--brand: var(--ramp-blue) (= #0d99ff)', '--dur: 0s  [@media (prefers-reduced-motion: reduce)]']) // A-10
+    assert.deepEqual(d.vars, ['--dur: .1s  [default, no @media]', '--ramp-blue: #0d99ff', '--brand: var(--ramp-blue) (= #0d99ff)', '--dur: 0s  [@media (prefers-reduced-motion: reduce)]']) // A-10; C7: the bare --dur, which also has an @media value, is labelled the default
   })
 
   test('A-10: the largest type style is kept past the 18-row cut', () => {
@@ -117,7 +118,8 @@ describe('D6: regenerated baselines differ from loop 1 only as intended', () => 
     const out = now('walk-snap.out')
     assert.match(out, /\n<RUN>\/snaps\/01-home\/desktop-1\.png\n<RUN>\/snaps\/01-home\/screen\.png {2}\(a copy of desktop-1\.png\)\n/) // R-10: one naming scheme
     assert.match(out, /\nElements: <RUN>\/snaps\/01-home\/elements\.json \(3\) · icons: <RUN>\/snaps\/01-home\/icons\.json \(0\)\n$/) // R-06, R-07 (U5): the two new files
-    assert.equal(out.replace('<RUN>/snaps/01-home/desktop-1.png\n', '').replace('  (a copy of desktop-1.png)', '').replace(/Elements: [^\n]*\n$/, ''), v1('walk-snap.out')) // D6
+    assert.ok(out.startsWith(DATA_NOTE + '\n')) // S10: the snap's digest values print under the data line (batch-2 re-record)
+    assert.equal(out.replace(DATA_NOTE + '\n', '').replace('<RUN>/snaps/01-home/desktop-1.png\n', '').replace('  (a copy of desktop-1.png)', '').replace(/Elements: [^\n]*\n$/, ''), v1('walk-snap.out')) // D6
   })
 
   test('D6: explore snap digest.json of basic.html is loop 1\'s plus the intended fields', () => {

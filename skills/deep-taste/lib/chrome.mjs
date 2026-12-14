@@ -40,11 +40,39 @@ export function findChrome() {
  * @param {(send: Send, events: Events, errors: string[]) => Promise<T>} fn
  * @returns {Promise<T>}
  */
+/** T7: throwaway profiles and their browsers still alive, removed on exit or Ctrl-C if the work is cut short. @type {Map<string, import('node:child_process').ChildProcess>} */
+const live = new Map()
+let hooked = false
+const sweep = () => {
+  for (const [profile, browser] of live) {
+    try {
+      browser.kill('SIGKILL')
+    } catch {}
+    try {
+      rmSync(profile, { recursive: true, force: true })
+    } catch {}
+  }
+  live.clear()
+}
+const hook = () => {
+  if (hooked) return
+  hooked = true
+  process.once('exit', sweep)
+  for (const sig of /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP']))
+    process.once(sig, () => {
+      sweep()
+      process.exit(sig === 'SIGINT' ? 130 : 143)
+    })
+}
+
 export async function withPage(fn) {
   const chrome = findChrome()
   if (!chrome) throw new Error(process.env.CHROME_PATH ? `CHROME_PATH=${process.env.CHROME_PATH} does not exist, and no other Chrome, Chromium, Edge or Brave was found.` : 'No Chrome, Chromium, Edge or Brave found. Install one, or set CHROME_PATH to its binary. Without a browser, follow "Without Chrome" in SKILL.md.')
   const profile = mkdtempSync(join(tmpdir(), 'taste-'))
+  hook()
   const browser = spawn(chrome, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--hide-scrollbars', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  live.set(profile, browser)
+  const exited = new Promise((r) => (browser.exitCode !== null || browser.signalCode !== null ? r(undefined) : browser.once('exit', () => r(undefined))))
   const input = /** @type {import('node:stream').Writable} */ (browser.stdio[3])
   const output = /** @type {import('node:stream').Readable} */ (browser.stdio[4])
   const pending = new Map()
@@ -107,11 +135,16 @@ export async function withPage(fn) {
     await send('Runtime.enable')
     return await fn(send, events, errors)
   } finally {
+    // T7: wait for the browser to exit (it writes to its profile until then), SIGKILL after 5 s
     browser.kill()
-    await new Promise((r) => setTimeout(r, 300))
+    if ((await timeout(exited.then(() => true), 5000)) !== true) {
+      browser.kill('SIGKILL')
+      await timeout(exited, 2000)
+    }
     try {
-      rmSync(profile, { recursive: true, force: true })
+      rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
     } catch {}
+    live.delete(profile)
   }
 }
 
@@ -163,3 +196,35 @@ export const viewport = (send, width, height, mobile = false, dpr = 1) =>
       ? [send('Emulation.setUserAgentOverride', { userAgent: mobile ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' : browserUA })]
       : []),
   ])
+
+/**
+ * F1: the font Chrome actually drew each type row with. page/digest.js marks each kept row's sample
+ * element data-taste-type="<i>"; for each, CSS.getPlatformFontsForNode lists the platform fonts used
+ * for its text, and the one with the most glyphs is the row's `rendered` family (`webFont`: it came
+ * from an @font-face, not the system). The marks are removed afterwards. Rows keep their order.
+ * Verified against Chrome's DevTools protocol on 2026-12-14: fonts[{ familyName, postScriptName,
+ * isCustomFont, glyphCount }].
+ * @param {Send} send @param {{ value: string, rendered?: string, webFont?: boolean }[]} rows
+ */
+export async function markRendered(send, rows) {
+  if (!rows?.length) return rows
+  try {
+    await send('DOM.enable')
+    await send('CSS.enable')
+    const { root } = await send('DOM.getDocument', { depth: 0 })
+    for (let i = 0; i < rows.length; i++) {
+      const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-taste-type="${i}"]` }).catch(() => ({ nodeId: 0 }))
+      if (!nodeId) continue
+      const { fonts = [] } = await send('CSS.getPlatformFontsForNode', { nodeId }).catch(() => ({ fonts: [] }))
+      const best = [...fonts].sort((a, b) => (b.glyphCount ?? 0) - (a.glyphCount ?? 0))[0]
+      if (best?.familyName) {
+        rows[i].rendered = String(best.familyName).replace(/[\u0000-\u001f]/g, ' ').slice(0, 80)
+        rows[i].webFont = !!best.isCustomFont
+      }
+    }
+  } finally {
+    await send('Runtime.evaluate', { expression: `document.querySelectorAll('[data-taste-type]').forEach((e) => e.removeAttribute('data-taste-type'))` }).catch(() => {})
+  }
+  return rows
+}
+

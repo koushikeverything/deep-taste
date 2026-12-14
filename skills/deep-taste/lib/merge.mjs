@@ -16,6 +16,11 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 
+/** T3: a number read from a snap's JSON, or 0: a page cannot smuggle text through a weight or a box. @param {unknown} x */
+const num = (x) => (x !== null && x !== '' && typeof x !== 'object' && Number.isFinite(+(/** @type {any} */ (x))) ? +(/** @type {any} */ (x)) : 0)
+/** @param {unknown} b */
+const boxOf = (b) => (Array.isArray(b) ? [0, 1, 2, 3].map((i) => num(b[i])) : null)
+
 const CATS = { type: 'Type (family · size/line · weight · tracking · tag), by characters', ink: 'Text colours, by characters', fill: 'Fills, by area', lines: 'Borders', radius: 'Radii', shadow: 'Shadows', gradients: 'Gradients', filters: 'Filters', spacing: 'Spacing values', maxWidths: 'Max widths', transitions: 'Transitions', animations: 'Animations' }
 const CUTS = { type: 36, ink: 16, fill: 18, lines: 12, radius: 14, shadow: 12, gradients: 8, filters: 8, spacing: 20, maxWidths: 8, transitions: 14, animations: 10 }
 
@@ -31,14 +36,26 @@ function aggregate(snaps) {
   for (const c of Object.keys(CATS)) {
     const m = new Map()
     for (const s of snaps)
-      for (const r of s[c] || []) {
-        const e = m.get(r.value) ?? { w: 0, on: new Set(), sample: r.sample, stack: r.stack }
-        e.w += r.weight
+      for (const r of Array.isArray(s[c]) ? s[c] : []) {
+        if (!r || typeof r !== 'object') continue
+        const value = String(r.value ?? '')
+        const e = m.get(value) ?? { w: 0, on: new Set(), sample: r.sample, stack: r.stack, faces: new Map() }
+        e.w += num(r.weight)
+        // F1: which face drew this style on each snap, weighted by characters
+        if (c === 'type' && typeof r.rendered === 'string' && r.rendered) {
+          const f = e.faces.get(r.rendered) ?? { w: 0, web: false }
+          f.w += Math.max(1, num(r.weight))
+          f.web ||= !!r.webFont
+          e.faces.set(r.rendered, f)
+        }
+        m.set(value, e)
         e.on.add(s.snap?.name || s.dir)
-        m.set(r.value, e)
       }
     agg[c] = [...m]
-      .map(([value, e]) => ({ value, weight: e.w, screens: e.on.size, only: e.on.size === 1 ? [...e.on][0] : undefined, sample: e.sample, ...(c === 'type' && e.stack ? { stack: e.stack } : {}) }))
+      .map(([value, e]) => {
+        const face = [...e.faces].sort((a, b) => b[1].w - a[1].w)[0]
+        return { value, weight: e.w, screens: e.on.size, only: e.on.size === 1 ? [...e.on][0] : undefined, sample: e.sample, ...(c === 'type' && e.stack ? { stack: e.stack } : {}), ...(face ? { rendered: face[0], webFont: face[1].web } : {}) }
+      })
       .sort((a, b) => b.screens - a.screens || b.weight - a.weight)
   }
   return agg
@@ -69,8 +86,9 @@ function shellOf(snaps) {
   const seen = new Map()
   for (const s of withEls) {
     const mine = new Set()
-    for (const e of s.elements) {
-      if (e.role === 'main' || !Array.isArray(e.box)) continue
+    for (const raw of s.elements) {
+      if (!raw || typeof raw !== 'object' || raw.role === 'main' || !Array.isArray(raw.box)) continue
+      const e = { ...raw, kind: String(raw.kind ?? ''), label: String(raw.label ?? ''), box: boxOf(raw.box) }
       const key = [e.kind, normLabel(e.label), r8(e.box[0]), r8(e.box[2])].join('|')
       if (mine.has(key)) continue
       mine.add(key)
@@ -86,19 +104,29 @@ function shellOf(snaps) {
     .map((r) => ({ kind: r.kind, label: r.label, box: r.box, screens: r.all, N: withEls.length }))
 }
 
+/** I1: does an icon style's colour carry a hue (not black, white or a grey)? @param {string} style */
+const coloured = (style) => {
+  const m = String(style).match(/#([0-9a-f]{6})\b/i)
+  if (!m) return false
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))
+  return Math.max(r, g, b) - Math.min(r, g, b) > 24
+}
+
 /** R-07: icon styles ranked by screens, then count; sets summed (each snap already leaves logos out). @param {any[]} snaps */
 function iconsOf(snaps) {
   const m = new Map()
   /** @type {Record<string, number>} */
   const sets = {}
   for (const s of snaps) {
-    for (const r of s.icons?.styles || []) {
-      const e = m.get(r.value) ?? { weight: 0, on: new Set() }
-      e.weight += r.weight
+    for (const r of Array.isArray(s.icons?.styles) ? s.icons.styles : []) {
+      if (!r || typeof r !== 'object') continue
+      const value = String(r.value ?? '')
+      const e = m.get(value) ?? { weight: 0, on: new Set() }
+      e.weight += num(r.weight)
       e.on.add(s.dir)
-      m.set(r.value, e)
+      m.set(value, e)
     }
-    for (const [k, v] of Object.entries(s.icons?.sets || {})) sets[k] = (sets[k] || 0) + Number(v)
+    for (const [k, v] of Object.entries(s.icons?.sets && typeof s.icons.sets === 'object' ? s.icons.sets : {})) sets[k] = (sets[k] || 0) + num(v)
   }
   return { styles: [...m].map(([value, e]) => ({ value, weight: e.weight, screens: e.on.size })).sort((a, b) => b.screens - a.screens || b.weight - a.weight), sets }
 }
@@ -135,8 +163,16 @@ export async function merge(run) {
   }
   const schemes = [...new Set(snaps.map(scheme))]
 
+  // F1: "Family → rendered Face" where the face that drew the style is not the stack's first
+  const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const typeValue = (r) => {
+    const fam = String(r.value).split(' · ')[0]
+    const n = norm(r.rendered), f = norm(fam)
+    if (!r.rendered || n === f || (r.webFont && (f.includes(n) || n.includes(f)))) return clean(r.value, 300)
+    return clean(fam + ' → rendered ' + r.rendered + String(r.value).slice(fam.length), 300)
+  }
   const mark = (r, n) => (r.screens / n >= 0.5 ? '●' : r.screens === 1 ? '○' : '◐')
-  const row = (c, r, n) => `- ${mark(r, n)} ${clean(r.value, 300)}  ×${r.weight} · ${r.screens}/${n} screens${r.only ? ' (only: ' + clean(r.only, 60) + ')' : ''}${r.sample && c === 'type' ? `  ${quote(r.sample, 60)}` : r.sample && /radius|shadow/.test(c) ? `  (${clean(r.sample, 40)})` : ''}`
+  const row = (c, r, n) => `- ${mark(r, n)} ${c === 'type' ? typeValue(r) : clean(r.value, 300)}  ×${num(r.weight)} · ${r.screens}/${n} screens${r.only ? ' (only: ' + clean(r.only, 60) + ')' : ''}${r.sample && c === 'type' ? `  ${quote(r.sample, 60)}` : r.sample && /radius|shadow/.test(c) ? `  (${clean(r.sample, 40)})` : ''}`
   const themeSection = (name, t, list) => {
     if (!t.screens) return `\n## ${name} · 0 screens\nNo ${name.toLowerCase()} snaps${name === 'Dark' ? ': none was taken, or dark did not apply (see Colour schemes seen)' : ''}.\n`
     const tv = union(list, 'vars')
@@ -148,7 +184,15 @@ export async function merge(run) {
     ].join('\n') + '\n'
   }
   const statesDir = join(run, 'states')
-  const stateNotes = existsSync(statesDir) ? readdirSync(statesDir).filter((d) => existsSync(join(statesDir, d, 'states.md'))).map((d) => readFileSync(join(statesDir, d, 'states.md'), 'utf8').trim()) : []
+  // T3: states.md lines are page-derived: each made one line and capped; its heading becomes a ### line
+  const stateNote = (text) =>
+    text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l, i) => (i === 0 && l.startsWith('#') ? `### ${clean(l.replace(/^#+\s*/, ''), 160)}` : `- ${clean(l, 300)}`))
+      .join('\n')
+  const stateNotes = existsSync(statesDir) ? readdirSync(statesDir).filter((d) => existsSync(join(statesDir, d, 'states.md'))).map((d) => stateNote(readFileSync(join(statesDir, d, 'states.md'), 'utf8'))) : []
   const md = [
     `# App digest · ${N} screens (${lightSnaps.length} light, ${darkSnaps.length} dark)`,
     DATA_NOTE,
@@ -160,7 +204,7 @@ export async function merge(run) {
     themeSection('Dark', themes.dark, darkSnaps),
     Object.keys(darkOnly).length ? '\n## Dark only (on dark screens and on no light screen; listed in full)\n' + Object.entries(darkOnly).map(([c, vs]) => `\n### ${CATS[c]}\n` + vs.map((v) => `- ${clean(v, 300)}`).join('\n')).join('\n') + '\n' : '',
     shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line saying why not)\n` + shell.map((r) => `- ${clean(r.kind, 30)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
-    icons.styles.length ? '\n## Icons (size · paint · stroke · colour)\n' + icons.styles.slice(0, 16).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
+    icons.styles.length ? '\n## Icons (size · paint · stroke · colour · context; coloured styles always listed)\n' + icons.styles.filter((r, n) => n < 16 || coloured(r.value)).slice(0, 40).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
     keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${clean(v, 300)} · ${k}/${N}`).join('\n') : '',
     stateNotes.length ? '\n## Control states (forced through DevTools)\n' + stateNotes.join('\n\n') : '',
   ].join('\n')

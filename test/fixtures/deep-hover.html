@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deep hover fixture</title>
+<style>
+  /* C3: a row whose hover sits three levels above the link, and a field whose focus ring is on its wrapper */
+  html, body { margin: 0; }
+  body { background: #ffffff; color: #1f2328; font: 400 14px/20px system-ui, sans-serif; }
+  main { padding: 24px; display: grid; gap: 16px; justify-items: start; }
+  .row { padding: 6px 8px; border-radius: 6px; width: 240px; }
+  .row:hover { background: #eaeef2; }
+  .title { color: #1f2328; text-decoration: none; }
+  .field { border: 1px solid #d0d7de; border-radius: 6px; padding: 4px 8px; }
+  .field:focus-within { border-color: #0969da; box-shadow: 0 0 0 2px #54aeff; }
+  .field input { border: 0; outline: none; font: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><div class="cell"><span class="wrap"><a class="title" href="#deep">Deep link</a></span></div></div>
+  <div class="field"><input aria-label="Project name" placeholder="Project name"></div>
+</main>
+</body>
+</html>

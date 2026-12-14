@@ -2,12 +2,16 @@
 // E coverage (R-03): how much of R/map.md the walk has seen, from map.md's rows and snaps.jsonl.
 //
 // A row counts as
-//   skipped    when its Status cell says `skipped: <reason>`;
+//   skipped    when its Status cell says `skipped: <reason>` with a reason. A bare `skipped` does
+//              not count: the row is judged as below, and the output notes it.
 //   visited    when its Status cell names a snap (`snap 07`, `snaps 07, 08`, `same as snap 3`),
-//              or when a snap matches the row: the snap's name or its URL path contains the row's
-//              Area or one of its Where entries. The match is a plain contains on lowercased words
-//              (punctuation, arrows and quotes dropped), at least 3 characters; a Where entry that
-//              starts with "/" is matched against the URL path as a path prefix.
+//              or when a snap matches the row: the snap's name or its URL path holds the row's
+//              Area or one of its Where entries as whole words (lowercased, punctuation, arrows and
+//              quotes dropped, at least 3 characters: Area "Time" is not matched by "timeline
+//              view"); the Where cell is split on ·, commas and semicolons (B5). A Where entry that
+//              starts with "/" is matched against the URL path as a contiguous run of segments
+//              anywhere in it (C5): "/v/g" matches /9012345/v/g/abc; "…", "..." or "*" stand for
+//              any segments in between ("/cli/…/changes").
 //   unvisited  otherwise.
 // coverage % = (visited + skipped) / rows, rounded. The next unvisited rows are in map order.
 // coverageSummary is the one place this is computed; E merge can print the same summary.
@@ -17,10 +21,10 @@ import { DATA_NOTE, quote } from './digest-format.mjs'
 
 /**
  * @typedef {{ area: string, where: string[], states: string, source: string, status: string, state: 'visited' | 'skipped' | 'unvisited', by: string }} Row
- * @typedef {{ rows: Row[], visited: number, skipped: number, unvisited: number, pct: number, next: Row[] }} Coverage
+ * @typedef {{ rows: Row[], visited: number, skipped: number, unvisited: number, pct: number, next: Row[], bareSkips: Row[] }} Coverage
  */
 
-export const NO_MAP = "Run `E docs <product> R` first, or write `R/map.md` from the app's navigation."
+export const NO_MAP = "Run `docs <product-url> <run>` first, or write `map.md` in the run folder from the app's navigation."
 
 /** A cell's text: a JSON-quoted string is unquoted; \| is a literal bar. @param {string} c */
 function unquote(c) {
@@ -31,6 +35,44 @@ function unquote(c) {
     } catch {}
   }
   return t.replace(/^`(.*)`$/, '$1')
+}
+
+/** B5: a Where cell's entries: split on ·, commas and semicolons outside quotes and backticks. @param {string} cell */
+function splitWhere(cell) {
+  const out = []
+  let cur = '', q = ''
+  for (const ch of cell) {
+    if (q) { cur += ch; if (ch === q) q = ''; continue }
+    if (ch === '"' || ch === '`') { q = ch; cur += ch; continue }
+    if (ch === '·' || ch === ',' || ch === ';') { out.push(cur.trim()); cur = ''; continue }
+    cur += ch
+  }
+  out.push(cur.trim())
+  return out.filter(Boolean)
+}
+
+/**
+ * C5: does a Where path match a URL path? Its segments must appear as a contiguous run anywhere in
+ * the URL's segments; "…", "..." or "*" segments stand for any number of segments in between.
+ * @param {string} where @param {string[]} segs the URL path's segments, lowercased
+ */
+export function pathMatch(where, segs) {
+  const parts = where.toLowerCase().split(/[?#]/)[0].split('/').map((s) => s.trim()).filter(Boolean)
+  const runs = []
+  let run = []
+  for (const p of parts) {
+    if (/^(…|\.\.\.|\*+)$/.test(p)) { if (run.length) runs.push(run); run = [] } else run.push(p.replace(/^…|…$/g, ''))
+  }
+  if (run.length) runs.push(run)
+  if (!runs.length) return false
+  let from = 0
+  for (const r of runs) {
+    let at = -1
+    for (let i = from; i + r.length <= segs.length; i++) if (r.every((p, j) => segs[i + j] === p)) { at = i; break }
+    if (at < 0) return false
+    from = at + r.length
+  }
+  return true
 }
 
 /**
@@ -49,7 +91,7 @@ export function parseMap(text) {
     if (!a) continue
     rows.push({
       area: a,
-      where: where.split(/\s+·\s+/).map(unquote).filter(Boolean),
+      where: splitWhere(where).map(unquote).filter(Boolean),
       states: unquote(states),
       source: unquote(source),
       status: unquote(status),
@@ -88,15 +130,15 @@ export function coverageSummary(run) {
     try {
       path = decodeURIComponent(new URL(String(s.url)).pathname).toLowerCase()
     } catch {}
-    return { label: `snap ${String(s.index ?? '?').padStart(2, '0')}`, name: words(String(s.name ?? '')), path, pathWords: words(path) }
+    return { label: `snap ${String(s.index ?? '?').padStart(2, '0')}`, name: ` ${words(String(s.name ?? ''))} `, path, segs: path.split('/').filter(Boolean), pathWords: ` ${words(path)} ` }
   })
   /** @type {Row[]} */
   const rows = parseMap(readFileSync(mapFile, 'utf8')).map((r) => {
-    if (/^\s*skipped\b/i.test(r.status)) return { ...r, state: 'skipped', by: r.status }
+    if (/^\s*skipped\s*:\s*\S/i.test(r.status)) return { ...r, state: 'skipped', by: r.status }
     if (/\bsnaps?\s*#?\d+/i.test(r.status)) return { ...r, state: 'visited', by: r.status }
     const keys = [r.area, ...r.where.filter((w) => !w.startsWith('/'))].map(words).filter((k) => k.length >= 3)
-    const prefixes = r.where.filter((w) => w.startsWith('/') && w.length > 1).map((w) => w.toLowerCase().split(/[\s?#]/)[0].replace(/\/$/, ''))
-    const hit = seen.find((s) => keys.some((k) => s.name.includes(k) || s.pathWords.includes(k)) || prefixes.some((p) => s.path === p || s.path.startsWith(p + '/')))
+    const paths = r.where.filter((w) => w.startsWith('/') && w.length > 1).map((w) => w.split(/\s/)[0])
+    const hit = seen.find((s) => keys.some((k) => s.name.includes(` ${k} `) || s.pathWords.includes(` ${k} `)) || paths.some((p) => pathMatch(p, s.segs)))
     return hit ? { ...r, state: 'visited', by: hit.label } : { ...r, state: 'unvisited', by: '' }
   })
   const count = (st) => rows.filter((r) => r.state === st).length
@@ -109,6 +151,7 @@ export function coverageSummary(run) {
     unvisited: count('unvisited'),
     pct: rows.length ? Math.round((100 * (visited + skipped)) / rows.length) : 0,
     next: rows.filter((r) => r.state === 'unvisited').slice(0, 10),
+    bareSkips: rows.filter((r) => r.state !== 'skipped' && /^\s*skipped\b/i.test(r.status)),
   }
 }
 
@@ -117,10 +160,12 @@ export function coverageText(c) {
   const lines = [DATA_NOTE, `Coverage: ${c.pct}% of ${c.rows.length} modules (${c.visited} visited, ${c.skipped} skipped, ${c.unvisited} unvisited).`]
   const group = (title, st) => {
     const list = c.rows.filter((r) => r.state === st)
-    if (list.length) lines.push(`${title}:`, ...list.map((r) => `- ${quote(r.area, 140)}${r.by ? ` (${r.by.replace(/[\u0000-\u001f]/g, ' ').slice(0, 120)})` : ''}`))
+    // C5: the reason is shown whole (up to 400 characters), parentheses and all
+    if (list.length) lines.push(`${title}:`, ...list.map((r) => `- ${quote(r.area, 140)}${r.by ? ` (${r.by.replace(/[\u0000-\u001f]/g, ' ').slice(0, 400)})` : ''}`))
   }
   group('Visited', 'visited')
   group('Skipped', 'skipped')
+  if (c.bareSkips.length) lines.push(`Note: ${c.bareSkips.length} row(s) say "skipped" with no reason and are not counted as skipped: ${c.bareSkips.map((r) => quote(r.area, 140)).join(', ')}. Write \`skipped: <reason>\` (paid plan, admin only, needs real data, destructive, not in this account).`)
   if (c.next.length) lines.push('Next unvisited, in map order:', ...c.next.map((r, i) => `${i + 1}. ${quote(r.area, 140)}${r.where.length ? ' · ' + r.where.slice(0, 3).map((w) => quote(w, 160)).join(' · ') : ''}`))
   else if (c.rows.length) lines.push('Every module is visited or skipped.')
   else lines.push('map.md has no rows yet.')

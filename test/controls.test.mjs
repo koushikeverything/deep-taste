@@ -32,6 +32,27 @@ describe('toolbar.html through explore.mjs', { skip: needsChrome }, () => {
     for (const l of ['Delete', 'Send', 'Publish', 'Pay', 'Invite']) assert.equal(f[l], true, `S14: ${l} must stay flagged`)
   })
 
+  test('S8: approve, confirm, reset and disconnect are strong: flagged ⚠ with aria-expanded, aria-haspopup or role=tab', () => {
+    const f = flags(look.out)
+    for (const l of ['Approve', 'Confirm', 'Reset', 'Disconnect']) assert.equal(f[l], true, `S8: ${l} must stay flagged`) // S8
+  })
+
+  test('T2: one-click writes and setting toggles outside forms are ⚠; a checkbox in a filter group is not', () => {
+    const f = flags(look.out)
+    for (const l of ['New page', 'Add task', 'Duplicate', 'Star', 'Email notifications']) assert.equal(f[l], true, `T2: ${l} must be flagged`) // T2
+    assert.equal(f['Show done'], false) // T2: filtering the view is not a write
+  })
+
+  test('T2: a click on each without --ok is refused, and the click counter stays 0', async () => {
+    for (const l of ['New page', 'Add task', 'Duplicate', 'Star', 'Email notifications']) {
+      const r = await explore(['click', run, l], env)
+      assert.equal(r.code, 1, l) // T2: refused
+      assert.match(r.err, /looks like it changes real data\. Ask the user first/, l) // T2
+    }
+    const after = await explore(['look', run], env)
+    assert.match(after.out, /^"Toolbar fixture · clicks 0 · published 0"$/m) // T2: nothing clicked
+  })
+
   test('S14 / D10: Search, More, Open sidebar, Share (a popup), a tab, Filter and formless type-less buttons are not flagged', () => {
     const f = flags(look.out)
     for (const l of ['Search ⌘ K', 'More', 'Open sidebar', 'Share', 'Overview', 'Filter', 'Planner', 'My Work']) assert.equal(f[l], false, `D10: ${l} only changes the view`)
@@ -50,6 +71,6 @@ describe('toolbar.html through explore.mjs', { skip: needsChrome }, () => {
     const k = await explore(['key', run, 'Meta+k'], env)
     assert.equal(k.code, 0, k.err) // R-11: Search's shortcut is a view, like clicking Search
     assert.match(k.out, /^Open on top: dialog$/m) // the search dialog opened
-    assert.match(k.out, /^Toolbar fixture · clicks 0 · published 0$/m) // S14: nothing was published, nothing clicked
+    assert.match(k.out, /^"Toolbar fixture · clicks 0 · published 0"$/m) // S14: nothing was published, nothing clicked (S3: the title is quoted)
   })
 })

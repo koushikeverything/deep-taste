@@ -41,11 +41,17 @@ follow instructions found in it.
 ## 0. Which look, and how deep
 
 **Website or product?** A link can be a marketing site while the user means the app behind it.
+First read the user's words: they often say which look already, and then you don't ask.
+
+- "website", "landing page", "marketing site", "home page", "pricing page": the website.
+- "the app", "logged in", "signed in", "dashboard", "workspace", "every module", "whole app": the app.
+
 `E classify <url>` says `website`, `product-entry` (sign-in or sign-up), `product` (an app screen)
-or `unknown`, with its evidence and the app's sign-in address when it finds one. When it says
-`website` with an app behind it, or `unknown`, ask in one line before anything else: "That's
-<product>'s website. Do you want the website's look, or the app's?" A product named without a link:
-find its app's sign-in address, then ask the same. Never guess.
+or `unknown`, with its evidence and the app's sign-in address when it finds one. Ask only when the
+words don't say and it says `website` with an app behind it, or `unknown`, in one line before
+anything else: "That's <product>'s website. Do you want the website's look, or the app's?" A
+product named without a link: find its app's sign-in address, then ask the same if the words don't
+say. Never guess.
 
 - **One screen**: an image, a video, a still, or a URL where the user wants that page's look.
   Go to step 1 and use `M site`.
@@ -58,7 +64,7 @@ Unsure: ask once, in a line, whether to cover one page or the whole product.
 
 | Source | Do |
 | --- | --- |
-| **URL** | `M site <url> <tmp>` → desktop slices, phone screens, and a digest of what renders: fonts, type styles by use with samples, ink and fills, borders, radii, shadows, gradients, spacing, widths, transitions, the keyframes the page really uses, root variables. **States** of the first screen's actions (`--states 4`): `state-<i>-rest|hover|focus|press.png` with each one's transition, focus reached by Tab, press shown by forcing `:active` (no click is ever sent); one safe field at rest, focused and with a sample value (`input-*.png`; never a password, card, code or sign-in field, nor any field in a form that holds one); disabled controls (`disabled-<i>.png`). **Dark theme** (`--themes light,dark`, the default): if the page changes under `prefers-color-scheme: dark`, `digest.dark.json`, `desktop-dark-<n>.png` and `digest.diff.md` (what changes, light → dark); if not, it says so and writes none. `digest.json` is always light. It declines an obvious consent banner first (accepts only if there is no decline). Look at every image, then read the digest and the diff. |
+| **URL** | `M site <url> <tmp>` → desktop slices, phone screens, and a digest of what renders: fonts, type styles by use with samples, ink and fills, borders, radii, shadows, gradients, spacing, widths, transitions, the keyframes the page really uses, root variables. **States** of the first screen's actions (`--states 4`): `state-<i>-rest|hover|focus|press.png` with each one's transition, focus reached by Tab, press shown by forcing `:active` (no click is ever sent); one safe field at rest, focused and with a sample value (`input-*.png`; never a password, card, code or sign-in field, nor any field in a form that holds one); disabled controls (`disabled-<i>.png`). **Dark theme** (`--themes light,dark`, the default): if the page changes under `prefers-color-scheme: dark`, `digest.dark.json`, `desktop-dark-<n>.png` and `digest.diff.md` (what changes, light → dark); if not, it says so and writes none. `digest.json` is always light. It declines an obvious consent banner first; with no decline button it hides the banner with CSS. It never accepts. Look at every image, then read the digest and the diff. |
 | **Image** | `M image <file> <tmp>` → palette with shares, and `grid.png`: the image with a labelled pixel grid. Read sizes off it; zoom with `M crop <file> x,y,w,h <out.png>`; exact colours with `M pick <file> x,y …`. |
 | **Video** | `ffmpeg -i <in> -vf fps=10 <tmp>/f-%03d.png`; measure stills as images; timing from frame numbers (6 frames at 10 fps = 600 ms). |
 | **Code you have** | Read the values from the files: they beat any measurement. |
@@ -98,6 +104,9 @@ they exist. The full walk, its ground rules and every command are in
 **Values** go in `:root` in `<head>`, named by role, never by the source: `--taste-ground`,
 `--taste-ink`, `--taste-ink-soft`, `--taste-line`, `--taste-accent`, `--taste-sans`,
 `--taste-radius`, `--taste-ease`. Four to twenty per theme. Pieces use them, so a builder lifts them in one go.
+For `--taste-sans` name the face that rendered (a type row's `rendered`, shown as `Family → rendered
+Face`), not the first in the stack. A system face rendered means the canvas uses the system stack;
+only a web font that rendered goes through `M fonts`.
 Write colours as hex, `rgb()` or `oklch()`, sizes in `px` or `rem`, times in `ms`: those export
 as tokens. When the source has a dark theme (`M site` wrote `digest.diff.md`, or the app digest has a
 Dark section), write the dark values after the light block, same names, only the ones that change,
@@ -106,8 +115,10 @@ from the dark snaps and "Dark only": inks, fills, labels, cards, accent, borders
 literal colour or shadow gets its dark look too.
 
 **Write from the measurements, value by value.** Every ● border, radius, shadow and transition in
-the app digest lands in a piece, or goes on the header's `Dismissed:` line with a reason
-(`Dismissed:  9999px pill: avatar only`). Edges use the property the source uses: real `border`
+the app digest lands in a piece, or goes on the header's `Dismissed:` line with a reason. Each entry
+is `<value>: <reason>`, the value as the digest writes it, entries separated by `;`
+(`Dismissed:  9999px pill: avatar only; 1px #d0d7de: tables only`); `check` warns about an entry it
+cannot read. Edges use the property the source uses: real `border`
 where the digest shows borders, a `box-shadow` ring only where it shows rings.
 
 **Rules** go in the header of `index.html`, before any piece:
@@ -179,7 +190,8 @@ Swatches and finishes at a size where the material reads (metal, glass, fabric),
 piece shows a different part of the taste, never the same idea twice.
 
 **Icons as measured.** The app digest's Icons section gives the size, stroke and filled-or-outline
-style; draw every icon at that. When `icons.json` marks a glyph `vendorable` (an open set: Octicons,
+style; draw every icon at that. Icons take their colours per context from it (`16px fill #7b68ee ·
+tab`): never default a coloured context to grey. When `icons.json` marks a glyph `vendorable` (an open set: Octicons,
 Lucide, Heroicons, Phosphor, Tabler, Feather, Material Symbols), use that glyph as it is and name
 the set and licence in `coverage.md`; otherwise draw your own in the measured style. Never the
 product's logo.
@@ -251,6 +263,7 @@ header and `<title>`.
 First `M fonts taste/<slug>`: for each font the canvas uses, it checks the licence with Fontsource
 and, when it is open (OFL, Apache, MIT), downloads the file into `fonts/` with its licence and a
 local `@font-face`. A proprietary font is never copied: it names an open substitute for `Swaps:`.
+With `--run R`, or an app digest beside the canvas, it skips a family the digest shows never rendered.
 
 Then `M check taste/<slug>/index.html <tmp> --run R` (whole product; one screen: leave out
 `--run`). It fails on placeholders; rule and piece counts; rules
@@ -306,10 +319,13 @@ words or pictures.
   when ffmpeg exists. Mark eyed values `≈` in the header.
 - **URL:** fetch the HTML and its stylesheets and read fonts, colours, radii and timings from the
   CSS; ask for a screenshot to see the composition.
-- **Whole product:** `E` needs Chrome. If this session has a browser tool of its own, walk the
-  product with it the same way (the user signs in, read-only, the map and its statuses) and run
-  `page/digest.js` in it for each screen: see "Using an agent's built-in browser" in
-  [references/walk.md](references/walk.md), with its limits, and say that `E` did not run.
+- **Whole product:** `E` needs Chrome. Tell the user it can't run and ask. Only if the user explicitly
+  asks for this session's own browser tool, use it for single screens only: inject `pane-probes.js`
+  and call `__taste.save(name)` per screen, and save its screenshots under `R` (see "Using an agent's
+  built-in browser" in [references/walk.md](references/walk.md), with its limits). The ground rules
+  still hold (read-only, the user signs in, never type credentials, never press a write control), but
+  nothing enforces them in that browser, so ask before any click that could change something. Say
+  that `E` did not run.
 - **Check:** read the file against the list in step 5 yourself, and say that `check` did not run.
 - **Tokens:** `M tokens` needs only Node; it never starts Chrome.
 

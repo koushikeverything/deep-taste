@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { before, test } from 'node:test'
-import { BASE, FIX, ROOT, fileUrl, json, m, needsChrome, tmp } from './helpers.mjs'
+import { BASE, FIX, ROOT, fileUrl, json, m, needsChrome, tmp, unrendered } from './helpers.mjs'
 
 const runs = {}
 before(() => {
@@ -52,6 +52,6 @@ test('R-03: --themes light skips the dark pass entirely', { skip: needsChrome },
 })
 
 test('A-01 / R-06: with the dark pass on (the default), digest.json is still byte-identical to the baseline', { skip: needsChrome }, () => {
-  const got = readFileSync(join(runs.basic.dir, 'digest.json'), 'utf8').split(ROOT).join('<ROOT>')
+  const got = unrendered(readFileSync(join(runs.basic.dir, 'digest.json'), 'utf8').split(ROOT).join('<ROOT>')) // F1: without rendered
   assert.equal(got, readFileSync(join(BASE, 'digest.json'), 'utf8'))
 })

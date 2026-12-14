@@ -1,9 +1,10 @@
 // @ts-check
-// Runs in the page, not in Node: up to 40 visible landmarks and controls, each with the box and the
+// Runs in the page, not in Node: up to 120 visible landmarks, controls and items, each with the box and the
 // computed style a canvas piece copies at 1:1 (R-06): role, kind, label, box [x, y, w, h] in viewport
 // pixels, font { size, weight, lineHeight, family, stack }, padding [t, r, b, l], radius, border, fill,
-// ink and shadow. Landmarks come first (the shell: nav, header, aside, main, footer and their roles),
-// then the controls in page order. Labels are page text: data, cleaned to one line of 60 characters.
+// ink and shadow. An open layer's elements come first (layer: true), then main (or the largest content
+// region) with its controls and items (rows, list items), then the shell's landmarks and controls (at
+// most 30). Invisible elements (zero size, hidden, transparent, clipped, covered) are left out. Labels are page text: data, cleaned to one line of 60 characters.
 // Plain JS, no Node APIs. Loaded by lib/walk.mjs and passed to Runtime.evaluate as one expression.
 (() => {
   const hex = (c) => {
@@ -32,7 +33,7 @@
   const clean = (s) => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
   const LANDMARK = 'nav, header, aside, main, footer, [role=navigation], [role=banner], [role=complementary], [role=main], [role=contentinfo], [role=search]'
   const CONTROL = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=treeitem], [role=slider], [contenteditable=""], [contenteditable=true]'
-  const IMPLICIT = { nav: 'navigation', header: 'banner', aside: 'complementary', main: 'main', footer: 'contentinfo', a: 'link', button: 'button', select: 'combobox', textarea: 'textbox', summary: 'button' }
+  const IMPLICIT = { nav: 'navigation', header: 'banner', aside: 'complementary', main: 'main', footer: 'contentinfo', a: 'link', button: 'button', select: 'combobox', textarea: 'textbox', summary: 'button', dialog: 'dialog', tr: 'row', li: 'listitem', article: 'article' }
   const srOnly = (el) => {
     for (let e = el; e && e !== document.body; e = e.parentElement) {
       const cs = getComputedStyle(e)
@@ -41,12 +42,41 @@
     }
     return false
   }
-  const shown = (el) => {
-    const r = el.getBoundingClientRect()
+  // C6: visible to a person: a real box on screen, not hidden, transparent, clipped away by an
+  // overflow ancestor, or covered at its centre by something else
+  const seen = (el) => {
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e)
+      if (cs.display === 'none' || +cs.opacity === 0) return false
+    }
+    return getComputedStyle(el).visibility !== 'hidden'
+  }
+  const shown = (el, layer) => {
+    let r = el.getBoundingClientRect()
     if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) return null
-    const cs = getComputedStyle(el)
-    if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0 || srOnly(el)) return null
+    if (!seen(el) || srOnly(el)) return null
+    // clipped by an overflow ancestor: what is left of the box must still be a box
+    let [x0, y0, x1, y1] = [r.left, r.top, r.right, r.bottom]
+    for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+      const cs = getComputedStyle(p)
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue
+      const q = p.getBoundingClientRect()
+      x0 = Math.max(x0, q.left); y0 = Math.max(y0, q.top); x1 = Math.min(x1, q.right); y1 = Math.min(y1, q.bottom)
+      if (x1 - x0 < 2 || y1 - y0 < 2) return null
+    }
+    // covered at the centre of its visible part (a landmark or a layer contains what is on top of it)
+    const cx = Math.min(Math.max((Math.max(x0, 0) + Math.min(x1, innerWidth)) / 2, 0), innerWidth - 1)
+    const cy = Math.min(Math.max((Math.max(y0, 0) + Math.min(y1, innerHeight)) / 2, 0), innerHeight - 1)
+    const h = document.elementFromPoint(cx, cy)
+    // (an ancestor at the point means el is not on top there: an ancestor's ::after, or the like)
+    if (h && !el.contains(h) && !(layer && layer.contains(h))) return null
     return r
+  }
+  // C4: an open layer is one a person sees: on screen, a real size, not hidden or transparent
+  const LAYER = 'dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [popover]:popover-open'
+  const layerShown = (el) => {
+    const r = el.getBoundingClientRect()
+    return r.width >= 2 && r.height >= 2 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth && !el.hidden && seen(el)
   }
   const labelOf = (el, landmark) => {
     const by = el.getAttribute('aria-labelledby')
@@ -79,20 +109,67 @@
       shadow: shadowOf(cs.boxShadow),
     }
   }
+  // C1, C2: at most 120 entries: an open layer's elements first (layer: true), then the content
+  // (main, or the largest region that is not shell) with its controls and items, then the shell's
+  // landmarks and controls, at most 30 of those
+  const CAP = 120, SHELL_CAP = 30
+  const ITEM = 'tr, [role=row], li, [role=listitem], article, [role=article], [role=gridcell]'
   const out = []
-  for (const el of document.querySelectorAll(LANDMARK)) {
-    if (out.length >= 40) break
-    const r = shown(el)
-    if (r) out.push(describe(el, r, true))
-  }
+  const taken = new Set()
   const chosen = []
+  /** @param {Element} el @param {'landmark' | 'control' | 'item'} type @param {object} extra @param {Element} [layer] */
+  const add = (el, type, extra, layer = undefined) => {
+    if (out.length >= CAP || taken.has(el)) return false
+    if (chosen.some((p) => p.contains(el))) return false // a control inside a control is part of it
+    const r = shown(el, layer)
+    if (!r) return false
+    taken.add(el)
+    if (type === 'control') chosen.push(el)
+    out.push({ ...describe(el, r, type === 'landmark'), ...extra })
+    return true
+  }
+  const controlsIn = (root, extra, layer, max = CAP) => {
+    let n = 0
+    for (const el of root.querySelectorAll(CONTROL)) { if (n >= max) break; if (add(el, 'control', extra, layer)) n++ }
+    return n
+  }
+  const layers = [...document.querySelectorAll(LAYER)].filter(layerShown).filter((l, i, all) => !all.some((o) => o !== l && o.contains(l)))
+  for (const l of layers) {
+    add(l, 'landmark', { layer: true }, l)
+    controlsIn(l, { layer: true }, l)
+  }
+  const SHELL = 'nav, header, aside, footer, [role=navigation], [role=banner], [role=complementary], [role=contentinfo]'
+  const inShell = (el) => !!el.closest(SHELL) && !el.closest('main, [role=main]')
+  let content = document.querySelector('main, [role=main]')
+  if (!content || !shown(content)) {
+    // the largest visible region that is not shell
+    let best = null, area = 0
+    for (const el of document.querySelectorAll('body > *, body > * > *, body > * > * > *')) {
+      if (el.matches(SHELL) || inShell(el) || layers.some((l) => l.contains(el))) continue
+      const r = el.getBoundingClientRect()
+      const a = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0))
+      if (a > area && !el.querySelector(SHELL)) { best = el; area = a }
+    }
+    content = best
+  }
+  if (content) {
+    if (content.matches(LANDMARK)) add(content, 'landmark', {})
+    for (const el of content.querySelectorAll(CONTROL + ', ' + ITEM)) {
+      if (out.length >= CAP) break
+      if (layers.some((l) => l.contains(el))) continue
+      add(el, el.matches(CONTROL) ? 'control' : 'item', {})
+    }
+  }
+  let shell = 0
+  for (const el of document.querySelectorAll(LANDMARK)) {
+    if (shell >= SHELL_CAP) break
+    if (content && content.contains(el)) continue
+    if (add(el, 'landmark', {})) shell++
+  }
   for (const el of document.querySelectorAll(CONTROL)) {
-    if (out.length >= 40) break
-    if (chosen.some((p) => p.contains(el))) continue // a control inside a control is part of it
-    const r = shown(el)
-    if (!r) continue
-    chosen.push(el)
-    out.push(describe(el, r, false))
+    if (shell >= SHELL_CAP || out.length >= CAP) break
+    if ((content && content.contains(el)) || layers.some((l) => l.contains(el))) continue
+    if (add(el, 'control', {})) shell++
   }
   return out
 })()

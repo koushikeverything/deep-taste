@@ -16,8 +16,10 @@
   const forms = [...document.querySelectorAll('form')].filter(vis)
   const formText = (f) => [text(f), ...[...f.querySelectorAll('button, input[type=submit]')].map((b) => text(b) || b.value || '')].join(' ')
   const idField = (f) => f.querySelector('input[type=email], input[type=password], input[name*=email i], input[autocomplete=username], input[autocomplete=email]')
-  const signinForm = forms.some((f) => f.querySelector('input[type=password]') || (idField(f) && /\b(log ?in|sign ?in|continue with)\b/i.test(formText(f))))
-  const signupForm = forms.some((f) => idField(f) && /\b(sign ?up|create (an |your )?account|register|get started)\b/i.test(formText(f)))
+  // B7: a sign-in or sign-up form has a submit control, not only a field
+  const submits = (f) => !!f.querySelector('button:not([type]), button[type=submit], input[type=submit], input[type=image]')
+  const signinForm = forms.some((f) => f.querySelector('input[type=password]') || (idField(f) && submits(f) && /\b(log ?in|sign ?in|continue with)\b/i.test(formText(f))))
+  const signupForm = forms.some((f) => idField(f) && submits(f) && /\b(sign ?up|create (an |your )?account|register|get started)\b/i.test(formText(f)))
 
   // Links a person would use to reach the product, by what they say
   /** @type {[string, RegExp][]} */
@@ -33,8 +35,10 @@
     const hit = KIND.find(([, re]) => re.test(t))
     if (!hit || (hit[0] === 'app' && /\b(source|positions|roles|menu|new tab|in app store)\b/i.test(t))) continue
     const raw = el.getAttribute('href')
-    const href = raw && !/^(#|javascript:|mailto:)/i.test(raw) ? /** @type {HTMLAnchorElement} */ (el).href : null
-    links.push({ kind: hit[0], text: t, href })
+    // T1: only an http(s) link counts (no file:, data:, javascript:, mailto: or fragment)
+    const abs = raw && !/^#/.test(raw) ? /** @type {HTMLAnchorElement} */ (el).href : ''
+    const href = abs && /^https?:\/\//i.test(abs) ? abs : null
+    links.push({ kind: hit[0], text: t, href, ...(abs && !href ? { rejected: abs.slice(0, 300) } : {}) })
   }
 
   // Marketing: a large first-screen heading, pricing, a nav of marketing pages, a big footer

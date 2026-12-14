@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { audit, canvasChecks, loadDigest } from './audit.mjs'
+import { audit, canvasChecks, leaks, loadDigest } from './audit.mjs'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { isSystemFont } from './fonts.mjs'
 import { CHECK } from './page.mjs'
@@ -39,12 +39,33 @@ const show = (p) => { const r = relative(process.cwd(), p); return !r ? '.' : r.
 export function findDigest(file, run) {
   if (run) {
     const p = existsSync(run) && statSync(run).isFile() ? run : join(run, 'app-digest.json')
-    if (!existsSync(p)) throw new Error(`No app-digest.json in ${run}. Run \`E merge ${run}\` first, or leave out --run to check the canvas alone.`)
+    if (!existsSync(p)) throw new Error(`No app-digest.json in ${run}. Run \`merge ${run}\` first, or leave out --run to check the canvas alone.`)
     return { path: p, note: '' }
   }
   const beside = join(dirname(resolve(file)), 'app-digest.json')
   if (existsSync(beside)) return { path: beside, note: '' }
   return { path: null, note: 'Measured audit skipped: no app-digest.json beside the canvas. For a whole product, add --run <R> (the walk’s run folder) to hold the canvas to the app digest.' }
+}
+
+/**
+ * T6: what the walk read from the user's account: element labels (every snap's elements.json and the
+ * digest's shell) and the snapped URLs (snaps.jsonl). Missing or broken files count as empty.
+ * docs.json's article titles and sections are the product's public words.
+ * @param {string} run the run folder @returns {{ labels: string[], urls: string[], publicWords: string[] }}
+ */
+export function accountStrings(run) {
+  const read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return null } }
+  const labels = []
+  const snaps = join(run, 'snaps')
+  if (existsSync(snaps)) for (const d of readdirSync(snaps)) { const els = read(join(snaps, d, 'elements.json')); if (Array.isArray(els)) for (const e of els) if (e && typeof e.label === 'string') labels.push(e.label) }
+  const app = read(join(run, 'app-digest.json'))
+  if (Array.isArray(app?.shell)) for (const s of app.shell) if (s && typeof s.label === 'string') labels.push(s.label)
+  const urls = []
+  const jl = join(run, 'snaps.jsonl')
+  if (existsSync(jl)) for (const line of readFileSync(jl, 'utf8').split('\n')) { try { const o = JSON.parse(line); if (typeof o?.url === 'string') urls.push(o.url) } catch {} }
+  const docs = read(join(run, 'docs.json'))
+  const publicWords = Array.isArray(docs?.articles) ? docs.articles.flatMap((a) => [a?.title, a?.section].filter((x) => typeof x === 'string')) : []
+  return { labels, urls, publicWords }
 }
 
 /** The gate before a canvas is done: prints problems (exit 1) and warnings, then shoots every piece alone. @param {string} file index.html @param {string} out folder @param {{ run?: string }} [opts] */
@@ -95,6 +116,12 @@ export async function check(file, out, opts = {}) {
     if (r.app && !existsSync(join(dir, 'coverage.md'))) r.problems.push('The header has a Screens: line but there is no coverage.md beside the canvas: write the map with what was captured, what was skipped and why.')
     if (r.app && existsSync(join(dir, 'coverage.md')) && /\b(TODO|unvisited)\b/i.test(readFileSync(join(dir, 'coverage.md'), 'utf8'))) r.problems.push('coverage.md still has TODO or unvisited rows: visit them, or mark them skipped with a reason.')
     r.warnings.push(...canvasChecks({ html, dir: show(dir) }).warnings)
+    if (found.path) {
+      // T6: the run's own strings (labels, URL ids) and any email address never ship in the canvas
+      const cov = join(dir, 'coverage.md')
+      const files = [{ name: 'index.html', text: html }, ...(existsSync(cov) ? [{ name: 'coverage.md', text: readFileSync(cov, 'utf8') }] : [])]
+      r.problems.push(...leaks({ files, ...accountStrings(dirname(found.path)) }))
+    }
     if (digest) {
       const cov = join(dir, 'coverage.md')
       const a = audit({ html, digest, pairs: r.items, coverage: existsSync(cov) ? readFileSync(cov, 'utf8') : '' })

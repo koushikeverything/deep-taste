@@ -231,7 +231,8 @@ function typeOf(v) {
 
 /**
  * The header comment's fields (Feels, Rules, Swaps, Avoid, Dismissed, …), continuation lines
- * included. Dismissed is "value: reason; value: reason", or "none".
+ * included. Dismissed is "value: reason; value: reason", or "none"; `·` separates entries too when
+ * there is no `;` (C8). An entry without ": reason" is kept and listed in `unread`.
  * @param {string} html
  */
 export function parseHeader(html) {
@@ -248,11 +249,26 @@ export function parseHeader(html) {
   const rules = (fields.rules ?? '').split('\n').filter((l) => /^\s*-\s/.test(l)).map((l) => l.trim().slice(2).trim())
   const avoid = (fields.avoid ?? '').replace(/\s+/g, ' ').trim()
   const d = (fields.dismissed ?? '').replace(/\s+/g, ' ').trim()
-  const dismissed = /^(none\b|$)/i.test(d) ? [] : d.split(';').map((s) => s.trim()).filter(Boolean).map((s) => {
+  // C8: entries split on ';', or else on '·'; with '·', a piece without ': ' belongs to the entry it
+  // is in (a type value "Inter · 15px/1.60 · 400: hero only", or a reason with a '·' in it)
+  /** @type {string[]} */
+  let parts = []
+  if (/^(none\b|$)/i.test(d)) parts = []
+  else if (d.includes(';')) parts = d.split(';')
+  else {
+    let cur = ''
+    for (const piece of d.split('·')) {
+      const done = cur.includes(': ')
+      if (done && piece.includes(': ')) { parts.push(cur); cur = piece } else cur = cur ? cur + '·' + piece : piece
+    }
+    parts.push(cur)
+  }
+  const dismissed = parts.map((s) => s.trim()).filter(Boolean).map((s) => {
     const at = s.indexOf(': ')
     return { value: (at < 0 ? s : s.slice(0, at)).trim(), reason: at < 0 ? '' : s.slice(at + 2).trim() }
   })
-  return { text, fields, rules, avoid, dismissed }
+  const unread = dismissed.filter((x) => !x.reason || !x.value).map((x) => x.value)
+  return { text, fields, rules, avoid, dismissed, unread }
 }
 
 // ——— the audit ———
@@ -417,10 +433,17 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
   }
 
   // 6. R-08: every shell element has a piece or a coverage.md line
-  const hay = [...pieces(html).map((p) => p.name), ...coverage.split('\n')].join('\n').toLowerCase()
+  // B4: matched on the label, as whole words; the kind counts only together with a word of the label
+  // (a piece "Button · primary" does not cover the shell button "Inbox"). A nameless element matches on its kind.
+  const wordsOf = (x) => String(x ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const named = [...pieces(html).map((p) => p.name), ...coverage.split('\n')].map((l) => ` ${wordsOf(l)} `)
+  const has = (line, w) => !!w && line.includes(` ${w} `)
   for (const s of t.shell) {
-    const words = [s.label, s.kind].filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().toLowerCase())
-    if (!words.length || words.some((w) => hay.includes(w) || hay.includes(w.replace(/[-_]/g, ' ')))) continue
+    const label = wordsOf(s.label)
+    const kind = wordsOf(s.kind)
+    const some = label.split(' ').filter((w) => w.length >= 3 && !/^\d+$/.test(w))
+    const covered = label ? named.some((l) => has(l, label) || (has(l, kind) && some.some((w) => has(l, w)))) : !kind || named.some((l) => has(l, kind))
+    if (covered) continue
     warnings.push(`Shell element “${cut(String(s.label ?? s.kind), 50)}” (${s.kind ?? 'shell'}${s.screens ? `, ${s.screens}/${s.N ?? t.N} screens` : ''}) has no piece and no coverage.md line: draw it, or say in coverage.md why not.`)
   }
   return { problems, warnings }
@@ -432,6 +455,8 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
  */
 export function canvasChecks({ html, dir }) {
   const warnings = []
+  // C8: a Dismissed: entry check cannot read is silently ignored otherwise
+  for (const v of parseHeader(html).unread) warnings.push(`Dismissed: entry “${cut(v, 60)}” has no reason, so it is not read: write \`<value>: <reason>\`, entries separated by \`;\`.`)
   const h = stripComments(html)
   const headHtml = h.split(/<\/head>/i)[0]
   const remote = []
@@ -448,4 +473,61 @@ export function canvasChecks({ html, dir }) {
   const { light, dark } = readTasteVars(html)
   for (const [label, m] of /** @type {[string, Map<string, string>][]} */ ([['light', light], ['dark', dark]])) if (m.size > 20) warnings.push(`:root has ${m.size} --taste-* values (${label}); keep each theme to 20: the rest belong in the pieces that use them.`)
   return { warnings }
+}
+
+// ——— T6: nothing from the user's account ships in the canvas ———
+
+// Words every app's chrome uses: a label made only of these is the product's, not the user's
+const STOCK = new Set(
+  ('home inbox settings search projects project docs documents help dashboard overview notifications messages profile account accounts ' +
+    'new create add edit delete remove save cancel close open more menu filter filters sort view views share export import upload download ' +
+    'back next previous done apply reset clear submit send reply forward archive star pin copy move rename duplicate refresh reload ' +
+    'issues issue pull requests pull request code actions wiki security insights discussions packages releases repositories repository ' +
+    'files file folder folders tasks task boards board lists list calendar chat chats team teams members people users user admin billing ' +
+    'plans plan pricing features integrations apps app reports report analytics activity history recent favorites favourites starred ' +
+    'pages page spaces space workspace workspaces templates template trash drafts sent spam all mine assigned mentioned created ' +
+    'open closed merged pending today yesterday tomorrow week month year status priority labels label tags tag comments comment ' +
+    'sign in out up log logout login signup preferences appearance theme light dark system language general privacy notifications ' +
+    'the a an and or of for to in on with by your my me our you it this that is are new untitled loading more less show hide expand collapse ' +
+    'toggle navigation main content sidebar header footer toolbar button link tab tabs panel learn explore discover get started ' +
+    'global breadcrumbs breadcrumb feed stars preview saved branches branch commits commit tags mode command palette jump go then ' +
+    'chat have unread homepage keyboard shortcuts shortcut quick find skip what whats new updates update upgrade invite guide')
+    .split(/\s+/),
+)
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
+const EXAMPLE = /@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|[a-z0-9-]+\.(?:test|example|invalid|localhost))$/i
+
+/**
+ * T6: strings from the user's account in the shipped canvas: an email address, a page label read on
+ * the user's screens (4+ characters, not stock UI words), or a 6+ digit run from a snapped URL (an
+ * account or workspace id). Each problem names where, never the value. Pure.
+ * Words in the product's public help (docs.json titles and sections) count as stock too.
+ * @param {{ files: { name: string, text: string }[], labels?: string[], urls?: string[], publicWords?: string[] }} input
+ * @returns {string[]}
+ */
+export function leaks({ files, labels = [], urls = [], publicWords = [] }) {
+  const pub = new Set(publicWords.flatMap((w) => String(w).toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter(Boolean))
+  const stock = (w) => w.length <= 2 || STOCK.has(w) || pub.has(w) // one- and two-letter keys ("g then d") are not names
+  const own = [...new Set(labels.map((l) => String(l ?? '').replace(/\s+/g, ' ').trim()))].filter((l) => l.length >= 4 && !/^[\d\s.,:/#%+-]+$/.test(l) && !l.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every(stock))
+  const ids = new Set(urls.flatMap((u) => String(u ?? '').match(/\d{6,}/g) ?? []))
+  const out = []
+  for (const f of files) {
+    // where an offset sits: the piece (<template id>) it is in, else the file and line
+    const spans = [...f.text.matchAll(/<template\b([^>]*)>[\s\S]*?<\/template>/gi)].map((m) => ({ from: m.index ?? 0, to: (m.index ?? 0) + m[0].length, id: attr(m[1], 'id') ?? '?' }))
+    const where = (i) => {
+      const p = spans.find((s) => i >= s.from && i < s.to)
+      return p ? `piece ${p.id} (${f.name})` : `${f.name} line ${f.text.slice(0, i).split('\n').length}`
+    }
+    const said = new Set()
+    const say = (msg) => !said.has(msg) && (said.add(msg), out.push(msg))
+    for (const m of f.text.matchAll(EMAIL)) if (!EXAMPLE.test(m[0])) say(`An email address appears in ${where(m.index ?? 0)}: take it out; the canvas never carries the user's account details.`)
+    // labels are matched in text and attributes, not inside <style> or <script>
+    const prose = f.text.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, (s) => s.replace(/[^\n]/g, ' '))
+    for (const l of own) {
+      const re = new RegExp(`(?<![\\p{L}\\p{N}])${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu')
+      for (const m of prose.matchAll(re)) say(`A label from the user's account appears in ${where(m.index ?? 0)}: replace it with neutral sample text.`)
+    }
+    for (const m of f.text.matchAll(/(?<![\d#A-Za-z])\d{6,}(?!\d)/g)) if (ids.has(m[0])) say(`An id from a snapped URL (a run of ${m[0].length} digits) appears in ${where(m.index ?? 0)}: take it out.`)
+  }
+  return out
 }

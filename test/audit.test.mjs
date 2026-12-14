@@ -97,7 +97,7 @@ test('A-04: without a digest the audit is skipped in one line that says how to t
 test('A-04: --run on a folder with no app-digest.json stops with what to run first', () => {
   const r = m(['check', canvas('canvas-audit-ok'), tmp(), '--run', tmp()])
   assert.equal(r.code, 1) // A-04: never a silent pass without the measurements asked for
-  assert.match(r.err, /No app-digest\.json in .*Run `E merge .*` first/)
+  assert.match(r.err, /No app-digest\.json in .*Run `merge .*` first/) // F-12: no E shorthand in messages
 })
 
 test('R-04: the header parser reads Dismissed:, and the audit honours it', async () => {
@@ -113,4 +113,61 @@ test('R-04: a dismissed ● value is neither unused nor contradicted', async () 
   const a = audit({ html, digest: loadDigest(join(FIX, 'app-digest-audit.json')) })
   assert.ok(!a.problems.some((p) => /radii above 12/.test(p)), a.problems.join('\n')) // R-04: dismissal acknowledges the value
   assert.ok(!a.warnings.some((w) => /radius 9999px/.test(w)), a.warnings.join('\n'))
+})
+
+test('T6: leaks() names where an email, an account label or a URL id appears, never the value', async () => {
+  const { leaks } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const html = '<body><!--\nRules: - a 1\n-->\n<template id="side-nav" data-name="Side nav"><a>Inbox</a><a>Acme Rockets</a></template>\n<template id="card" data-name="Card"><p>ana.lopez@acme.io</p><p>Team 9012345</p><p>#123456</p></template>\n<style>.x{content:"Acme Rockets"}</style>'
+  const got = leaks({ files: [{ name: 'index.html', text: html }, { name: 'coverage.md', text: '- Sidebar · skipped: Acme Rockets only\n- mail: support@example.com\n' }], labels: ['Inbox', 'Acme Rockets', 'Settings', '12'], urls: ['https://app.acme.io/9012345/v/li/abc'] })
+  assert.ok(got.includes("A label from the user's account appears in piece side-nav (index.html): replace it with neutral sample text."), got.join('\n')) // T6: account label, located by piece
+  assert.ok(got.includes("A label from the user's account appears in coverage.md line 1: replace it with neutral sample text."), got.join('\n')) // T6: coverage.md, by line
+  assert.ok(got.some((g) => /^An email address appears in piece card \(index\.html\)/.test(g)), got.join('\n')) // T6: email-shaped string
+  assert.ok(got.some((g) => /^An id from a snapped URL \(a run of 7 digits\) appears in piece card/.test(g)), got.join('\n')) // T6: 6+ digit run from snaps.jsonl
+  assert.equal(got.length, 4, got.join('\n')) // T6: stock words (Inbox, Settings), example.com, a hex colour and <style> text are not leaks
+  for (const g of got) assert.doesNotMatch(g, /Acme Rockets|ana\.lopez|9012345/) // T6: the location, never the value
+  assert.deepEqual(leaks({ files: [{ name: 'index.html', text: html }], labels: ['Acme Rockets'], publicWords: ['Acme Rockets launch guide'] }).filter((g) => /label/.test(g)), []) // T6: words from the product's public help are not the user's
+})
+
+test('T6: M check --run fails, exit 1, when the canvas carries a label from the run', { skip: needsChrome }, () => {
+  const r = run()
+  mkdirSync(join(r, 'snaps', '01-home'), { recursive: true })
+  writeFileSync(join(r, 'snaps', '01-home', 'elements.json'), JSON.stringify([{ kind: 'link', label: 'Faithful Rockets Workspace', box: [0, 0, 10, 10] }]))
+  writeFileSync(join(r, 'snaps.jsonl'), JSON.stringify({ url: 'https://app.acme.io/48151623/home' }) + '\n')
+  const dir = tmp('dt-leak-')
+  const html = readFileSync(canvas('canvas-audit-ok'), 'utf8').replace(/<\/template>/, '<p>Faithful Rockets Workspace · 48151623</p></template>')
+  writeFileSync(join(dir, 'index.html'), html)
+  copyFileSync(join(FIX, 'canvas-audit-ok', 'canvas.js'), join(dir, 'canvas.js'))
+  const out = m(['check', join(dir, 'index.html'), tmp(), '--run', r])
+  assert.equal(out.code, 1, out.out + out.err) // T6: exit 1
+  const got = problems(out.out)
+  assert.ok(got.some((g) => /^A label from the user's account appears in piece /.test(g)), got.join('\n')) // T6
+  assert.ok(got.some((g) => /^An id from a snapped URL \(a run of 8 digits\) appears in piece /.test(g)), got.join('\n')) // T6
+  for (const g of got) assert.doesNotMatch(g, /Faithful Rockets Workspace|48151623/) // T6: never the value
+})
+
+test('B4: a shell element is covered by its label, not by its kind alone', async () => {
+  const { audit, loadDigest } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const base = JSON.parse(readFileSync(join(FIX, 'app-digest-audit.json'), 'utf8'))
+  const f = join(tmp('dt-b4-'), 'app-digest.json')
+  writeFileSync(f, JSON.stringify({ ...base, shell: [{ kind: 'button', label: 'Inbox', box: [0, 0, 40, 40], screens: 4, N: 4 }, { kind: 'link', label: 'Pull requests', box: [0, 0, 40, 40], screens: 4, N: 4 }, { kind: 'nav', label: '', box: [0, 0, 240, 900], screens: 4, N: 4 }] }))
+  const html = '<body><!--\nRules: - a 1\n-->\n<template id="b" data-name="Button · primary"><button>Go</button></template>\n<template id="n" data-name="Side nav"><nav></nav></template>'
+  const shellWarn = (cov) => audit({ html, digest: loadDigest(f), coverage: cov }).warnings.filter((w) => w.startsWith('Shell element'))
+  const w = shellWarn('')
+  assert.ok(w.some((x) => x.startsWith('Shell element “Inbox”')), w.join('\n')) // B4: "Button · primary" does NOT cover shell button "Inbox"
+  assert.ok(w.some((x) => x.startsWith('Shell element “Pull requests”')), w.join('\n'))
+  assert.ok(!w.some((x) => /“nav”/.test(x)), w.join('\n')) // B4: a nameless element matches on its kind
+  const w2 = shellWarn('- link Pull · skipped: in the repo header piece\n- Inbox: drawn in Side nav')
+  assert.deepEqual(w2, []) // B4: the label, or the kind with a word of the label, covers it
+})
+
+test('C8: Dismissed: entries split on ; or ·, and an entry without a reason is reported', async () => {
+  const { parseHeader, canvasChecks } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const dot = parseHeader('<body><!--\nRules: - a 1\nDismissed:  9999px pill: avatar only · 1px #e7e5e4: the sidebar · only\n-->')
+  assert.deepEqual(dot.dismissed, [{ value: '9999px pill', reason: 'avatar only' }, { value: '1px #e7e5e4', reason: 'the sidebar · only' }]) // C8: · separates entries; a · inside a reason stays
+  const type = parseHeader('<body><!--\nRules: - a 1\nDismissed:  Inter · 15px/1.60 · 400: hero only\n-->')
+  assert.deepEqual(type.dismissed, [{ value: 'Inter · 15px/1.60 · 400', reason: 'hero only' }]) // C8: a value with · in it is one entry
+  const bad = '<html><head></head><body><!--\nRules: - a 1\nDismissed:  transform/rotate 0.2s; 9999px: avatar\n-->'
+  assert.deepEqual(parseHeader(bad).unread, ['transform/rotate 0.2s']) // C8
+  assert.ok(canvasChecks({ html: bad, dir: '.' }).warnings.some((w) => w.startsWith('Dismissed: entry “transform/rotate 0.2s” has no reason')), 'C8: check warns') // C8
+  assert.deepEqual(parseHeader('<body><!--\nRules: - a 1\nDismissed:  none\n-->').unread, [])
 })

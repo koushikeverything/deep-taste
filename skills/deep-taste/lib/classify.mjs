@@ -11,12 +11,13 @@
 // URL, return ask: true; SKILL.md then asks whether the user wants the website's look or the app's.
 import { evaluate, go, sleep, withPage } from './chrome.mjs'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
+import { sameSite } from './hosts.mjs'
 import { load } from './page.mjs'
 
 export const CLASSIFY = load('classify')
 
 /**
- * @typedef {{ kind: string, text: string, href: string | null }} Link
+ * @typedef {{ kind: string, text: string, href: string | null, rejected?: string }} Link rejected: a non-http(s) href page/classify.js dropped (T1)
  * @typedef {{ url: string, title: string, password: boolean, signinForm: boolean, signupForm: boolean, links: Link[], hero: boolean, pricing: boolean, marketingNav: number, footerLinks: number, sidebar: number, navSwitcher: boolean, appRoot: string }} PageSignals
  * @typedef {{ kind: 'website' | 'product-entry' | 'product' | 'unknown', evidence: string[], appUrl?: string, loginUrl?: string, ask: boolean }} Verdict
  */
@@ -73,14 +74,17 @@ export function decide(requested, page) {
     evidence.push(`redirect: ${clean(requested, 300)} → ${clean(page.url, 300)}`)
     for (const s of fin.app) evidence.push(`final url: ${s}`)
   }
-  const links = page.links ?? []
+  // T1: a link is followed only when it is http(s) and on the requested URL's registrable domain
+  const offSite = (page.links ?? []).filter((l) => (l.href && !sameSite(requested, l.href)) || l.rejected).map((l) => ({ ...l, href: l.href || l.rejected || '' }))
+  const links = (page.links ?? []).map((l) => (l.href && !sameSite(requested, l.href) ? { ...l, href: null } : l))
   const login = links.find((l) => l.kind === 'login' && l.href)
   const signup = links.find((l) => l.kind === 'signup' && l.href)
   const app = links.find((l) => l.kind === 'app' && l.href)
   if (page.password) evidence.push('page: password field')
   if (page.signinForm) evidence.push('page: sign-in form')
   if (page.signupForm) evidence.push('page: sign-up form')
-  for (const l of links.slice(0, 6)) evidence.push(`page: ${quote(l.text, 60)} link${l.href ? ' → ' + clean(l.href, 300) : ''}`)
+  for (const l of links.slice(0, 6)) evidence.push(`page: ${quote(l.text, 60)} link${l.href ? ' → ' + quote(l.href, 300) : ''}`)
+  for (const l of offSite.slice(0, 6)) evidence.push(`page: off-domain link, not followed: ${quote(l.text, 60)} → ${quote(l.href, 300)}`)
   if (page.hero) evidence.push('page: marketing hero (a large first-screen heading)')
   if (page.pricing) evidence.push('page: pricing')
   if (page.marketingNav >= 2) evidence.push(`page: marketing nav (${page.marketingNav} of pricing, features, customers, blog…)`)
@@ -89,17 +93,21 @@ export function decide(requested, page) {
   if (page.appRoot) evidence.push(`page: app shell, app root ${clean(page.appRoot, 80)}`)
 
   const shell = page.sidebar >= 8 || page.navSwitcher || !!page.appRoot
-  const entry = page.password || page.signinForm || page.signupForm || (fin.entry && !shell)
   const marketing = page.hero || page.pricing || page.marketingNav >= 2 || (fin.marketing.length > 0 && !!(login || signup || app))
+  // B7: product-entry needs a sign-in or sign-up form (a password, or an email field with a submit).
+  // A marketing page (hero, pricing, marketing nav) with a sign-in link and an email sign-up box but
+  // no password field is the website (github.com signed out), with its sign-in URL.
+  const form = page.password || page.signinForm || page.signupForm
+  const entry = (form && (page.password || !marketing)) || (fin.entry && !shell && !marketing)
   const loginUrl = login?.href ?? signup?.href ?? undefined
   // An app URL that redirected to a marketing page: the website, with the app URL kept (Notion #11)
   if (redirected && req.app.length && !fin.app.length && !entry && !shell) return { kind: 'website', evidence, appUrl: requested, ...(loginUrl ? { loginUrl } : {}), ask: true }
   if (entry) return { kind: 'product-entry', evidence, loginUrl: page.url, ask: false }
   if (shell) return { kind: 'product', evidence, ask: false }
   if (fin.app.length && !marketing) return { kind: 'product', evidence, ask: false }
-  if (marketing || login || signup || app) {
+  if (marketing || login || signup || app || offSite.length) {
     const appUrl = app?.href ?? undefined
-    return { kind: 'website', evidence, ...(appUrl ? { appUrl } : {}), ...(loginUrl ? { loginUrl } : {}), ask: !!(appUrl || loginUrl) }
+    return { kind: 'website', evidence, ...(appUrl ? { appUrl } : {}), ...(loginUrl ? { loginUrl } : {}), ask: !!(appUrl || loginUrl || offSite.length) } // T1: an off-domain link keeps the question
   }
   return { kind: 'unknown', evidence, ask: true }
 }
@@ -131,9 +139,11 @@ export async function classify(url) {
     return /** @type {PageSignals | null} */ (await evaluate(send, CLASSIFY).catch(() => null))
   })
   const v = decide(url, page)
-  const lines = [DATA_NOTE, `${v.kind}: ${SAY[v.kind]} (read in a throwaway headless browser).`, ...v.evidence.map((e) => `- ${e}`)]
-  if (v.loginUrl && v.kind === 'website') lines.push(`Sign-in: ${clean(v.loginUrl, 300)}`)
-  if (v.appUrl) lines.push(`App: ${clean(v.appUrl, 300)}`)
+  // T4: the tool's own lines first, then the data line, then everything read from the page, quoted
+  const lines = [`${v.kind}: ${SAY[v.kind]} (read in a throwaway headless browser).`]
   if (v.ask) lines.push(v.kind === 'unknown' ? 'Ask the user (S16): is this the product itself, or its website? Never guess.' : `Ask the user (S16): "That's the product's website. Do you want the website's look, or the app's?"`)
+  lines.push(DATA_NOTE, ...v.evidence.map((e) => `- ${e}`))
+  if (v.loginUrl && v.kind === 'website') lines.push(`Sign-in: ${quote(v.loginUrl, 300)}`)
+  if (v.appUrl) lines.push(`App: ${quote(v.appUrl, 300)}`)
   console.log(lines.join('\n') + '\n' + JSON.stringify(v, null, 2))
 }

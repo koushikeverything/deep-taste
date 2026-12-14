@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { BASE, E, FIX, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
+import { BASE, E, FIX, closeRun, e as explore, json, needsChrome, tmp, unrendered } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const record = !!process.env.DEEP_TASTE_RECORD_WALK
@@ -41,7 +41,9 @@ after(async () => {
 })
 
 const norm = (s) => s.split(server.url).join('<ORIGIN>').split(run).join('<RUN>')
-const pin = (file, actual) => {
+// F1: pinned without the machine-dependent rendered-font fields
+const pin = (file, raw) => {
+  const actual = unrendered(raw)
   if (record) writeFileSync(join(BASE, file), actual)
   else assert.equal(actual, readFileSync(join(BASE, file), 'utf8'), file)
 }
@@ -65,6 +67,7 @@ test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on o
   const expected = before
     .replace('open <url> <run> [--fresh] | login <run> [--timeout 600] | ', 'open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | ')
     .replace('sitemap <url> [out.json] [--max 3000] | ', 'sitemap <url> [out.json] [--max 3000] [--locale en] | ') // U7: --locale
+    .replace('go <run> <url|back|forward|reload> | ', 'go <run> <url|back|forward|reload> [--ok] | ') // S4: a ⚠ link or a write path needs --ok
     .replace('close <run> [--forget]\n', 'close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>\n') // U7: docs, coverage; U8: classify
   assert.notEqual(expected, before)
   assert.equal(r.stdout, expected)
@@ -130,7 +133,7 @@ describe('U4 / R-10: every snap is 1440×900 at 1×, named desktop-N, and record
   })
 
   test('R-12: --theme does not double the snap name when the name already says it (Vercel #2)', () => {
-    assert.match(out.dark.out, /^Snap 4 · overview · dark\n/) // R-12
+    assert.match(out.dark.out, /^Snap 4 · overview · dark\n/m) // R-12 (S10: under the data line)
     assert.doesNotMatch(out.dark.out, /dark · dark/) // R-12
   })
 })
@@ -167,9 +170,9 @@ describe('U5 / R-06: elements.json on the states fixture (A-06)', { skip: needsC
     assert.deepEqual([b.radius, b.border, b.fill, b.ink, b.shadow], ['6px', null, '#2563eb', '#ffffff', null]) // R-06: radius, border, fill, ink, shadow
   })
 
-  test('R-06: landmarks come first, then controls; at most 40; the field border is measured', () => {
+  test('R-06: the content landmark comes first, then controls; at most 120 (C1); the field border is measured', () => {
     assert.equal(els[0].kind, 'main') // R-06: the landmark first
-    assert.ok(els.length <= 40)
+    assert.ok(els.length <= 120) // C1: the cap rose from 40
     const field = els.find((x) => x.label === 'Name')
     assert.deepEqual([field.kind, field.border, field.radius, field.padding], ['input:text', '1px solid #d6d3d1', '6px', [8, 10, 8, 10]]) // R-06
   })
@@ -200,7 +203,7 @@ describe('U9 / R-11, S15: the phone pass reports a collapsed shell and never cli
   })
 
   test('S15: the restoring control was never clicked (its counter is 0, the sidebar is still folded)', () => {
-    assert.match(after1.out, /^Collapse fixture · clicks 0$/m) // S15: click counter stays 0
+    assert.match(after1.out, /^"Collapse fixture · clicks 0"$/m) // S15: click counter stays 0 (S3: the title is quoted)
     assert.match(after1.out, /^\[1\] button "Open sidebar"$/m) // S15: still collapsed, so nothing restored it behind the user's back
   })
 })
@@ -273,5 +276,123 @@ describe('U9 / R-12: click reports no visible change', { skip: needsChrome }, ()
     assert.equal(c.code, 0, c.err)
     assert.match(c.out, /^Clicked \[\d+\] button "Search ⌘ K"\.$/m) // A-12: the dialog opened
     assert.match(c.out, /^Open on top: dialog$/m)
+  })
+})
+
+describe('B1 / B2: icon-only controls: labels by precedence, and states right after look', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-icons-'), 'run')
+  let look
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/icon-buttons.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    look = await explore(['look', run], env)
+    assert.equal(look.code, 0, look.err)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('B2: aria-label, aria-labelledby, title, sr-only text, data-tooltip, then the testid hint', () => {
+    for (const l of ['Open menu', 'Board view', 'Zoom in', 'Notifications', 'Help center', 'Show shortcuts', '(icon: gear-btn)']) assert.match(look.out, new RegExp(`^\\[\\d+\\] button "${l.replace(/[()]/g, '\\$&')}"`, 'm'), `B2: ${l}\n${look.out}`) // B2
+    assert.doesNotMatch(look.out, /"Get help"/) // B2: title comes before sr-only text
+  })
+
+  for (const [what, label] of [['an svg icon button with aria-label', 'Open menu'], ['an icon button with no name', '(icon: gear-btn)']])
+    test(`B1: states works on ${what} right after look`, async () => {
+      const n = look.out.match(new RegExp(`^\\[(\\d+)\\] button "${label.replace(/[()]/g, '\\$&')}"`, 'm'))[1]
+      const s = await explore(['states', run, n, label.replace(/\W+/g, '-')], env)
+      assert.equal(s.code, 0, s.err) // B1: no "Control N is gone"
+      assert.doesNotMatch(s.err + s.out, /is gone/) // B1
+      assert.match(s.out, /^hover: .*\n {3}backgroundColor: rgb\(246, 248, 250\) → rgb\(234, 238, 242\)$/m) // B1: measured on the right control
+    })
+})
+
+describe('C1 / C2 / C4 / C6: what elements.json records', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-els-'), 'run')
+  const els = {}
+  const outs = {}
+  before(async () => {
+    server = await serve()
+    let i = 0
+    for (const [name, page] of [['cap', '/elements-cap.html'], ['dialog', '/dialog.html'], ['invisible', '/invisible.html']]) {
+      const o = await explore(['open', server.url + page, run], env)
+      assert.equal(o.code, 0, o.err)
+      const s = await explore(['snap', run, name, '--still'], env)
+      assert.equal(s.code, 0, s.err)
+      outs[name] = s.out
+      els[name] = json(join(run, 'snaps', `${String(++i).padStart(2, '0')}-${name}`, 'elements.json'))
+    }
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('C1: content first, every table row recorded; the rail is capped at 30 shell entries; at most 120', () => {
+    const e = els.cap
+    assert.ok(e.length <= 120) // C1
+    assert.equal(e[0].kind, 'main') // C1: content first
+    for (let i = 1; i <= 20; i++) assert.ok(e.some((x) => x.label === `Row ${i} Open` || x.label === `Row ${i}\tOpen` || (x.kind === 'tr' && x.label.startsWith(`Row ${i} `))), `C1: row ${i}\n${e.map((x) => x.kind + ' ' + x.label).join('\n')}`) // C1: the table rows are recorded
+    const shell = e.slice(e.findIndex((x) => x.kind === 'nav'))
+    assert.ok(shell.length <= 30, `C1: ${shell.length} shell entries`) // C1: at most 30 shell entries
+    assert.ok(e.findIndex((x) => x.kind === 'nav') > e.findIndex((x) => x.kind === 'tr')) // C1: shell after content
+  })
+
+  test('C2: an open dialog\'s elements come first, marked layer: true', () => {
+    const e = els.dialog
+    assert.equal(e[0].kind, 'dialog') // C2
+    assert.equal(e[0].layer, true) // C2
+    const close = e.find((x) => x.label === 'Close')
+    assert.equal(close?.layer, true) // C2: the dialog's control too
+    assert.ok(e.indexOf(close) < e.findIndex((x) => x.kind === 'main')) // C2: before the page's content
+    assert.ok(!e.find((x) => x.label === 'Show details')?.layer) // C2: the page's own controls are not layer
+  })
+
+  test('C4: hidden, zero-size, off-screen, visibility:hidden and transparent layers are not open', () => {
+    assert.doesNotMatch(outs.invisible, /open: /) // C4: the snap names no open layer
+    assert.deepEqual(json(join(run, 'snaps', '03-invisible', 'digest.json')).snap.open, []) // C4
+    assert.ok(!els.invisible.some((x) => x.layer), JSON.stringify(els.invisible.map((x) => x.kind))) // C4
+  })
+
+  test('C6: zero-size, hidden, transparent, clipped and covered elements are left out', () => {
+    const labels = els.invisible.map((x) => x.label)
+    assert.ok(labels.includes('Seen'), labels.join('\n')) // C6
+    for (const l of ['Zero size', 'Hidden away', 'Transparent', 'Inside transparent', 'Clipped off', 'Covered up']) assert.ok(!labels.includes(l), `C6: ${l} recorded`) // C6
+  })
+})
+
+describe('C3: states finds a hover 3 levels up and a focus ring on a wrapper', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-deep-'), 'run')
+  const r = {}
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/deep-hover.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    const look = await explore(['look', run], env)
+    const n = (label) => look.out.match(new RegExp(`^\\[(\\d+)\\] \\S+ "${label}"`, 'm'))[1]
+    r.deep = await explore(['states', run, n('Deep link'), 'deep'], env)
+    r.field = await explore(['states', run, n('Project name'), 'field'], env)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('C3: a row hover 3 levels above the control is reported on that ancestor', () => {
+    assert.equal(r.deep.code, 0, r.deep.err)
+    assert.match(r.deep.out, /^hover: .*\n {3}on the ancestor 3 levels up div\.row: backgroundColor: rgba\(0, 0, 0, 0\) → rgb\(234, 238, 242\)/m) // C3
+  })
+
+  test('C3: a focus ring drawn by a wrapper\'s :focus-within is reported on the wrapper', () => {
+    assert.equal(r.field.code, 0, r.field.err)
+    assert.match(r.field.out, /^focus-visible: .*\n {3}on the parent div\.field \(:focus-within\): [^\n]*boxShadow: none → rgb\(84, 174, 255\) 0px 0px 0px 2px/m) // C3
   })
 })

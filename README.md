@@ -63,7 +63,7 @@ The agent runs these. You can too.
 | `node measure.mjs image <file> <dir>` | Palette with shares, plus a pixel grid to read sizes off. |
 | `node measure.mjs crop`, `pick`, `grid` | A region enlarged, exact colours at points, a labelled grid. |
 | `node measure.mjs check <index.html> [<dir>] [--run <R>]` | The quality gate for a canvas: problems to fix, then every piece shot alone. With `--run`, it also holds the canvas to the app's measurements: values no piece uses, rules that forbid a measured value, edges drawn as rings where the app uses borders, type sizes never measured, pieces missing their dark look, and shell elements with no piece. |
-| `node measure.mjs fonts <taste/slug>` | Checks each font's licence with Fontsource. Open fonts (OFL, Apache, MIT) are downloaded into `fonts/` with their licence and wired up with a local `@font-face`. A proprietary font is never copied; it names an open substitute. |
+| `node measure.mjs fonts <taste/slug> [--run <R>]` | Checks each font's licence with Fontsource. Open fonts (OFL, Apache, MIT) are downloaded into `fonts/` with their licence and wired up with a local `@font-face`. A proprietary font is never copied; it names an open substitute. With `--run` (or an app digest beside the canvas) it skips a family that never rendered. |
 | `node measure.mjs tokens <index.html>` | `tokens.json` (DTCG 2025.10), `tailwind.theme.css` (Tailwind v4), and `tokens.dark.json` plus `taste.resolver.json` when the canvas has dark values. |
 | `node explore.mjs classify <url>` | Says whether a link is a website, a sign-in or sign-up page, or the app, and finds the app behind a website. |
 | `node explore.mjs docs <product-url> <R>` | Reads the product's `llms.txt`, help-centre article list or sitemaps into `docs.json`, and seeds `map.md` with one row per module. `docs <R> --search "<term>"` finds an article. |
@@ -95,9 +95,8 @@ The agent runs these. You can too.
 - **Bounded reading of docs and fonts.** `docs` makes GET requests only, to the product's own domain
   (plus a help URL you pass), within page, size and time limits. `fonts` downloads only from
   Fontsource and only open-licence files, into the canvas's `fonts/` folder.
-- **Consent banners.** `site` tries to decline a consent banner, and accepts only when there is no
-  decline. Known limit: it matches buttons by their text (OK, Allow, Agree…), so a page with such a
-  button outside any banner can have it clicked. A fix is planned for the next release.
+- **Consent banners.** `site` and `open` decline a consent banner when it has a decline button,
+  and otherwise hide it with CSS. They never accept, and never click anything outside the banner.
 
 ## What's new in 1.2.0
 

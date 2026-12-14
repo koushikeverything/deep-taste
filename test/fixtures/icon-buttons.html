@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Icon buttons fixture</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; }
+  main { padding: 48px; display: flex; gap: 12px; }
+  .ib { width: 32px; height: 32px; display: inline-grid; place-items: center; border: 0; border-radius: 6px; background: #f6f8fa; color: #59636e; padding: 0; }
+  .ib:hover { background: #eaeef2; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<!-- B1 / B2: icon-only controls, each named a different way (or not at all) -->
+<main>
+  <button class="ib" aria-label="Open menu"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 3h14v2H1zM1 7h14v2H1zM1 11h14v2H1z" fill="currentColor"/></svg></button>
+  <button class="ib" data-testid="gear-btn"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="currentColor"/></svg></button>
+  <span id="bv" hidden>Board view</span><button class="ib" aria-labelledby="bv"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="currentColor"/></svg></button>
+  <button class="ib" title="Zoom in"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M7 2h2v12H7zM2 7h12v2H2z" fill="currentColor"/></svg></button>
+  <button class="ib"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 3h10v10H3z" fill="currentColor"/></svg><span class="sr">Notifications</span></button>
+  <button class="ib" title="Help center"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg><span class="sr">Get help</span></button>
+  <button class="ib" data-tooltip="Show shortcuts"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 5h12v6H2z" fill="currentColor"/></svg></button>
+  <button class="ib" data-testid="dark-toggle-btn" class="theme-icon"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 2a6 6 0 100 12z" fill="currentColor"/></svg></button>
+</main>
+</body>
+</html>

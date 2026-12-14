@@ -8,6 +8,8 @@
 // - Hosts: the product's registrable domain (allowedHost, registrable) plus the host the user
 //   passed. Every request is checked, redirects included (followed by hand, each hop checked).
 //   Links to other domains are left out of docs.json and never fetched.
+// - No downgrade (S6): when the user's URL is https nothing is fetched over http, and a redirect from
+//   https to http is never followed.
 // - At most 60 sitemap, API or index pages and 40 article bodies per run, 2 MB per response, 15 s
 //   per request.
 // - Everything read is data. Titles, sections and UI paths are made one line (clean), capped
@@ -17,44 +19,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
+import { allowedHost, registrable } from './hosts.mjs'
 import { pattern } from './walk.mjs'
 
 export const LIMITS = { pages: 60, bodies: 40, bytes: 2 * 1024 * 1024, ms: 15_000, title: 140, path: 160 }
 const UA = 'Mozilla/5.0 (compatible; deep-taste)'
 
-// Two-part public suffixes common enough to matter; anything else counts its last two labels.
-const TWO_PART = new Set('co.uk org.uk ac.uk gov.uk me.uk ltd.uk plc.uk co.jp ne.jp or.jp ac.jp co.kr or.kr co.in net.in org.in com.au net.au org.au edu.au com.br net.br com.cn net.cn org.cn com.mx co.nz org.nz co.za com.sg com.tr com.tw com.hk co.il com.ar com.my co.id com.ph com.vn com.ua com.pl com.es com.co'.split(' '))
-
-/**
- * The registrable domain (eTLD+1) of a host, by a simple rule: the last two labels, or three under
- * a known two-part suffix such as co.uk. An IP address, localhost or a one-label host is itself.
- * @param {string} host
- */
-export function registrable(host) {
-  const h = host.toLowerCase().replace(/\.$/, '')
-  if (/^\d+(\.\d+){3}$/.test(h) || h.includes(':') || h.startsWith('[') || !h.includes('.')) return h
-  const p = h.split('.')
-  return p.slice(TWO_PART.has(p.slice(-2).join('.')) ? -3 : -2).join('.')
-}
-
-/** @typedef {{ domains: string[], hosts: string[] }} Allow */
-
-/**
- * S11: may this URL be fetched? http(s) only, and its host is one of the allowed domains (or a
- * subdomain of one), or exactly one of the hosts the user passed. Pure.
- * @param {string} url @param {Allow} allow
- */
-export function allowedHost(url, allow) {
-  let u
-  try {
-    u = new URL(url)
-  } catch {
-    return false
-  }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return false
-  const h = u.hostname.toLowerCase()
-  return allow.hosts.includes(h) || allow.domains.some((d) => h === d || h.endsWith('.' + d))
-}
+export { SHARED_SUFFIXES, allowedHost, registrable } from './hosts.mjs'
+/** @typedef {import('./hosts.mjs').Allow} Allow */
 
 /**
  * @typedef {{ status: number, url: string, type: string, text: string, cut?: boolean }} Got
@@ -106,12 +78,19 @@ export function fetchBounded(allow, { trace = !!process.env.DEEP_TASTE_TRACE } =
       return null
     }
     let at = url
+    let prev = ''
     for (let hop = 0; hop < 5; hop++) {
       if (!allowedHost(at, allow)) {
         refused.add(at)
         log(`refused ${at} (another domain)`)
         return null
       }
+      // S6: never downgrade: no http when the user's URL was https, and no redirect from https to http
+      if (/^http:/i.test(at) && (allow.secure || /^https:/i.test(prev))) {
+        log(`refused ${at} (https to http)`)
+        return null
+      }
+      prev = at
       if (hop === 0) count[which]++
       log(`GET ${at}`)
       let r
@@ -347,7 +326,7 @@ export async function crawlSitemaps(net, origin, { locale, max }) {
 export async function sitemap(url, out, max = 3000, locale = 'en') {
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url
   const u = new URL(url)
-  const net = fetchBounded({ domains: [registrable(u.hostname)], hosts: [u.hostname.toLowerCase()] })
+  const net = fetchBounded({ domains: [registrable(u.hostname)], hosts: [u.hostname.toLowerCase()], secure: u.protocol === 'https:' })
   const { urls, files, dropped, fallback } = await crawlSitemaps(net, u.origin, { locale, max })
   if (!urls.length) {
     console.log(`No sitemap found for ${u.origin}. Map the site from its navigation instead (open, then links).`)
@@ -374,7 +353,9 @@ export async function sitemap(url, out, max = 3000, locale = 'en') {
   if (dropped) console.log(`Locale ${locale}: ${dropped} page(s) in other locales left out (--locale picks another).`)
   if (fallback) console.log(`No page is in locale ${locale}: kept every locale (--locale picks one).`)
   if (net.refused.size) console.log(`${net.refused.size} sitemap file(s) on other domains not fetched.`)
-  for (const [k, g] of rows.slice(0, 150)) console.log(`${k}  ×${g.n}  e.g. ${g.examples[0]}`)
+  // S10: sitemap URLs are page data: under the data line, one line each, capped
+  console.log(DATA_NOTE)
+  for (const [k, g] of rows.slice(0, 150)) console.log(`${clean(k, LIMITS.path)}  ×${g.n}  e.g. ${clean(g.examples[0], 300)}`)
   if (out) writeFileSync(resolve(out), JSON.stringify(Object.fromEntries(rows), null, 2))
 }
 
@@ -493,10 +474,24 @@ const cell = (s, n) => quote(s, n).replace(/\|/g, '\\|')
 export async function docs(target, run, { locale = 'en', max = LIMITS.bodies } = {}) {
   if (!/^https?:\/\//i.test(target)) target = 'https://' + target
   const t = new URL(target)
-  const allow = { domains: [registrable(t.hostname)], hosts: [t.hostname.toLowerCase()] }
+  const allow = { domains: [registrable(t.hostname)], hosts: [t.hostname.toLowerCase()], secure: t.protocol === 'https:' }
   const net = fetchBounded(allow)
   const bases = candidates(target)
-  if (!bases[0].help) for (const b of await homeLinks(net, target)) if (!bases.some((c) => c.base === b.base)) bases.push(b)
+  /** @type {Set<string>} help or docs bases on another domain: never fetched, offered as a command (S11) */
+  const elsewhere = new Set()
+  if (!bases[0].help)
+    for (const b of await homeLinks(net, target)) {
+      if (!allowedHost(b.base, allow)) elsewhere.add(b.base)
+      else if (!bases.some((c) => c.base === b.base)) bases.push(b)
+    }
+  /** A base probe (llms.txt, the Zendesk API) refused by S11, as when a help host redirects off the domain: offer its help base. @param {Set<string>} was */
+  const offerRefused = (was) => {
+    for (const u of net.refused)
+      if (!was.has(u))
+        try {
+          elsewhere.add(helpBase(new URL(u)))
+        } catch {}
+  }
 
   /** @type {Map<string, Article>} */
   const all = new Map()
@@ -540,7 +535,9 @@ export async function docs(target, run, { locale = 'en', max = LIMITS.bodies } =
     for (const u of [...new Set([b.base + '/llms.txt', origin + '/llms.txt'])]) {
       if (tried.has(u)) continue
       tried.add(u)
+      const was = new Set(net.refused)
       const r = await net.get(u)
+      offerRefused(was)
       if (r?.status === 0) {
         dead.add(origin)
         continue outer
@@ -550,7 +547,9 @@ export async function docs(target, run, { locale = 'en', max = LIMITS.bodies } =
     // 2. the Zendesk Help Center API, once per origin
     if (!tried.has('zendesk ' + origin)) {
       tried.add('zendesk ' + origin)
+      const was = new Set(net.refused)
       const z = await zendesk(net, origin, locale)
+      offerRefused(was)
       if (z && take('zendesk', z.url, z.articles) >= 20) break outer
     }
     // 3. sitemaps, once per origin; under a path base only its pages; on a product host only help-like pages
@@ -580,12 +579,15 @@ export async function docs(target, run, { locale = 'en', max = LIMITS.bodies } =
   writeFileSync(join(run, 'docs.json'), JSON.stringify({ product, locale, sources, articles }, null, 2))
   const other = leftOut.size + net.refused.size
   const otherLine = other ? `${other} link(s) to other domains left out, never fetched.` : ''
+  // F-11 / S11: a help centre on another domain is the user's call: name it as a ready command
+  const offers = [...elsewhere].slice(0, 5).map((u) => `Found a help link on another domain (not fetched): ${clean(u, 300)}\nRun: docs ${clean(u, 300)} <run>`)
   if (!articles.length) {
     console.log(
       `No docs found for ${product} (no llms.txt, no Zendesk help centre, no sitemap with articles at ${bases.map((b) => b.base).join(', ')}). ` +
-        `That is fine: build R/map.md from the app's navigation as before (open, then look and links). If you know the help centre's address, run: docs <help-url> <run>.` +
+        `That is fine: build map.md in the run folder from the app's navigation as before (open, then look and links). If you know the help centre's address, run: docs <help-url> <run>.` +
         (otherLine ? '\n' + otherLine : ''),
     )
+    for (const o of offers) console.log(o)
     return
   }
 
@@ -622,7 +624,7 @@ export async function docs(target, run, { locale = 'en', max = LIMITS.bodies } =
     `# Map of ${clean(product, 100)}`,
     DATA_NOTE,
     '',
-    `Seeded by \`E docs\` from ${articles.length} help articles (${used}, locale ${locale}) on ${new Date().toISOString().slice(0, 10)}. One row per docs section. Add the areas the docs miss from the app's own navigation. Status: unvisited, snap NN, same as snap NN, or skipped: <reason>.`,
+    `Seeded by \`docs\` from ${articles.length} help articles (${used}, locale ${locale}) on ${new Date().toISOString().slice(0, 10)}. One row per docs section. Add the areas the docs miss from the app's own navigation. Status: unvisited, snap NN, same as snap NN, or skipped: <reason>.`,
     '',
     '| Area | Where | States to see | Source | Status |',
     '| --- | --- | --- | --- | --- |',
@@ -642,6 +644,7 @@ export async function docs(target, run, { locale = 'en', max = LIMITS.bodies } =
   }
   console.log(`Read ${net.count.bodies} article bodies (at most ${budget}) for the UI paths they name; ${net.count.pages} index, API or sitemap pages.`)
   if (otherLine) console.log(otherLine)
+  for (const o of offers) console.log(o)
   console.log(`Wrote ${join(run, 'docs.json')}.`)
   console.log(seeded === mapFile ? `Wrote ${mapFile}: one row per section, all unvisited.` : `${mapFile} already exists and was left as it is. Wrote ${seeded} instead: merge its rows by hand.`)
 }
@@ -652,7 +655,7 @@ export async function docs(target, run, { locale = 'en', max = LIMITS.bodies } =
  */
 export function searchDocs(run, term) {
   const f = join(run, 'docs.json')
-  if (!existsSync(f)) throw new Error(`No docs.json in ${run}. Run \`E docs <product> R\` first.`)
+  if (!existsSync(f)) throw new Error(`No docs.json in ${run}. Run \`docs <product-url> <run>\` first.`)
   /** @type {{ articles: Article[] }} */
   const d = JSON.parse(readFileSync(f, 'utf8'))
   const words = term.toLowerCase().split(/\s+/).filter(Boolean)

@@ -121,7 +121,7 @@
       const tt = cs.textTransform !== 'none' ? ' ' + cs.textTransform : ''
       const it = cs.fontStyle !== 'normal' ? ' ' + cs.fontStyle : ''
       const key = fam + ' · ' + parseFloat(cs.fontSize) + 'px/' + lh + ' · ' + cs.fontWeight + ' · ls ' + ls + tt + it + ' · ' + el.tagName.toLowerCase()
-      add(type, key, own.length, own.slice(0, 48), { stack: stackOf(cs.fontFamily) })
+      add(type, key, own.length, own.slice(0, 48), { stack: stackOf(cs.fontFamily), el })
       if (!largest || parseFloat(cs.fontSize) > largest.size) largest = { key, size: parseFloat(cs.fontSize) }
       add(ink, hex(cs.color), own.length)
     }
@@ -154,27 +154,44 @@
   for (const el of document.querySelectorAll('*')) for (const n of getComputedStyle(el).animationName.split(',')) if (n.trim() !== 'none') usedAnims.add(n.trim())
   const faces = new Set(), vars = [], keyframes = [], unusedKeyframes = []
   const host = { root: getComputedStyle(document.documentElement), body: getComputedStyle(document.body) }
-  for (const sheet of document.styleSheets) {
+  // C7: a custom property's @media is kept whichever way it is scoped: nested in @layer or @supports,
+  // inside a :root rule (CSS nesting), in a <style>/<link media="…"> sheet, or an @import with media
+  const andMedia = (a, b) => (!b || b === 'all' ? a : a ? a + ' and ' + b : b)
+  const rootSel = (r) => { for (let p = r; p; p = p.parentRule) { const s = p.selectorText?.trim(); if (s && s !== '&') return /^(:root|html|body)$/.test(s) ? s : null } return null }
+  const seenSheets = new Set()
+  const sheets = [...document.styleSheets].map((s) => [s, andMedia('', s.media?.mediaText || '')])
+  for (let si = 0; si < sheets.length; si++) {
+    const [sheet, sheetMedia] = sheets[si]
+    if (seenSheets.has(sheet)) continue
+    seenSheets.add(sheet)
     let rules
     try { rules = sheet.cssRules } catch { continue }
     const walk = (list, media) => { for (const r of list) {
+      if (r.type === 3 && r.styleSheet) { sheets.push([r.styleSheet, andMedia(media, r.media?.mediaText || '')]); continue }
       if (r.type === 5) faces.add((r.style.getPropertyValue('font-family') + ' ' + (r.style.getPropertyValue('font-weight') || '') + ' ' + (r.style.getPropertyValue('src').match(/url\(([^)]+)\)/) || [, ''])[1].replace(/["']/g, '').split('/').pop()).trim())
       else if (r.type === 7) { if (usedAnims.has(r.name)) { if (keyframes.length < 20) keyframes.push(r.cssText.replace(/\s+/g, ' ').slice(0, 300)) } else if (unusedKeyframes.length < 30) unusedKeyframes.push(r.name) }
-      else if (r.selectorText && /^(:root|html|body)$/.test(r.selectorText.trim())) for (const p of r.style) if (p.startsWith('--') && vars.length < 120) {
+      else if (r.style && (r.selectorText ? /^(:root|html|body)$/.test(r.selectorText.trim()) : rootSel(r))) for (const p of r.style) if (p.startsWith('--') && vars.length < 120) {
         const v = r.style.getPropertyValue(p).trim()
         // outside any @media, a var() reference also shows what it resolves to on this page
-        const res = !media && v.includes('var(') ? fixColors((r.selectorText.trim() === 'body' ? host.body : host.root).getPropertyValue(p).trim()) : ''
+        const res = !media && v.includes('var(') ? fixColors(((r.selectorText || rootSel(r) || '').trim() === 'body' ? host.body : host.root).getPropertyValue(p).trim()) : ''
         vars.push(p + ': ' + v + (res && res !== v ? ' (= ' + res + ')' : '') + (media ? '  [@media ' + media + ']' : ''))
       }
       if (r.cssRules) walk(r.cssRules, r.type === 4 ? (media ? media + ' and ' : '') + r.media.mediaText : media)
     } }
-    walk(rules, '')
+    walk(rules, sheetMedia)
   }
+  // C7: a variable declared both bare and under an @media: the bare one is the default, say so
+  const scoped = new Set(vars.filter((v) => v.includes('  [@media ')).map((v) => v.slice(0, v.indexOf(':'))))
+  for (let i = 0; i < vars.length; i++) if (!vars[i].includes('  [@media ') && scoped.has(vars[i].slice(0, vars[i].indexOf(':')))) vars[i] += '  [default, no @media]'
   const loaded = [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '') + ' ' + f.weight + (f.style !== 'normal' ? ' ' + f.style : ''))
   const meta = (n) => document.querySelector('meta[name="' + n + '"]')?.content
   const typeRows = top(type, 18)
   // the screen's largest text style stays, even past the cut
   if (largest && !typeRows.some((t) => t.value === largest.key)) typeRows.push(top(new Map([[largest.key, type.get(largest.key)]]), 1)[0])
+  // F1: each kept row's sample element is marked data-taste-type="<i>", so the caller can ask Chrome
+  // which font actually drew it (CSS.getPlatformFontsForNode) and then remove the marks
+  for (const e of document.querySelectorAll('[data-taste-type]')) e.removeAttribute('data-taste-type')
+  typeRows.forEach((t, i) => type.get(t.value)?.el?.setAttribute?.('data-taste-type', String(i)))
   return {
     title: document.title, url: location.href, viewport: vw, height: document.documentElement.scrollHeight,
     themeColor: meta('theme-color'), colorScheme: getComputedStyle(document.documentElement).colorScheme,
