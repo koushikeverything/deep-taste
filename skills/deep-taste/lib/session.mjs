@@ -27,9 +27,9 @@
 // and the first page is classified `website` with an app or sign-in link (lib/classify.mjs), open
 // tries that URL once and says what it did.
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
 import { CLASSIFY, decide } from './classify.mjs'
 import { sameSite } from './hosts.mjs'
@@ -45,21 +45,40 @@ import { goCheck, readRefs, writeVerb } from './urlguard.mjs'
  * @typedef {{ send: Send, raw: Raw, events: (method: string) => Promise<any>, errors: string[], s: Session, run: string }} Tab
  */
 
-// DEEP_TASTE_PROFILES moves the profile root (tests point it at a temp dir, so real sign-ins are never touched)
-export const PROFILES = process.env.DEEP_TASTE_PROFILES ? resolve(process.env.DEEP_TASTE_PROFILES) : join(homedir(), '.cache', 'deep-taste', 'profiles')
+// DEEP_TASTE_PROFILES moves the profile root (tests point it at a temp dir, so real sign-ins are never touched).
+// P3 (h): it is accepted only under the system temp folder or ~/.cache/deep-taste; anywhere else every
+// profile use is refused (never a silent fall back to the real profiles).
+const CACHE = join(homedir(), '.cache', 'deep-taste')
+/** @param {string} p */
+const real = (p) => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return p
+  }
+}
+/** Is p inside one of the allowed roots (resolved, and with symlinks followed where it exists)? @param {string} p */
+const underAllowed = (p) => {
+  const roots = [tmpdir(), real(tmpdir()), CACHE, real(CACHE)].map((r) => resolve(r))
+  return [resolve(p), real(resolve(p))].every((x) => roots.some((r) => x.startsWith(r + sep)))
+}
+const envProfiles = process.env.DEEP_TASTE_PROFILES
+export const PROFILES_REFUSED = envProfiles && !underAllowed(envProfiles) ? `Refused: DEEP_TASTE_PROFILES=${JSON.stringify(envProfiles.slice(0, 200))} is not under the system temp folder or ${CACHE}. It is for tests; unset it to use the saved profiles. Nothing was created or deleted.` : ''
+export const PROFILES = envProfiles ? resolve(envProfiles) : join(CACHE, 'profiles')
 
 // S7: a profile folder is exactly one level under PROFILES, named by a plain host. Node's URL parser
 // accepts https://.. (hostname ".."), so the host is checked here, never trusted.
 const HOST_DIR = /^[a-z0-9][a-z0-9.-]*$/
 /** Is this a deep-taste profile folder that may be created or deleted? @param {string} p */
 export const safeProfile = (p) => {
-  if (typeof p !== 'string' || !p) return false
+  if (PROFILES_REFUSED || typeof p !== 'string' || !p) return false // P3 (h)
   const r = resolve(p)
   const name = basename(r)
   return dirname(r) === resolve(PROFILES) && HOST_DIR.test(name) && !name.includes('..')
 }
 /** The profile folder for a host, or a thrown refusal. @param {string} host */
 export function profileFor(host) {
+  if (PROFILES_REFUSED) throw new Error(PROFILES_REFUSED) // P3 (h)
   const h = String(host).toLowerCase()
   const p = join(PROFILES, h)
   if (!HOST_DIR.test(h) || h.includes('..') || !safeProfile(p)) throw new Error(`Refused: ${JSON.stringify(String(host).slice(0, 60))} is not a host deep-taste can keep a sign-in for (letters, digits, dots and dashes only). Nothing was created or deleted.`)

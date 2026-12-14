@@ -6,7 +6,7 @@
 // while recording which window each mode asked for.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -82,6 +82,18 @@ test('U1: a busy profile names it and offers close, not --fresh alone', () => {
   const src = readFileSync(join(SKILL, 'lib', 'session.mjs'), 'utf8')
   assert.match(src, /Another Chrome may be using \$\{profile\}: run \\`close <run>\\` for the other run, or quit that Chrome\. \(\\`--fresh\\` would also delete the saved sign-in\.\)/) // U1
   assert.doesNotMatch(src, /Try --fresh/) // U1
+})
+
+test('S7 / P3 h: DEEP_TASTE_PROFILES outside the temp folder or ~/.cache/deep-taste is refused before anything is made', async () => {
+  const bad = join(ROOT, 'not-a-profile-root')
+  const run = join(tmp('dt-h-'), 'run')
+  const r = await explore(['open', 'https://example.com/', run], { DEEP_TASTE_PROFILES: bad })
+  assert.equal(r.code, 1, r.out + r.err) // P3 h
+  assert.match(r.err, /Refused: DEEP_TASTE_PROFILES=.* is not under the system temp folder or .*\.cache\/deep-taste\. It is for tests/) // P3 h
+  assert.ok(!existsSync(bad)) // P3 h: nothing created
+  const f = await explore(['close', run, '--forget'], { DEEP_TASTE_PROFILES: bad })
+  assert.ok(!existsSync(bad)) // P3 h: nor deleted or made by close --forget
+  assert.notEqual(f.code, null)
 })
 
 describe('through explore.mjs, headless', { skip: needsChrome }, () => {
