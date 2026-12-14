@@ -491,7 +491,11 @@ const STOCK = new Set(
     'the a an and or of for to in on with by your my me our you it this that is are new untitled loading more less show hide expand collapse ' +
     'toggle navigation main content sidebar header footer toolbar button link tab tabs panel learn explore discover get started ' +
     'global breadcrumbs breadcrumb feed stars preview saved branches branch commits commit tags mode command palette jump go then ' +
-    'chat have unread homepage keyboard shortcuts shortcut quick find skip what whats new updates update upgrade invite guide')
+    'chat have unread homepage keyboard shortcuts shortcut quick find skip what whats new updates update upgrade invite guide ' +
+    // P2-6: button words a type sample often is ("Continue", "Got it")
+    'continue ok okay yes no confirm finish start try again retry got accept decline dismiss learn ' +
+    // P2-6: the canvas's own type-role words
+    'heading headings body caption title subtitle display')
     .split(/\s+/),
 )
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g

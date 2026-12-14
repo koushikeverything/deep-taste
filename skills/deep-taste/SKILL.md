@@ -162,8 +162,9 @@ every piece adds something; the type scale uses its own copy.
   share of the page; below it, each colour's hex, role and where it appears.
 - **`Fonts · …`**: one specimen per family, set in the face: a large "Aa", the alphabet and
   digits, then one line per weight in use, saying what it is for. The family name, and its swap.
-- **`Type scale · …`**: every text style in use, largest first, each a line of real copy at its
-  real size, labelled `role · weight · size/line · tracking`.
+- **`Type scale · …`**: every text style in use, largest first, each a line of invented copy
+  shaped like the product's (never the account's own text) at its real size, labelled
+  `role · weight · size/line · tracking`.
 
 **Always one `Signature · …` piece**, up to 960 wide: the moment people remember from the source,
 rebuilt at full fidelity. The product on its band under the giant headline, the gradient that

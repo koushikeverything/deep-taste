@@ -145,6 +145,44 @@ test('T6: M check --run fails, exit 1, when the canvas carries a label from the 
   for (const g of got) assert.doesNotMatch(g, /Faithful Rockets Workspace|48151623/) // T6: never the value
 })
 
+test('T6 / P2-6: without --run or a digest, an email in the canvas still fails check, exit 1', { skip: needsChrome }, () => {
+  const dir = tmp('dt-leak-')
+  const html = readFileSync(canvas('canvas-audit-ok'), 'utf8').replace(/<\/template>/, '<p>ana.lopez@acmerockets.io</p></template>')
+  writeFileSync(join(dir, 'index.html'), html)
+  copyFileSync(join(FIX, 'canvas-audit-ok', 'canvas.js'), join(dir, 'canvas.js'))
+  const out = m(['check', join(dir, 'index.html'), tmp()])
+  assert.equal(out.code, 1, out.out + out.err) // P2-6: the email check runs with no digest
+  const got = problems(out.out)
+  assert.ok(got.some((g) => /^An email address appears in piece /.test(g)), got.join('\n')) // P2-6
+  for (const g of got) assert.doesNotMatch(g, /ana\.lopez/) // T6: never the value
+})
+
+test('T6 / P2-6: a digest type sample or a screen title in a piece fails check --run, exit 1', { skip: needsChrome }, () => {
+  const r = run((d) => ({ ...d, themes: { ...d.themes, light: { ...d.themes.light, type: [{ ...d.themes.light.type[0], sample: 'Q3 launch plan for Rocket Co' }, ...d.themes.light.type.slice(1)] } } }))
+  mkdirSync(join(r, 'snaps', '01-home'), { recursive: true })
+  writeFileSync(join(r, 'snaps.jsonl'), JSON.stringify({ url: 'https://app.acme.io/home', title: 'Rocket Co roadmap board' }) + '\n')
+  for (const [text, what] of [['Q3 launch plan for Rocket Co', 'a type sample'], ['Rocket Co roadmap board', 'a snap title']]) {
+    const dir = tmp('dt-leak-')
+    writeFileSync(join(dir, 'index.html'), readFileSync(canvas('canvas-audit-ok'), 'utf8').replace(/<\/template>/, `<p>${text}</p></template>`))
+    copyFileSync(join(FIX, 'canvas-audit-ok', 'canvas.js'), join(dir, 'canvas.js'))
+    const out = m(['check', join(dir, 'index.html'), tmp(), '--run', r])
+    assert.equal(out.code, 1, what + '\n' + out.out + out.err) // P2-6: exit 1
+    assert.ok(problems(out.out).some((g) => /^A label from the user's account appears in piece /.test(g)), what) // P2-6
+  }
+})
+
+test('T6 / P2-6: a canvas with a Screens: line and no run to check it against fails', { skip: needsChrome }, () => {
+  const dir = tmp('dt-leak-')
+  const html = readFileSync(canvas('canvas-audit-ok'), 'utf8').replace(/^(Source:.*)$/m, '$1\nScreens:  4 (home, inbox, settings, board)') // an app capture's header
+  assert.match(html, /^Screens:/m)
+  writeFileSync(join(dir, 'index.html'), html)
+  copyFileSync(join(FIX, 'canvas-audit-ok', 'canvas.js'), join(dir, 'canvas.js'))
+  writeFileSync(join(dir, 'coverage.md'), '- Home · captured\n')
+  const out = m(['check', join(dir, 'index.html'), tmp()])
+  assert.equal(out.code, 1, out.out + out.err) // P2-6
+  assert.ok(problems(out.out).some((g) => /^The header has a Screens: line \(an app capture\) but there is no run to check it against: run check again with --run <R>/.test(g)), out.out) // P2-6
+})
+
 test('B4: a shell element is covered by its label, not by its kind alone', async () => {
   const { audit, loadDigest } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
   const base = JSON.parse(readFileSync(join(FIX, 'app-digest-audit.json'), 'utf8'))
