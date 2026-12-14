@@ -16,8 +16,10 @@
   const forms = [...document.querySelectorAll('form')].filter(vis)
   const formText = (f) => [text(f), ...[...f.querySelectorAll('button, input[type=submit]')].map((b) => text(b) || b.value || '')].join(' ')
   const idField = (f) => f.querySelector('input[type=email], input[type=password], input[name*=email i], input[autocomplete=username], input[autocomplete=email]')
-  const signinForm = forms.some((f) => f.querySelector('input[type=password]') || (idField(f) && /\b(log ?in|sign ?in|continue with)\b/i.test(formText(f))))
-  const signupForm = forms.some((f) => idField(f) && /\b(sign ?up|create (an |your )?account|register|get started)\b/i.test(formText(f)))
+  // B7: a sign-in or sign-up form has a submit control, not only a field
+  const submits = (f) => !!f.querySelector('button:not([type]), button[type=submit], input[type=submit], input[type=image]')
+  const signinForm = forms.some((f) => f.querySelector('input[type=password]') || (idField(f) && submits(f) && /\b(log ?in|sign ?in|continue with)\b/i.test(formText(f))))
+  const signupForm = forms.some((f) => idField(f) && submits(f) && /\b(sign ?up|create (an |your )?account|register|get started)\b/i.test(formText(f)))
 
   // Links a person would use to reach the product, by what they say
   /** @type {[string, RegExp][]} */
