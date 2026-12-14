@@ -127,3 +127,25 @@ test('A-12: canvas-ok, whose Google Fonts <link> is commented out, gets no remot
   const live = ok.replace('<!-- <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&display=swap"> -->', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&display=swap">')
   assert.match(canvasChecks({ html: live, dir: 'taste/x' }).warnings.join('\n'), /^Remote font file \(<link> https:\/\/fonts\.googleapis\.com\/css2\?family=Inter\+Tight.*Run `M fonts taste\/x`/) // A-12: fonts.googleapis.com
 })
+
+test('B6: a ≤ 150 ms colour/background/border/opacity/box-shadow transition without keyframes needs no reduced-motion rule; a longer or moving one still does', { skip: needsChrome }, () => {
+  const piece = (id, css) => `
+<template id="${id}" data-name="Buttons · ${id}" data-w="320" data-h="120">
+  <style>
+    :host { display: block; height: 100%; background: var(--taste-ground); color: var(--taste-ink); font: 13px/18px var(--taste-sans); padding: 16px; }
+    button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--taste-line); background: var(--taste-ground); ${css} }
+    button:focus-visible { outline: 2px solid var(--taste-ink); }
+  </style>
+  <button>Save</button>
+</template>`
+  const f = withPieces(
+    piece('tint', 'transition: color 80ms, background-color 0.08s ease-out, border-color 80ms, box-shadow 120ms, opacity .1s;') +
+      piece('tint-split', 'transition-property: background-color, color; transition-duration: 150ms;') +
+      piece('slow', 'transition: background-color 200ms;') +
+      piece('moves', 'transition: transform 100ms;') +
+      piece('all', 'transition: all 80ms;'),
+  )
+  const r = m(['check', f, tmp()])
+  const got = problems(r.out).filter((p) => /prefers-reduced-motion/.test(p))
+  assert.deepEqual(got.map((p) => p.split(':')[0]).sort(), ['all', 'moves', 'slow']) // B6: tint and tint-split pass; slow, transform and all still need the rule
+})

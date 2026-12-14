@@ -5,6 +5,28 @@
   await document.fonts.ready
   await new Promise((r) => setTimeout(r, 600))
   const problems = [], warnings = []
+  // B6: a short (≤ 150 ms) transition of colour, background, border colour, opacity or box-shadow only,
+  // with no animation or keyframes, is a hover tint, not motion: it needs no reduced-motion rule
+  const TINT = /^(color|background-color|background|border-color|border-(top|right|bottom|left)-color|outline-color|text-decoration-color|fill|stroke|opacity|box-shadow)$/
+  const ms = (t) => (/ms$/i.test(t) ? parseFloat(t) : parseFloat(t) * 1000)
+  const topSplit = (v) => { const out = []; let d = 0, cur = ''; for (const ch of v) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && !d) { out.push(cur); cur = '' } else cur += ch } out.push(cur); return out.map((x) => x.trim()).filter(Boolean) }
+  const quietMotion = (src) => {
+    const css = src.replace(/\/\*[\s\S]*?\*\//g, '')
+    if (/@keyframes|\banimation(-name)?\s*:/.test(css)) return false
+    for (const m of css.matchAll(/\btransition(-property|-duration)?\s*:\s*([^;}]+)/g)) {
+      const v = m[2].replace(/!important/, '').trim()
+      if (m[1] === '-property') { if (!topSplit(v).every((p) => TINT.test(p))) return false; continue }
+      if (m[1] === '-duration') { if (!topSplit(v).every((t) => ms(t) <= 150)) return false; continue }
+      if (/^none$/i.test(v)) continue
+      for (const item of topSplit(v)) {
+        const toks = item.match(/[\w-]+\([^)]*\)|\S+/g) || []
+        const times = toks.filter((t) => /^-?[\d.]+m?s$/i.test(t))
+        const prop = toks.find((t) => !/^-?[\d.]+m?s$/i.test(t) && !/^(ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|cubic-bezier\(.*\)|steps\(.*\)|linear\(.*\)|allow-discrete|normal)$/i.test(t)) || 'all'
+        if (!TINT.test(prop) || !times.length || ms(times[0]) > 150) return false
+      }
+    }
+    return true
+  }
   const tpls = [...document.querySelectorAll('template[data-name]')]
   const header = [...document.body.childNodes].find((n) => n.nodeType === 8 && /Rules:/.test(n.textContent))?.textContent ?? ''
   if (!header) problems.push('No header comment with Feels / Rules / Swaps / Avoid.')
@@ -91,7 +113,7 @@
       }
       if (bottom > fr.bottom + 2 * scale) warnings.push(id + ': content is taller than data-h=' + tpl.dataset.h + ' and is cut off.')
     }
-    if (/transition|animation|@keyframes/.test(src) && !/prefers-reduced-motion/.test(src)) problems.push(id + ': has motion but no prefers-reduced-motion rule.')
+    if (/transition|animation|@keyframes/.test(src) && !/prefers-reduced-motion/.test(src) && !quietMotion(src)) problems.push(id + ': has motion but no prefers-reduced-motion rule.')
     if (/<(button|a |input|select|textarea)/.test(src) && !/:focus-visible/.test(src)) problems.push(id + ': interactive but no :focus-visible style.')
     if (!/:host\s*\{[^}]*background/.test(src)) warnings.push(id + ': :host has no background; the source’s ground is part of the taste.')
     grounds.push(lum(getComputedStyle(host).backgroundColor))
