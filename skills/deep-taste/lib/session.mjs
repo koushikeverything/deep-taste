@@ -35,7 +35,7 @@ import { CLASSIFY, decide } from './classify.mjs'
 import { sameSite } from './hosts.mjs'
 import { DATA_NOTE, clean, kind, quote } from './digest-format.mjs'
 import { consent as consentProbe, probe } from './page.mjs'
-import { goCheck, readRefs } from './urlguard.mjs'
+import { goCheck, readRefs, writeVerb } from './urlguard.mjs'
 
 /** @typedef {import('./chrome.mjs').Send} Send */
 /**
@@ -399,6 +399,9 @@ const toProduct = (run, url) =>
     const target = [v.appUrl, v.loginUrl].find((u) => u && !here.includes(u.replace(/\/$/, '')))
     if (!target) return said ? { ...(await pageState(c)), note: said } : null
     if (!sameSite(url, target)) return { ...(await pageState(c)), note: `Found an app or sign-in link on another site, not followed: ${quote(target, 300)}.` } // T1: defence in depth
+    // P3 (d): nor a link whose path says it writes (a /logout, /delete or /new found on the page)
+    const verb = writeVerb(new URL(target))
+    if (verb) return { ...(await pageState(c)), note: `Found an app or sign-in link whose address says "${verb}", not followed: ${quote(target, 300)}.` }
     await navigate(c, target)
     const ps = await pageState(c)
     return { ...ps, note: `The saved profile landed on the marketing site (${clean(page.url, 300)}). Tried the product's ${target === v.appUrl ? 'app' : 'sign-in'} URL once: ${clean(target, 300)}, now at ${clean(ps.st.url, 300)}.` }

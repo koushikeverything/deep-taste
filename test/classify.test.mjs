@@ -182,6 +182,7 @@ describe('T1: E open with a saved profile never follows an app or sign-in link o
         '/evil': () => ({ body: page('<a href="https://evil.test/">Open app</a>') }),
         '/file': () => ({ body: page('<a href="file:///etc/hosts">Log in</a>') }),
         '/same': () => ({ body: page('<a href="/login">Log in</a>') }),
+        '/writes': () => ({ body: page('<a href="/logout">Log in</a>') }), // P3 d: a same-site link whose path writes
         // the app itself, not a password page: a wall here would open a visible sign-in window
         '/login': async () => ({ body: await fixture('classify', 'space.html') }),
       },
@@ -203,6 +204,18 @@ describe('T1: E open with a saved profile never follows an app or sign-in link o
         await closeRun(run, openEnv)
       }
     })
+
+  test('S4 / P3 d: a same-site app or sign-in link whose path says it writes (/logout) is not followed, and the output says so', async () => {
+    const run = join(tmp('dt-t1-'), 'run')
+    try {
+      const r = await explore(['open', server.url + '/writes', run], openEnv)
+      assert.equal(r.code, 0, r.err)
+      assert.ok(r.out.includes(`whose address says "logout", not followed: "${server.url}/logout"`), r.out) // P3 d: said
+      assert.ok(!server.hits.includes('/logout'), server.hits.join(' ')) // P3 d: never requested
+    } finally {
+      await closeRun(run, openEnv)
+    }
+  })
 
   test('T1: a same-domain /login link still works', async () => {
     const run = join(tmp('dt-t1-'), 'run')
