@@ -1,5 +1,5 @@
 // Shared test helpers. Tests run the skill the way the agent does: through `node measure.mjs …`.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -29,3 +29,32 @@ export const json = (p) => JSON.parse(readFileSync(p, 'utf8'))
 export const same = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a).equals(readFileSync(b))
 /** check prints temp paths for its shots: drop them so outputs compare across runs. */
 export const stripPaths = (s) => s.replace(/^.*\.png$/gm, '<png>')
+
+export const E = join(SKILL, 'explore.mjs')
+/**
+ * Runs `node explore.mjs …args` and resolves { code, out, err }. Asynchronous, so a fixture server in
+ * the test's own process keeps answering Chrome. Pass env.DEEP_TASTE_PROFILES: a temp dir.
+ */
+export function e(args, env = {}, { timeout = 120_000 } = {}) {
+  return new Promise((ok) => {
+    const p = spawn(process.execPath, [E, ...args], { env: { ...process.env, ...env } })
+    let out = ''
+    let err = ''
+    p.stdout.on('data', (d) => (out += d))
+    p.stderr.on('data', (d) => (err += d))
+    const t = setTimeout(() => p.kill(), timeout)
+    p.on('close', (code) => {
+      clearTimeout(t)
+      ok({ code, out, err })
+    })
+  })
+}
+/** Ends the Chrome of a run: `close`, then its pid if it is somehow still alive. */
+export async function closeRun(run, env = {}) {
+  const f = join(run, 'session.json')
+  const pid = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).pid : null
+  await e(['close', run], env)
+  try {
+    if (pid) process.kill(pid)
+  } catch {}
+}
