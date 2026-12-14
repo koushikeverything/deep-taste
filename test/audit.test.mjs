@@ -144,3 +144,18 @@ test('T6: M check --run fails, exit 1, when the canvas carries a label from the 
   assert.ok(got.some((g) => /^An id from a snapped URL \(a run of 8 digits\) appears in piece /.test(g)), got.join('\n')) // T6
   for (const g of got) assert.doesNotMatch(g, /Faithful Rockets Workspace|48151623/) // T6: never the value
 })
+
+test('B4: a shell element is covered by its label, not by its kind alone', async () => {
+  const { audit, loadDigest } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const base = JSON.parse(readFileSync(join(FIX, 'app-digest-audit.json'), 'utf8'))
+  const f = join(tmp('dt-b4-'), 'app-digest.json')
+  writeFileSync(f, JSON.stringify({ ...base, shell: [{ kind: 'button', label: 'Inbox', box: [0, 0, 40, 40], screens: 4, N: 4 }, { kind: 'link', label: 'Pull requests', box: [0, 0, 40, 40], screens: 4, N: 4 }, { kind: 'nav', label: '', box: [0, 0, 240, 900], screens: 4, N: 4 }] }))
+  const html = '<body><!--\nRules: - a 1\n-->\n<template id="b" data-name="Button · primary"><button>Go</button></template>\n<template id="n" data-name="Side nav"><nav></nav></template>'
+  const shellWarn = (cov) => audit({ html, digest: loadDigest(f), coverage: cov }).warnings.filter((w) => w.startsWith('Shell element'))
+  const w = shellWarn('')
+  assert.ok(w.some((x) => x.startsWith('Shell element “Inbox”')), w.join('\n')) // B4: "Button · primary" does NOT cover shell button "Inbox"
+  assert.ok(w.some((x) => x.startsWith('Shell element “Pull requests”')), w.join('\n'))
+  assert.ok(!w.some((x) => /“nav”/.test(x)), w.join('\n')) // B4: a nameless element matches on its kind
+  const w2 = shellWarn('- link Pull · skipped: in the repo header piece\n- Inbox: drawn in Side nav')
+  assert.deepEqual(w2, []) // B4: the label, or the kind with a word of the label, covers it
+})

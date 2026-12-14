@@ -417,10 +417,17 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
   }
 
   // 6. R-08: every shell element has a piece or a coverage.md line
-  const hay = [...pieces(html).map((p) => p.name), ...coverage.split('\n')].join('\n').toLowerCase()
+  // B4: matched on the label, as whole words; the kind counts only together with a word of the label
+  // (a piece "Button · primary" does not cover the shell button "Inbox"). A nameless element matches on its kind.
+  const wordsOf = (x) => String(x ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const named = [...pieces(html).map((p) => p.name), ...coverage.split('\n')].map((l) => ` ${wordsOf(l)} `)
+  const has = (line, w) => !!w && line.includes(` ${w} `)
   for (const s of t.shell) {
-    const words = [s.label, s.kind].filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().toLowerCase())
-    if (!words.length || words.some((w) => hay.includes(w) || hay.includes(w.replace(/[-_]/g, ' ')))) continue
+    const label = wordsOf(s.label)
+    const kind = wordsOf(s.kind)
+    const some = label.split(' ').filter((w) => w.length >= 3 && !/^\d+$/.test(w))
+    const covered = label ? named.some((l) => has(l, label) || (has(l, kind) && some.some((w) => has(l, w)))) : !kind || named.some((l) => has(l, kind))
+    if (covered) continue
     warnings.push(`Shell element “${cut(String(s.label ?? s.kind), 50)}” (${s.kind ?? 'shell'}${s.screens ? `, ${s.screens}/${s.N ?? t.N} screens` : ''}) has no piece and no coverage.md line: draw it, or say in coverage.md why not.`)
   }
   return { problems, warnings }
