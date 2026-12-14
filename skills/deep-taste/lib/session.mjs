@@ -3,7 +3,7 @@
 // protocol on 127.0.0.1. open, login and close, plus the plumbing every walk command uses
 // (session.json, the browser websocket, attaching to the run's tab, settling after an action).
 // The sign-in lives in a Chrome profile under ~/.cache/deep-taste/profiles/<host> (or
-// $DEEP_TASTE_PROFILES/<host>), never in the run folder or the canvas. `close --forget` deletes it.
+// $DEEP_TASTE_PROFILES/<host>), never in the run folder or the canvas. `close --forget` deletes the saved sign-in.
 //
 // R-02, the walk never takes the user's screen (S9). session.json records the mode:
 //   headless        the default: `--headless=new` with the saved profile. Nothing on screen.
@@ -285,7 +285,7 @@ async function launch(run, { url, profile, host, startUrl, mode, show, signedIn 
     await sleep(200)
     ;[port, wsPath] = portLines()
   }
-  if (!(/^\d+$/.test(port ?? '') && wsPath)) throw new Error('Chrome started but never opened its DevTools port. Is another Chrome using this profile? Try --fresh.')
+  if (!(/^\d+$/.test(port ?? '') && wsPath)) throw new Error(`Chrome started but never opened its DevTools port. Another Chrome may be using ${profile}: run \`close <run>\` for the other run, or quit that Chrome. (\`--fresh\` would also delete the saved sign-in.)`)
   /** @type {Session} */
   const s = { port, wsPath, profile, host, startUrl, pid: child.pid, started: new Date().toISOString(), mode, show: !!show, ...(signedIn ? { signedIn } : {}) }
   saveSession(run, s)
@@ -506,5 +506,5 @@ export async function close(run, forget) {
   if (forget && s?.profile?.startsWith(PROFILES)) {
     rmSync(s.profile, { recursive: true, force: true })
     console.log(`Closed Chrome and deleted the saved sign-in (${s.profile}).`)
-  } else console.log(`Closed Chrome.${s ? ` The sign-in stays in ${s.profile}; \`close --forget\` deletes it.` : ''}`)
+  } else console.log(`Closed Chrome.${s ? ` The sign-in stays in ${s.profile}; \`close --forget\` deletes the saved sign-in.` : ''}`)
 }

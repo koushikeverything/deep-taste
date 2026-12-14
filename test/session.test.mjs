@@ -44,11 +44,13 @@ test('S9 / S10: no file in skills/deep-taste raises a window, hides automation o
     assert.doesNotMatch(src, /AutomationControlled/, `S10: ${at}`) // S10: no automation-flag hiding
     assert.doesNotMatch(src, /navigator\s*\.\s*webdriver\s*=|defineProperty\(\s*navigator\s*,\s*['"]webdriver/, `S10: ${at}`) // S10: no webdriver tampering
   }
-  // S10: the explore session overrides the user agent only in the phone pass of snap, and restores it
-  for (const f of ['session.mjs', 'walk.mjs', 'docs.mjs', 'merge.mjs']) {
-    const src = readFileSync(join(SKILL, 'lib', f), 'utf8')
-    const uses = [...src.matchAll(/setUserAgentOverride/g)].length
-    assert.equal(uses, f === 'walk.mjs' ? 2 : 0, `S10: ${f}`)
+  // S10: setUserAgentOverride appears only in the phone pass of snap (twice: the phone UA, then the
+  // original back) and in chrome.mjs's viewport helper, in every .mjs/.js file of the skill
+  const allowed = { [join('lib', 'walk.mjs')]: 2, [join('lib', 'chrome.mjs')]: 1 }
+  for (const f of walk(SKILL).filter((f) => /\.m?js$/.test(f))) {
+    const at = relative(SKILL, f)
+    const uses = [...readFileSync(f, 'utf8').matchAll(/setUserAgentOverride/g)].length
+    assert.equal(uses, allowed[at] ?? 0, `S10: ${at}`) // S10: no other user-agent override anywhere
   }
   const chrome = readFileSync(join(SKILL, 'lib', 'chrome.mjs'), 'utf8')
   assert.doesNotMatch(chrome, /Macintosh|Windows NT|X11; Linux/, 'S10: chrome.mjs') // S10: M site's desktop pass never sends a made-up desktop user agent
@@ -58,6 +60,28 @@ test('S9 / S10: no file in skills/deep-taste raises a window, hides automation o
   const src = readFileSync(join(SKILL, 'lib', 'session.mjs'), 'utf8')
   assert.match(src, /'--force-color-profile=srgb'/)
   assert.match(src, /headless: \['--headless=new'/)
+})
+
+test('U1: any advice in skills/deep-taste to use --fresh or --forget also says it deletes the saved sign-in', () => {
+  const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]))
+  let seen = 0
+  for (const f of walk(SKILL).filter((f) => /\.(m?js|md)$/.test(f))) {
+    readFileSync(f, 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        const advice = line.replace(/\[--(fresh|forget)\]/g, '') // option syntax in a usage line is not advice
+        if (!/--(fresh|forget)\b/.test(advice)) return
+        seen++
+        assert.match(advice, /delet\w* the saved sign-in/, `U1: ${relative(ROOT, f)}:${i + 1} suggests --fresh/--forget without saying it deletes the saved sign-in`) // U1: the saved sign-in is never lost by surprise
+      })
+  }
+  assert.ok(seen >= 4, String(seen)) // the scan found the advice it is about
+})
+
+test('U1: a busy profile names it and offers close, not --fresh alone', () => {
+  const src = readFileSync(join(SKILL, 'lib', 'session.mjs'), 'utf8')
+  assert.match(src, /Another Chrome may be using \$\{profile\}: run \\`close <run>\\` for the other run, or quit that Chrome\. \(\\`--fresh\\` would also delete the saved sign-in\.\)/) // U1
+  assert.doesNotMatch(src, /Try --fresh/) // U1
 })
 
 describe('through explore.mjs, headless', { skip: needsChrome }, () => {
@@ -173,6 +197,32 @@ describe('mode switches, every Chrome kept headless by an injected launcher', { 
       assert.equal(session(run).mode, 'headless') // S9, A-02: hidden again after login
       assert.equal(session(run).signedIn, true)
       assert.ok(launches.every((a) => a.includes('--force-color-profile=srgb'))) // R-10: sRGB on every launch
+    } finally {
+      await quiet(() => lib.close(run))
+      await server.close()
+    }
+  })
+
+  test('F-13: login cut off before the user is in picks up where it left off when run again', async () => {
+    const { server, state } = await app()
+    const run = join(tmp('dt-resume-'), 'run')
+    launches.length = 0
+    logs.length = 0
+    try {
+      await quiet(() => lib.open(server.url + '/app', run))
+      assert.equal(session(run).mode, 'visible-signin')
+      await quiet(() => lib.login(run, 1)) // the first login gives up (as a tool timeout would cut it off)
+      assert.equal(process.exitCode, 2) // F-13: not signed in yet
+      process.exitCode = undefined
+      assert.equal(launches.length, 2) // F-13: the sign-in window is left open, not relaunched
+      assert.equal(session(run).mode, 'visible-signin')
+      state.signedIn = true // the user finishes signing in in the same window
+      await quiet(() => lib.login(run, 60)) // run again
+      assert.equal(launches.length, 3) // F-13: one relaunch, back to headless
+      assert.equal(flag(launches[2], '--headless'), '--headless=new')
+      assert.equal(flag(launches[2], '--user-data-dir'), flag(launches[0], '--user-data-dir')) // F-13: the same profile
+      assert.equal(session(run).mode, 'headless')
+      assert.equal(session(run).signedIn, true) // F-13: picked up where it left off
     } finally {
       await quiet(() => lib.close(run))
       await server.close()
