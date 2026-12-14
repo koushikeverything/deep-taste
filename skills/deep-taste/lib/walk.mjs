@@ -19,6 +19,9 @@ import { hoverShots } from './states.mjs'
 // In-page probes for each snap (R-06, R-07): landmarks and controls with their computed style, and icons
 const ELEMENTS = load('elements')
 const ICONS = load('icons')
+// R-05: what a theme changes, to tell a dark that applied from one that did nothing: the root's and
+// the body's colours and those of the first 40 elements
+const FINGERPRINT = `(() => { const c = (e) => { const s = getComputedStyle(e); return [s.color, s.backgroundColor, s.borderTopColor, s.colorScheme].join(' ') }; return [document.documentElement, document.body, ...[...document.body.querySelectorAll('*')].slice(0, 40)].map(c).join('|') })()`
 
 /**
  * The digest's icon summary (R-07): the most used styles ("16px stroke 2 #6e6e6e") and how many icons
@@ -242,11 +245,26 @@ export async function snap(run, name, o) {
     const st = await evaluate(c.send, probe('controls', false))
     const still = !!(o.still || st.open.length > 0)
     const themeRequested = o.theme || null
+    /** @type {string | null} */
+    let themeApplied = themeRequested
+    let themeWarning = ''
     if (themeRequested) {
-      await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: themeRequested }] })
+      const scheme = (value) => c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] })
+      // R-05: a dark that changes nothing is a no-op. Compare against light set explicitly, so a window
+      // that follows a dark OS does not read as "dark had no effect".
+      let before = null
+      if (themeRequested === 'dark') {
+        await scheme('light')
+        await sleep(300)
+        before = await evaluate(c.send, FINGERPRINT)
+      }
+      await scheme(themeRequested)
       await sleep(700)
+      if (before !== null && before === (await evaluate(c.send, FINGERPRINT))) {
+        themeApplied = null
+        themeWarning = `⚠ dark had no effect: this page ignores prefers-color-scheme (its theme is likely an app setting). Ask the user before switching the app's own theme, and set it back after.`
+      }
     }
-    const themeApplied = themeRequested
     // R-02, R-10: every snap has the same viewport, --still and an open dialog included (a no-op where withTab already pinned it)
     await c.send('Emulation.setDeviceMetricsOverride', DESKTOP)
     if (!still) await sleep(800)
@@ -306,6 +324,7 @@ export async function snap(run, name, o) {
     // the theme once: not again when the name already says it ("overview · dark" --theme dark)
     const themeNote = themeRequested && !slug(name).split('-').includes(themeRequested) ? ' · ' + themeRequested : ''
     console.log(`Snap ${index} · ${name}${still ? ' (still: as it is, no scroll or hover)' : ''}${themeNote}\n${digest.url}`)
+    if (themeWarning) console.log(themeWarning)
     console.log(`type: ${top(digest.type, 3)}\nink: ${top(digest.ink)}\nfills: ${top(digest.fill)}\nradii: ${top(digest.radius)}` + (digest.icons.styles.length ? `\nicons: ${top(digest.icons.styles, 3)}` : ''))
     if (digest.drawn >= 15) console.log(`⚠ ${digest.drawn}% of the screen is canvas, video or iframe: measure those parts from the screenshots.`)
     if (hovers.length) console.log('Hover, before and after:\n' + hovers.join('\n'))
