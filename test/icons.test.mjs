@@ -84,13 +84,30 @@ describe('icons.html through explore.mjs snap', { skip: needsChrome }, () => {
     assert.match(found.svgs[by((x) => x.color === '#bf8700').svg].markup, /<rect x="2" y="2" width="12" height="12"\/><circle cx="8" cy="8" r="3"\/>/) // S13: both <use> and the url() fill dropped, geometry kept
   })
 
+  test('S5 / S13: computed paint is none, currentColor or #hex only; every attribute keeps its grammar', () => {
+    const text = readFileSync(join(dir, 'icons.json'), 'utf8')
+    assert.ok(!text.includes('url('), 'S13: no url() survives, from an attribute or from CSS') // S5 / S13
+    assert.ok(!/IGNORE|click 3/.test(text), 'S13: no prose from a d attribute survives') // S5 / S13
+    const paint = by((x) => x.color === '#57606a')
+    assert.ok(paint, JSON.stringify(found.icons.map((i) => i.color))) // the icon is still measured
+    const markup = found.svgs[paint.svg].markup
+    assert.doesNotMatch(markup, /<path [^>]*\bd=/) // S5: the d with prose is dropped (its path stays, without geometry)
+    assert.match(markup, /<circle cx="8" cy="8" r="3" stroke-width="2" transform="translate\(1 1\) scale\(1\)"\/>/) // S5: a grammatical transform is kept
+    assert.doesNotMatch(markup, /x="javascript|transform="url/) // S5: numbers must be numbers; transforms are functions of numbers
+    for (const s of found.svgs) {
+      for (const [, d] of s.markup.matchAll(/\sd="([^"]*)"/g)) assert.match(d, /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- ]*$/, `S13: d outside path grammar in ${s.markup}`) // S13
+      for (const [, a, v] of s.markup.matchAll(/\s(fill|stroke)="([^"]*)"/g)) assert.match(v, /^(none|currentColor|#[0-9a-f]{3,8})$/i, `S5: ${a}="${v}"`) // S5: paint grammar
+      for (const [, a, v] of s.markup.matchAll(/\s(cx|cy|r|rx|ry|x|y|x1|y1|x2|y2|width|height|stroke-width|opacity)="([^"]*)"/g)) assert.match(v, /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?(px|%)?$/i, `S5: ${a}="${v}"`) // S5: numbers
+    }
+  })
+
   test('R-07: the digest summarises icon styles and sets, and digest.md and the snap output show them', () => {
-    assert.deepEqual(digest.icons.sets, { lucide: 1, custom: 5, 'material-symbols': 1, fontawesome: 1 }) // R-07: sets, logo left out
+    assert.deepEqual(digest.icons.sets, { lucide: 2, custom: 5, 'material-symbols': 1, fontawesome: 1 }) // R-07: sets, logo left out (S5's url()-paint icon is the second lucide)
     assert.ok(digest.icons.styles.some((s) => s.value === '16px stroke 2 #6e6e6e' && s.weight === 1)) // R-07: top styles
     const md = readFileSync(join(dir, 'digest.md'), 'utf8')
     assert.match(md, /## Icons[^\n]*\n- 16px stroke 2 #6e6e6e {2}×1\n/) // R-07: digest.md summarises icon style
-    assert.match(md, /Sets: lucide 1, custom 5, material-symbols 1, fontawesome 1/)
+    assert.match(md, /Sets: lucide 2, custom 5, material-symbols 1, fontawesome 1/)
     assert.match(snap.out, /^icons: 16px stroke 2 #6e6e6e \| /m) // R-07: the snap prints it
-    assert.match(snap.out, /icons: .*icons\.json \(9\)/) // R-07: icons.json written
+    assert.match(snap.out, /icons: .*icons\.json \(10\)/) // R-07: icons.json written (9 + S5's fixture icon)
   })
 })

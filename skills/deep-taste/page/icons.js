@@ -23,6 +23,12 @@
     const h = '#' + rgb.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')
     return a < 1 ? h + ' @' + Math.round(a * 100) + '%' : h
   }
+  // S5: a measured colour is hex (with an optional @alpha) or nothing: a url() paint server or a
+  // keyword never reaches icons.json
+  const colorOf = (v) => {
+    const h = hex(v)
+    return h && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(String(h)) ? h : null
+  }
   const round = (v) => Math.round(v * 10) / 10
   const VENDORABLE = new Set(['octicons', 'lucide', 'heroicons', 'phosphor', 'tabler', 'feather', 'material-symbols', 'material-icons'])
   const STYLE_TOKENS = /^(fa|fas|far|fab|fal|fad|fa-(solid|regular|brands|light|thin|duotone|sharp|fw|lg|xs|sm|1x|2x|3x|spin)|ph|ph-(bold|fill|light|thin|duotone)|ti|icon|icon-tabler|octicon|lucide|feather|heroicon|heroicons|svg-inline--fa)$/
@@ -79,12 +85,45 @@
   const ELS = new Set(['svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'use'])
   const ATTRS = new Set(['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'points', 'width', 'height', 'viewBox', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule', 'clip-rule', 'transform', 'opacity'])
   const esc = (v) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-  const safe = (v) => !/url\s*\(|javascript:|data:|expression\s*\(|[<>]/i.test(v) && v.length < 4000
+  // S5 / S13: every kept attribute has a grammar; a value outside it is dropped, never escaped and kept
+  const NUM = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?'
+  const numRe = new RegExp(`^${NUM}(?:px|%)?$`)
+  const listRe = new RegExp(`^(?:${NUM})(?:[\\s,]+${NUM})*$`)
+  const viewBoxRe = new RegExp(`^${NUM}(?:[\\s,]+${NUM}){3}$`)
+  const transformRe = new RegExp(`^(?:\\s*(?:matrix|translate|scale|rotate|skewX|skewY)\\s*\\(\\s*${NUM}(?:[\\s,]+${NUM})*\\s*\\)\\s*,?)+$`)
+  const PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- ]*$/
+  /** paint: none, currentColor or #hex only (an rgb() is turned into hex first) @param {string} v */
+  const paintOk = (v) => {
+    if (v === 'none' || v === 'currentColor') return v
+    const h = /^#[0-9a-f]{3,8}$/i.test(v) ? v : hex(v)
+    if (!h) return null
+    const m = String(h).match(/^(#[0-9a-f]{6})(?: @(\d+)%)?$/i)
+    if (m) return m[2] ? m[1] + Math.round((+m[2] / 100) * 255).toString(16).padStart(2, '0') : m[1]
+    return /^#[0-9a-f]{3,8}$/i.test(String(h)) ? String(h) : null
+  }
+  const NUMERIC = new Set(['cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'stroke-width', 'opacity'])
+  const ENUMS = { 'stroke-linecap': /^(butt|round|square)$/, 'stroke-linejoin': /^(miter|round|bevel|arcs|miter-clip)$/, 'fill-rule': /^(nonzero|evenodd)$/, 'clip-rule': /^(nonzero|evenodd)$/ }
+  /** The value to keep for an attribute, or null to drop it. @param {string} name @param {string} raw */
+  const clean = (name, raw) => {
+    const v = String(raw).replace(/\s+/g, ' ').trim()
+    if (v.length > 4000) return null
+    if (name === 'd') return PATH.test(v) ? v : null
+    if (NUMERIC.has(name)) return numRe.test(v) ? v : null
+    if (name === 'points') return listRe.test(v) ? v : null
+    if (name === 'viewBox') return viewBoxRe.test(v) ? v : null
+    if (name === 'transform') return transformRe.test(v) ? v : null
+    if (name === 'fill' || name === 'stroke') return paintOk(v)
+    if (ENUMS[name]) return ENUMS[name].test(v) ? v : null
+    return null
+  }
   const sanitise = (node, depth) => {
     const tag = node.localName
     if (!ELS.has(tag)) return ''
     let attrs = depth === 0 ? ' xmlns="http://www.w3.org/2000/svg"' : ''
-    for (const a of node.attributes) if (ATTRS.has(a.name) && safe(a.value)) attrs += ` ${a.name}="${esc(a.value)}"`
+    for (const a of node.attributes) {
+      const v = ATTRS.has(a.name) ? clean(a.name, a.value) : null
+      if (v !== null) attrs += ` ${a.name}="${esc(v)}"`
+    }
     if (tag === 'use') {
       const h = node.getAttribute('href') || node.getAttribute('xlink:href') || ''
       if (!/^#[\w:.-]+$/.test(h)) return '' // only a local symbol; an external or script href is dropped with its element
@@ -93,12 +132,17 @@
     if (depth === 0) {
       // paint set by CSS rather than attributes, so the copy draws like the page
       const cs = getComputedStyle(node)
-      const paint = (v) => (v === 'none' ? 'none' : v === cs.color ? 'currentColor' : hex(v) || 'none')
-      if (!node.hasAttribute('fill')) attrs += ` fill="${esc(paint(cs.fill))}"`
-      if (!node.hasAttribute('stroke') && cs.stroke !== 'none') attrs += ` stroke="${esc(paint(cs.stroke))}"`
-      if (!node.hasAttribute('stroke-width') && cs.stroke !== 'none') attrs += ` stroke-width="${parseFloat(cs.strokeWidth)}"`
-      if (!node.hasAttribute('stroke-linecap') && cs.strokeLinecap !== 'butt') attrs += ` stroke-linecap="${esc(cs.strokeLinecap)}"`
-      if (!node.hasAttribute('stroke-linejoin') && cs.strokeLinejoin !== 'miter') attrs += ` stroke-linejoin="${esc(cs.strokeLinejoin)}"`
+      // S5: computed paint is kept only as none, currentColor or #hex (a url() paint server is dropped)
+      const paint = (v) => (v === 'none' ? 'none' : v === cs.color ? 'currentColor' : paintOk(v))
+      const add = (name, v) => {
+        const ok = v == null ? null : clean(name, String(v))
+        if (ok !== null) attrs += ` ${name}="${esc(ok)}"`
+      }
+      if (!node.hasAttribute('fill')) add('fill', paint(cs.fill))
+      if (!node.hasAttribute('stroke') && cs.stroke !== 'none') add('stroke', paint(cs.stroke))
+      if (!node.hasAttribute('stroke-width') && cs.stroke !== 'none') add('stroke-width', parseFloat(cs.strokeWidth))
+      if (!node.hasAttribute('stroke-linecap') && cs.strokeLinecap !== 'butt') add('stroke-linecap', cs.strokeLinecap)
+      if (!node.hasAttribute('stroke-linejoin') && cs.strokeLinejoin !== 'miter') add('stroke-linejoin', cs.strokeLinejoin)
     }
     const kids = [...node.children].map((c) => sanitise(c, depth + 1)).join('')
     return kids ? `<${tag}${attrs}>${kids}</${tag}>` : `<${tag}${attrs}/>`
@@ -119,8 +163,8 @@
     for (const s of [...svg.querySelectorAll(SHAPES)].slice(0, 60)) {
       if (s.closest('foreignObject')) continue
       const cs = getComputedStyle(s)
-      const f = cs.fill !== 'none' && +cs.fillOpacity > 0 && hex(cs.fill)
-      const k = cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0 && +cs.strokeOpacity > 0 && hex(cs.stroke)
+      const f = cs.fill !== 'none' && +cs.fillOpacity > 0 && colorOf(cs.fill)
+      const k = cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0 && +cs.strokeOpacity > 0 && colorOf(cs.stroke)
       if (f) { filled = true; fillColor ??= f }
       if (k) { stroked = true; stroke ??= round(parseFloat(cs.strokeWidth)); strokeColor ??= k }
     }
@@ -175,7 +219,7 @@
     }
     const id = identify(el, pua ? null : text)
     const logo = isLogo(el)
-    const color = hex(src.color)
+    const color = colorOf(src.color)
     icons.push({
       kind: 'font', box: [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)], extent, stroke: null, paint: 'fill', color,
       ...id, vendorable: !logo && !!id.set && VENDORABLE.has(id.set), ...(logo ? { logo: true } : {}),
