@@ -29,7 +29,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
 import { CLASSIFY, decide } from './classify.mjs'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
@@ -45,6 +45,24 @@ import { CONSENT, probe } from './page.mjs'
 
 // DEEP_TASTE_PROFILES moves the profile root (tests point it at a temp dir, so real sign-ins are never touched)
 export const PROFILES = process.env.DEEP_TASTE_PROFILES ? resolve(process.env.DEEP_TASTE_PROFILES) : join(homedir(), '.cache', 'deep-taste', 'profiles')
+
+// S7: a profile folder is exactly one level under PROFILES, named by a plain host. Node's URL parser
+// accepts https://.. (hostname ".."), so the host is checked here, never trusted.
+const HOST_DIR = /^[a-z0-9][a-z0-9.-]*$/
+/** Is this a deep-taste profile folder that may be created or deleted? @param {string} p */
+export const safeProfile = (p) => {
+  if (typeof p !== 'string' || !p) return false
+  const r = resolve(p)
+  const name = basename(r)
+  return dirname(r) === resolve(PROFILES) && HOST_DIR.test(name) && !name.includes('..')
+}
+/** The profile folder for a host, or a thrown refusal. @param {string} host */
+export function profileFor(host) {
+  const h = String(host).toLowerCase()
+  const p = join(PROFILES, h)
+  if (!HOST_DIR.test(h) || h.includes('..') || !safeProfile(p)) throw new Error(`Refused: ${JSON.stringify(String(host).slice(0, 60))} is not a host deep-taste can keep a sign-in for (letters, digits, dots and dashes only). Nothing was created or deleted.`)
+  return p
+}
 
 // Window flags per mode. --force-color-profile=srgb in every mode, so colours read the same on any display.
 /** @type {Record<Mode, string[]>} */
@@ -267,6 +285,7 @@ async function shutdown(s) {
 async function launch(run, { url, profile, host, startUrl, mode, show, signedIn }) {
   const chrome = findChrome()
   if (!chrome) throw new Error('No Chrome, Chromium, Edge or Brave found. Install one, or set CHROME_PATH to its binary.')
+  if (!safeProfile(profile)) throw new Error(`Refused: ${profile} is not a profile folder directly under ${PROFILES}. Nothing was created.`) // S7
   mkdirSync(profile, { recursive: true, mode: 0o700 })
   const portFile = join(profile, 'DevToolsActivePort')
   rmSync(portFile, { force: true })
@@ -399,7 +418,7 @@ export async function open(url, run, fresh, { show = false } = {}) {
       return console.log(`Reusing the open Chrome window${s.mode === 'headless' ? ' (hidden)' : ''}.\n` + describe(seen.st, seen.login, s.mode))
     } catch {}
   }
-  const profile = join(PROFILES, host)
+  const profile = profileFor(host) // S7: before anything is made or deleted
   if (fresh) rmSync(profile, { recursive: true, force: true })
   const saved = hasSavedSession(profile)
   const mode = show ? 'visible' : 'headless'
@@ -505,8 +524,12 @@ export async function close(run, forget) {
   } catch {}
   await sleep(800)
   if (existsSync(sessionFile(run))) rmSync(sessionFile(run))
-  if (forget && s?.profile?.startsWith(PROFILES)) {
-    rmSync(s.profile, { recursive: true, force: true })
+  // S7: only a folder directly under PROFILES with a plain host name, never a .. path or a sibling like <PROFILES>-x
+  if (forget && s?.profile && safeProfile(s.profile)) {
+    rmSync(resolve(s.profile), { recursive: true, force: true })
     console.log(`Closed Chrome and deleted the saved sign-in (${s.profile}).`)
+  } else if (forget && s?.profile) {
+    console.log(`Closed Chrome. Refused to delete ${s.profile}: it is not a deep-taste profile folder directly under ${PROFILES}. Nothing was deleted.`)
+    process.exitCode = 1
   } else console.log(`Closed Chrome.${s ? ` The sign-in stays in ${s.profile}; \`close --forget\` deletes the saved sign-in.` : ''}`)
 }
