@@ -105,7 +105,26 @@ describe('S2: composer.html, a chat composer outside any form', { skip: needsChr
     const fresh = await explore(['look', run], env)
     const s = await explore(['type', run, num(fresh.out, 'Search messages'), 'design', '--enter'], env)
     assert.equal(s.code, 0, s.err) // S2: search is not a send
-    assert.match(titleOf(s.out), /posts 0 · searches 1$/) // S2: searched, nothing posted
+    assert.match(titleOf(s.out), /posts 0 · searches 1 · finds 0$/) // S2: searched, nothing posted
+  })
+
+  test('S2 / P1-1: a formless composer labelled "Message #search-team" is not search: Enter needs --ok; a [role=search] field still takes Enter', async () => {
+    const fresh = await explore(['look', run], env)
+    const n = num(fresh.out, 'Message #search-team')
+    const r = await explore(['type', run, n, 'hi', '--enter'], env)
+    assert.equal(r.code, 1) // S2 / P1-1: search is decided by structure, not by the word "search"
+    assert.match(r.err, /Enter in "Message #search-team" may submit or send it\. Ask the user first/) // S2 / P1-1
+    const plain = await explore(['type', run, n, 'hi'], env)
+    assert.equal(plain.code, 1) // S2 / P1-1: still a composer outside a form
+    assert.match(plain.err, /"Message #search-team" is a message or comment box outside any form/) // S2 / P1-1
+    assert.equal((await explore(['click', run, n], env)).code, 0) // focusing it is not a write
+    const k = await explore(['key', run, 'Enter'], env)
+    assert.equal(k.code, 1) // S2 / P1-1: key Enter in the focused composer is refused
+    const after = await explore(['look', run], env)
+    assert.match(titleOf(after.out), /posts 0 · searches \d+ · finds 0$/) // S2 / P1-1: nothing sent
+    const f = await explore(['type', run, num(after.out, 'Find people'), 'ann', '--enter'], env)
+    assert.equal(f.code, 0, f.err) // S2 / P1-1: an input inside [role=search] is search
+    assert.match(titleOf(f.out), /posts 0 · searches \d+ · finds 1$/) // S2 / P1-1
   })
 })
 

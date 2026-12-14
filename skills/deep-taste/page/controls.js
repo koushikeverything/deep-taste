@@ -64,6 +64,14 @@
     const hint = [...el.attributes].map((a) => `${a.name}=${a.value}`).concat([...(el.labels || [])].map((l) => l.innerText || l.textContent || ''), by).join(' ')
     return t === 'password' || /password|cc-|one-time-code/.test(ac) || CREDENTIAL.test(hint)
   }
+  // P1-1 (S2): a search field is known by structure only, never by its text: inside [role=search], an
+  // input type=search, role=searchbox, or a combobox with aria-autocomplete. A textarea or
+  // contenteditable is never search (a composer whose placeholder says "Search or ask…" still sends).
+  const isSearch = (el) => {
+    if (!el || el.isContentEditable || el.tagName === 'TEXTAREA') return false
+    const role = el.getAttribute('role') || ''
+    return !!(el.closest('[role=search]') || (el.tagName === 'INPUT' && el.type === 'search') || role === 'searchbox' || (role === 'combobox' && el.hasAttribute('aria-autocomplete')))
+  }
   /** One line: every run of whitespace (newlines included) becomes one space (S3). */
   const one = (s) => String(s || '').replace(/\s+/g, ' ').trim()
   // visually hidden (sr-only): a 1×1 box, a clip of nothing, or clip-path inset(50%+)
@@ -285,7 +293,7 @@
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
     const r = el.getBoundingClientRect()
     const form = el.closest('form')
-    const search = !!(el.closest('[role=search]') || el.type === 'search' || /search|query|\bq\b|find|filter/i.test([el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ')))
+    const search = isSearch(el)
     // S2: a textarea or contenteditable outside a form is a composer (chat, comment): Enter sends it
     const composer = !search && !form && (el.isContentEditable || el.tagName === 'TEXTAREA')
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, box: { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }, inForm: !!form, search, editable: el.isContentEditable || /^(input|textarea)$/i.test(el.tagName), composer }
@@ -295,7 +303,7 @@
     const el = /** @type {HTMLInputElement | null} */ (document.activeElement)
     if (!el || el === document.body) return { editable: false, inForm: false, search: false, label: '', secret: false, wall: loginState().wall }
     const label = (el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60)
-    const search = !!(el.closest('[role=search]') || el.type === 'search' || /search|query|\bq\b|find|filter/i.test([el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ')))
+    const search = isSearch(el)
     const editable = el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName)
     // Enter or Space on a focused control is a click on it: the same guard as clicking it (R-11)
     const writes = !editable && writesOf(el, labelOf(el).replace(/\s+/g, ' ').trim().slice(0, 70))
