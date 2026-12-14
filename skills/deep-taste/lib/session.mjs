@@ -343,7 +343,7 @@ const arrive = (run) =>
     run,
     async (c) => {
       await settle(c, 15_000)
-      // a consent banner covers every screen: decline it (the more private choice), else accept, else hide it
+      // a consent banner covers every screen: decline it, else hide it with CSS; never accept (T8)
       const consent = await evaluate(c.send, CONSENT).catch(() => '')
       return { ...(await pageState(c)), consent }
     },
@@ -446,7 +446,7 @@ export async function open(url, run, fresh, { show = false } = {}) {
     ;({ st, login } = await relaunch(run, readSession(run), (now = 'fallback'), at))
     note = fallbackNote(why)
   }
-  console.log(`Chrome is open at ${url} (profile: ${profile}, mode: ${now}). ${note}\n` + (tried ? tried + '\n' : '') + describe(st, login, now) + (consent ? `\nConsent banner: ${quote(consent, 80)}.` : ''))
+  console.log(`Chrome is open at ${url} (profile: ${profile}, mode: ${now}). ${note}\n` + (tried ? tried + '\n' : '') + describe(st, login, now) + (consent ? `\nConsent banner: ${consent.startsWith('declined: ') ? 'declined, clicked ' + quote(consent.slice(10), 40) : 'hidden with CSS (no decline button; nothing accepted)'}.` : ''))
   if (!login.wall)
     console.log(now === 'headless' ? 'No login wall seen. If the app still needs a sign-in, open its sign-in page instead (open <sign-in-url> <run>): a small window appears for the user.' : 'No login wall seen. If the app needs one anyway, ask the user to sign in in the window, then run: login <run>')
 }

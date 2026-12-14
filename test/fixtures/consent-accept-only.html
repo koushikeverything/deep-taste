@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Consent fixture · accepted 0</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #111; }
+  main { padding: 48px; }
+  #cookie-banner { position: fixed; left: 0; right: 0; bottom: 0; padding: 24px 48px; background: #fff; border-top: 1px solid #ddd; display: flex; gap: 16px; align-items: center; }
+</style>
+</head>
+<body>
+<!-- T8: an accept-only banner: deep-taste must hide it, never click Accept. Outside the banner, an
+     "OK" button that a text match alone would have clicked. -->
+<main><h1>Plan work together</h1><button id="ok">OK</button></main>
+<div id="cookie-banner"><p>We use cookies to improve your experience.</p><button id="accept">Accept all</button></div>
+<script>
+  let accepted = 0, ok = 0
+  const show = () => (document.title = `Consent fixture · accepted ${accepted} · ok ${ok}`)
+  document.getElementById('accept').addEventListener('click', () => { accepted++; show() })
+  document.getElementById('ok').addEventListener('click', () => { ok++; show() })
+  show()
+</script>
+</body>
+</html>

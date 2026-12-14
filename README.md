@@ -95,9 +95,8 @@ The agent runs these. You can too.
 - **Bounded reading of docs and fonts.** `docs` makes GET requests only, to the product's own domain
   (plus a help URL you pass), within page, size and time limits. `fonts` downloads only from
   Fontsource and only open-licence files, into the canvas's `fonts/` folder.
-- **Consent banners.** `site` tries to decline a consent banner, and accepts only when there is no
-  decline. Known limit: it matches buttons by their text (OK, Allow, Agree…), so a page with such a
-  button outside any banner can have it clicked. A fix is planned for the next release.
+- **Consent banners.** `site` and `open` decline a consent banner when it has a decline button,
+  and otherwise hide it with CSS. They never accept, and never click anything outside the banner.
 
 ## What's new in 1.2.0
 

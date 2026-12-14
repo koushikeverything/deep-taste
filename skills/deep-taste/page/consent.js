@@ -1,20 +1,51 @@
 // @ts-check
-// Runs in the page, not in Node: a consent banner covers the page in every screenshot: decline it once if one is obvious.
+// Runs in the page, not in Node: a consent banner covers the page in every screenshot. T8: decline it
+// when the banner has a decline button; otherwise hide it with CSS. Never accept, and never click
+// anything outside the banner.
 // Plain JS, no Node APIs. Loaded by lib/page.mjs and passed to Runtime.evaluate as one expression.
+// Returns '' (no banner), 'declined: <button text>' or 'hid a consent banner'.
 (() => {
-  // any language: reject first (the more private choice), else accept (either clears the banner), else hide it
-  const accept = /^(accept|allow|agree|i agree|got it|ok|okay|accepter|tout accepter|j'accepte|autoriser|d'accord|akzeptieren|alle akzeptieren|zustimmen|einverstanden|aceptar|acepto|accetta|accetto|aceitar|accepteren|akkoord|godkänn|hyväksy)\b/i
-  const reject = /^(reject|decline|deny|refuser|tout refuser|ablehnen|alle ablehnen|rechazar|rifiuta|rejeitar|weigeren)\b/i
-  const btns = [...document.querySelectorAll('button, a[role=button], [role=button], input[type=button], input[type=submit]')]
-    .filter((el) => el.getBoundingClientRect().width > 0)
-    .map((el) => ({ el, t: (el.textContent || el.value || '').trim().replace(/\s+/g, ' ') }))
-    .filter((b) => b.t.length <= 40)
-  const b = btns.find((b) => reject.test(b.t)) || btns.find((b) => accept.test(b.t))
-  if (b) { b.el.click(); return b.t }
-  const banners = [...document.querySelectorAll('body *')].filter((el) => {
+  const WORDS = /cookie|consent|gdpr|rgpd|privacy|datenschutz|confidentialit|tracking/i
+  const reject = /^(reject|reject all|decline|deny|refuse|necessary only|only necessary|essential only|refuser|tout refuser|ablehnen|alle ablehnen|rechazar|rifiuta|rejeitar|weigeren)\b/i
+  const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' }
+  const layered = (el) => {
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      const cs = getComputedStyle(e)
+      if (cs.position === 'fixed' || cs.position === 'sticky') return true
+    }
+    return false
+  }
+  const named = (el) => WORDS.test(`${el.id} ${typeof el.className === 'string' ? el.className : ''} ${el.getAttribute('aria-label') || ''}`)
+  // a banner: a layer (fixed or sticky, or a dialog) about cookies or consent, not the page's own header
+  const candidates = [...document.querySelectorAll('body *')].filter((el) => {
+    if (!shown(el)) return false
+    const text = (el.textContent || '').slice(0, 3000)
+    if (!WORDS.test(text) && !named(el)) return false
+    const r = el.getBoundingClientRect()
+    const dialog = el.matches('[role=dialog], [role=alertdialog], [aria-modal=true], dialog[open]')
     const cs = getComputedStyle(el)
-    return (cs.position === 'fixed' || cs.position === 'sticky') && /cookie|consent|gdpr|rgpd|privacy|datenschutz|confidentialit/i.test(el.textContent || '') && el.getBoundingClientRect().height > 40 && el.getBoundingClientRect().top > 60
+    const fixed = cs.position === 'fixed' || cs.position === 'sticky'
+    return (dialog || fixed) && r.height > 40 && (named(el) || dialog || r.top > 60) && text.length < 3000
   })
-  banners.forEach((el) => el.style.setProperty('display', 'none', 'important'))
-  return banners.length ? 'hid a consent banner' : ''
+  // the outermost of nested matches
+  const banners = candidates.filter((el) => !candidates.some((o) => o !== el && o.contains(el)))
+  if (!banners.length) return ''
+  for (const b of banners) {
+    const btns = [...b.querySelectorAll('button, a[role=button], [role=button], input[type=button], input[type=submit]')]
+      .filter(shown)
+      .map((el) => ({ el, t: (el.textContent || /** @type {HTMLInputElement} */ (el).value || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ') }))
+      .filter((x) => x.t.length <= 40)
+    const no = btns.find((x) => reject.test(x.t))
+    if (no && layered(no.el)) {
+      /** @type {HTMLElement} */ (no.el).click()
+      return 'declined: ' + no.t
+    }
+  }
+  // no decline anywhere: hide every banner with CSS (and let the page scroll again); nothing is clicked
+  const style = document.createElement('style')
+  style.setAttribute('data-taste-consent', '')
+  style.textContent = '[data-taste-hidden-consent]{display:none!important}html,body{overflow:auto!important}'
+  document.head.appendChild(style)
+  banners.forEach((el) => el.setAttribute('data-taste-hidden-consent', ''))
+  return 'hid a consent banner'
 })()
