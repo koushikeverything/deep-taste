@@ -239,3 +239,72 @@ describe('P1-2 / P2-3: keys.html, keyboard toggles and single-key shortcuts', { 
     assert.match(titleOf(r.out), /done on/) // P1-2
   })
 })
+
+describe('P2-1: 🔒 through shadow roots and frames from another origin', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  let other
+  const run = join(tmp('dt-guard-'), 'run')
+  /** A page on the first origin holding the card field from the second origin, in a frame titled title. */
+  const framed = (title) => () => ({
+    body: `<!doctype html><html><head><meta charset="utf-8"><title>Frames · typed 0</title></head><body><p>Frame test</p><iframe src="${other.url}/frame-cc.html"${title ? ` title="${title}"` : ''} width="300" height="60"></iframe><script>addEventListener('message', (e) => { document.title = 'Frames · typed ' + e.data })</script></body></html>`,
+  })
+  before(async () => {
+    other = await serve() // a second port: another origin
+    server = await serve({ routes: { '/widget-frame': framed('Secure payment input frame'), '/plain-frame': framed('') } })
+    assert.equal((await explore(['open', server.url + '/shadow.html', run], env)).code, 0)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+    await other?.close()
+  })
+
+  test('S1 / P2-1: type into a shadow host that hands focus to a password field is refused before any text goes in', async () => {
+    const look = await explore(['look', run], env)
+    const r = await explore(['type', run, num(look.out, 'Account name'), 'hunter2', '--ok'], env)
+    assert.equal(r.code, 1) // P2-1: the deep focus is re-checked right before Input.insertText
+    assert.match(r.err, /is a password, payment, code or secret field \(🔒\)/) // P2-1
+    const after = await explore(['look', run], env)
+    assert.match(titleOf(after.out), /pw 0$/) // P2-1: nothing typed
+  })
+
+  test('S1 / P2-1: with focus in the shadow password field, key refuses characters, --ok or not', async () => {
+    await explore(['go', run, server.url + '/shadow.html'], env)
+    assert.equal((await explore(['key', run, 'Tab'], env)).code, 0)
+    for (const k of ['a', 'Space']) {
+      const r = await explore(['key', run, k, '--ok'], env)
+      assert.equal(r.code, 1, k) // P2-1: shadowRoot.activeElement is followed
+      assert.match(r.err, /"Password" is a password, payment, code or secret field \(🔒\)/, k) // P2-1
+    }
+    const after = await explore(['look', run], env)
+    assert.match(titleOf(after.out), /pw 0$/) // P2-1
+  })
+
+  test('S1 / P2-1: a payment-looking frame from another origin takes no key, --ok or not', async () => {
+    assert.equal((await explore(['go', run, server.url + '/widget-frame'], env)).code, 0)
+    assert.equal((await explore(['key', run, 'Tab'], env)).code, 0) // focus moves into the frame's card field
+    for (const k of ['4', 'Space', 'Enter']) {
+      const r = await explore(['key', run, k, '--ok'], env)
+      assert.equal(r.code, 1, k) // P2-1: payment frames are 🔒
+      assert.match(r.err, /"Secure payment input frame" is a password, payment, code or secret field \(🔒\)/, k) // P2-1
+    }
+    const after = await explore(['look', run], env)
+    assert.match(titleOf(after.out), /typed 0$/) // P2-1: nothing reached the card field
+  })
+
+  test('S1 / P2-1: any frame from another origin takes no character, Space or Enter without --ok', async () => {
+    assert.equal((await explore(['go', run, server.url + '/plain-frame'], env)).code, 0)
+    assert.equal((await explore(['key', run, 'Tab'], env)).code, 0)
+    for (const k of ['4', 'Space', 'Enter']) {
+      const r = await explore(['key', run, k], env)
+      assert.equal(r.code, 1, k) // P2-1: a cross-origin frame cannot be read
+      assert.match(r.err, /Focus is inside an embedded frame from another site/, k) // P2-1
+    }
+    const after = await explore(['look', run], env)
+    assert.match(titleOf(after.out), /typed 0$/) // P2-1
+    const yes = await explore(['key', run, '4', '--ok'], env)
+    assert.equal(yes.code, 0, yes.err) // P2-1: with the user's yes it goes through (so focus really was in the frame)
+    assert.match(titleOf(yes.out), /typed 1$/) // P2-1
+  })
+})

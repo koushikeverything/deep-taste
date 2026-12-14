@@ -23,6 +23,8 @@ const lab = (s) => quote(s, CAP.label)
 
 /** S1, S9: the 🔒 refusal, the same for type, click and key. @param {unknown} label */
 export const secretRefusal = (label) => `${lab(label)} is a password, payment, code or secret field (🔒). The user types it in the Chrome window themselves; never type it for them.`
+/** P2-1: focus inside a frame from another site. @param {unknown} label */
+export const frameRefusal = (label) => `Focus is inside an embedded frame from another site (${lab(label)}): deep-taste cannot see the field it would type into. Ask the user first; with their yes to this exact key, run again with --ok.`
 /** S9: a sign-in page takes nothing typed by deep-taste. @param {{ signals?: string[] }} wall */
 export const wallRefusal = (wall) => `This is a sign-in page (🔒: ${(wall.signals || []).map((s) => clean(s, 60)).join(', ')}): the user signs in themselves, in the Chrome window. Never type into it for them.`
 
@@ -229,6 +231,10 @@ export async function type(run, n, text, enter, ok) {
     await mouseClick(c, at.x, at.y)
     await sleep(150)
     await evaluate(c.send, `(() => { const el = document.querySelector('[data-taste-ref="${k.n}"]'); el.focus(); if (el.select) el.select(); else document.execCommand('selectAll') })()`)
+    // P2-1: what has focus now, through shadow roots and frames, right before the text goes in
+    const f = await evaluate(c.send, probe('focusContext'))
+    if (f.secret) throw new Error(secretRefusal(f.label || k.label))
+    if (f.frame === 'cross-origin' && !ok) throw new Error(frameRefusal(f.label))
     await c.send('Input.insertText', { text })
     if (enter) await pressKey(c, 'Enter')
     await settle(c)
@@ -296,6 +302,9 @@ export async function key(run, combo, ok) {
     const typing = name.length === 1 || /^(Space|Enter|Backspace|Delete)$/.test(name)
     if (typing && f.secret) throw new Error(secretRefusal(f.label || f.tag))
     if (typing && f.editable && f.wall) throw new Error(wallRefusal({ signals: [] }))
+    // P2-1: focus inside a cross-origin frame (an embedded widget, a payment form) cannot be read:
+    // no character, Space or Enter goes into it without --ok (a payment-looking frame is 🔒 above)
+    if (f.frame === 'cross-origin' && typing && !ok) throw new Error(frameRefusal(f.label))
     // R-11: a key is guarded like the control it acts on. Enter or Space on a focused control is a
     // click on it (f.writes is click's ⚠ guard), and a shortcut a control advertises
     // (aria-keyshortcuts, or "⌘K" in its label or title) is guarded like that control. Loop 1's Enter

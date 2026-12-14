@@ -60,7 +60,8 @@
     if (!el || !(/^(input|textarea)$/i.test(el.tagName) || el.isContentEditable)) return false
     const t = (el.getAttribute('type') || '').toLowerCase()
     const ac = (el.getAttribute('autocomplete') || '').toLowerCase()
-    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')
+    const root = el.getRootNode() // P2-1: a field in a shadow root or a frame names its labels there
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && root.getElementById?.(id)?.textContent) || '').join(' ')
     const hint = [...el.attributes].map((a) => `${a.name}=${a.value}`).concat([...(el.labels || [])].map((l) => l.innerText || l.textContent || ''), by).join(' ')
     return t === 'password' || /password|cc-|one-time-code/.test(ac) || CREDENTIAL.test(hint)
   }
@@ -299,9 +300,38 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, box: { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }, inForm: !!form, search, editable: el.isContentEditable || /^(input|textarea)$/i.test(el.tagName), composer }
   }
 
+  // P2-1: what really has focus. document.activeElement stops at a shadow host or a frame: follow
+  // shadowRoot.activeElement and a same-origin frame's document; a cross-origin frame cannot be read,
+  // so the walk stops there and reports the frame. A frame whose src, name or title looks like
+  // payment marks everything in it as payment (🔒), whatever its origin.
+  const PAYMENT_FRAME = /card|payment|checkout|stripe|braintree|adyen/i
+  const deepFocus = () => {
+    let el = /** @type {any} */ (document.activeElement)
+    let payment = false
+    for (let i = 0; i < 32 && el; i++) {
+      if (el.shadowRoot?.activeElement) { el = el.shadowRoot.activeElement; continue }
+      if (/^(IFRAME|FRAME)$/.test(el.tagName)) {
+        if (PAYMENT_FRAME.test([el.getAttribute('src'), el.name, el.title].join(' '))) payment = true
+        let doc = null
+        try { doc = el.contentDocument } catch {}
+        if (!doc) return { el: null, frame: el, payment }
+        el = doc.activeElement
+        continue
+      }
+      break
+    }
+    return { el, frame: null, payment }
+  }
+
   function focusContext() {
-    const el = /** @type {HTMLInputElement | null} */ (document.activeElement)
-    if (!el || el === document.body) return { editable: false, inForm: false, search: false, label: '', secret: false, wall: loginState().wall }
+    const deep = deepFocus()
+    if (deep.frame) {
+      // P2-1: focus is inside a cross-origin frame: nothing in it can be read, so nothing is assumed
+      const label = one(deep.frame.title || deep.frame.name || deep.frame.getAttribute('src') || 'embedded frame').slice(0, 60)
+      return { editable: false, keyed: false, inForm: false, search: false, label, tag: 'iframe', type: '', writes: false, secret: deep.payment, frame: 'cross-origin', wall: loginState().wall }
+    }
+    const el = /** @type {HTMLInputElement | null} */ (deep.el)
+    if (!el || el === el.ownerDocument.body) return { editable: false, inForm: false, search: false, label: '', secret: deep.payment, wall: loginState().wall }
     const label = (labelOf(el) || el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60)
     const search = isSearch(el)
     // P1-2: a field takes text (a checkbox, radio, range or select does not: a key changes its value)
@@ -313,7 +343,7 @@
     // Enter or Space on a focused control is a click on it: the same guard as clicking it (R-11)
     const writes = keyed ? !inViewScope(el) || writesOf(el, name) : !editable && writesOf(el, name)
     // S1: a focused 🔒 field takes no characters from a key either; S9: nor any field behind a login wall
-    return { editable, keyed, inForm: !!el.closest('form'), search, label, tag: el.tagName.toLowerCase(), type: el.type || '', writes, secret: secret(el), wall: loginState().wall }
+    return { editable, keyed, inForm: !!el.closest('form'), search, label, tag: el.tagName.toLowerCase(), type: el.type || '', writes, secret: deep.payment || secret(el), frame: el.ownerDocument !== document ? 'same-origin' : '', wall: loginState().wall }
   }
 
   function styleOf(n) {
