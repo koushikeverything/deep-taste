@@ -35,112 +35,59 @@
 </head>
 <body>
 <main>
-  <h1>deep-taste — loop 1</h1>
-  <p class="sub">Making your taste-extraction skill capture dark mode and interaction states, export reusable token files, and become safe to change. Updated 2026-12-09.</p>
+  <h1>deep-taste — loop 2</h1>
+  <p class="sub">Making a signed-in product capture faithful, complete and out of your way: the canvas carries what was measured, the walk covers every module the docs name, and you keep your screen. Updated 2026-12-14.</p>
 
   <h2>Stage</h2>
   <div class="rail">
     <div class="st done">1<b>Idea</b></div>
-    <div class="st done">2<b>Defined</b></div>
-    <div class="st done">3<b>Designed</b></div>
-    <div class="st done">4<b>Built</b></div>
-    <div class="st done">5<b>Checked</b></div>
-    <div class="st done">6<b>Shipped</b></div>
-    <div class="st done">7<b>Published</b></div>
-    <div class="st done now">8<b>Learned</b></div>
+    <div class="st done now">2<b>Defined</b></div>
+    <div class="st">3<b>Designed</b></div>
+    <div class="st">4<b>Built</b></div>
+    <div class="st">5<b>Checked</b></div>
+    <div class="st">6<b>Shipped</b></div>
+    <div class="st">7<b>Published</b></div>
+    <div class="st">8<b>Learned</b></div>
   </div>
 
   <h2>What happened so far</h2>
   <div class="card">
-    <h3>🗂 Defined: what to build, and what not to</h3>
-    <p>A 15-task improvement plan written for the original <i>extract-taste</i> was matched against your own fork, <i>deep-taste</i>. The fork already had about a quarter of the plan in some form. So this loop builds only what's missing and doesn't redo what you have.</p>
-    <p>Decided: improve the fork, in a new repo at <code>~/Documents/deep-taste</code>. Do the six high-priority tasks first. It ends up on a GitHub repo of yours.</p>
-    <p>A baseline copy of the skill, exactly as installed, is committed first. That lets "the split changed nothing" be proven byte for byte later.</p>
-    <p class="muted">Produced: SPEC.md (7 requirements, 7 acceptance checks, 6 edge cases), the leverage manifest, project config.</p>
+    <h3>🗂 Defined: what loop 2 builds, from the benchmark and your notes</h3>
+    <p>Input: the five-product benchmark (474 differences traced to a cause; three quarters were measured and then lost when writing the canvas) and your three asks: check whether a link means the website or the app, don't take over the screen, and read the docs to cover every module.</p>
+    <p><b>Tested for real before planning:</b> a hidden Chrome kept your saved sign-in on all five products. A background window still grabs focus once when it opens, so the hidden mode is the default and a visible window appears only for signing in. Help docs list their articles by title on all five (four publish an index for agents; ClickUp's and Figma's help centres have a public article list). Fontsource confirms Inter, Geist and Mona Sans are open-licence and serves the files.</p>
+    <p>Decided with you: sign in visible, then walk hidden with identical measurements; download only open-licence fonts. Websites are a later loop.</p>
+    <p class="muted">Produced: SPEC.md (13 requirements, 14 acceptance checks, 10 edge cases), docs/leverage/2026-12-14-manifest.md. Loop 1's spec is archived in docs/specs/.</p>
   </div>
-
   <div class="card">
-    <h3>🗂 Designed: the shape of every change, before any code</h3>
-    <p>Each requirement is mapped to a concrete file, command and test. The skill's description (what makes Claude reach for it) is rewritten to cover dark mode, interaction states and token export, and it's tested against 8 sample requests, 3 of which belong to other tools.</p>
-    <p>Checked against the live specs: the standard token format (2025.10) keeps dark mode in a separate "resolver" file, and Tailwind v4 needs its theme at the top level. The design follows both, so it differs from the original plan in 4 small, recorded ways.</p>
-    <p>Safety is built into the code, not just written in the instructions: typing never presses Enter or touches password or card fields, and "pressed" screenshots can't click through to anything.</p>
-    <p>Found while reading: a small bug in the canvas checker that garbles one of its messages. It gets its own fix and test.</p>
-    <p class="muted">Produced: docs/design/2026-12-09-loop1.md (9 build steps).</p>
-  </div>
-
-  <div class="card">
-    <h3>🔨 Built: nine steps, each tested before the next</h3>
-    <p><b>Dark mode:</b> measuring a page now checks it in light and dark automatically. If the dark theme differs, you get its values, screenshots and a plain list of what changes.</p>
-    <p><b>States:</b> every key button and link is shot at rest, hovered, keyboard-focused and pressed, plus one form field (empty, focused, typed in) and any disabled controls.</p>
-    <p><b>Token export:</b> one command turns a finished canvas into the standard design-token file and a Tailwind v4 theme. A real Tailwind build from it was tested.</p>
-    <p><b>Safe to change:</b> the 640-line script is now small modules with type checking and 48 automated tests. Before the split, a recording of the old script's exact output was made, and the new code was proven to produce the same results.</p>
-    <p><b>Safety proven by tests, not promises:</b> pressing a button for a screenshot never actually clicks it, and typing never touches password or card fields and never submits a form.</p>
-    <p>Caught along the way: the checker's garbled message (fixed), and screenshots of blurry glows that Chrome renders slightly differently each run (tests now account for it).</p>
-  </div>
-
-  <div class="card">
-    <h3>✅ Checked: three independent reviews, real routing tests, and the fixes they led to</h3>
-    <p><b>Reviews:</b> three separate reviewers, given the files and not the builder's reasoning, looked at spec rules, at how reliably Claude picks the skill, and at security. Nothing blocking, but four serious findings, all fixed and retested:</p>
-    <p><b>Pressing really can't do anything now.</b> The old press blocked the click, but a page could still react to the mouse going down, and a form could still submit. "Pressed" is now drawn by Chrome itself, with no mouse event at all. A test page counts every event and proves zero fired, through the real command.</p>
-    <p><b>Text from websites can't pose as instructions.</b> Page titles, sample text and variables are now one line each, length-capped and quoted, under a line saying they're data. Before, a page could put a fake "instructions" heading into Claude's reading.</p>
-    <p><b>Claude picks the skill for how people actually ask.</b> "Make our settings screen look like Raycast's" and "build our pricing page in vercel.com's style" are now covered. The test runs real Claude sessions with clone-it, koushik and Figma loaded beside it: 17 requests, 51 of 51 right, including six that belong elsewhere or need no skill at all.</p>
-    <p><b>A hidden bug from the original script:</b> run through a linked folder, which is how your installed copy will point at this repo, every command silently did nothing. Fixed and tested.</p>
-    <p>Also tightened: which form fields may get sample text (no password, card, code or sign-in fields, nor any field in the same form as one), token export (refuses values that could load outside files), clearer errors, and no hang when the browser is missing or broken.</p>
-    <p class="muted">Produced: docs/checks/2026-12-09-loop1.md, with raw logs. 61 of 61 tests pass, the type check is clean, plugin validation passes. Evals cost about $27.</p>
-  </div>
-
-  <div class="card">
-    <h3>📦 Shipped: packaged, tested on exactly what goes public</h3>
-    <p><b>Your sessions run the new version.</b> The old installed copy is backed up in <code>~/.claude/skill-backups/deep-taste-1.0-2026-12-09</code>, and <code>~/.claude/skills/deep-taste</code> links to this repo.</p>
-    <p><b>A clean public version:</b> one commit with the skill, tests, README and licence. No planning or review documents, and no private project names. The full history stays on your machine.</p>
-    <p><b>Final check, on a fresh copy of exactly that:</b> 61 of 61 tests, type check clean, validation passed.</p>
-  </div>
-
-  <div class="card">
-    <h3>🚀 Published: <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a></h3>
-    <p>Public, at your request. What's on GitHub is the exact commit that passed the final check. A fresh clone, installed the way the README says, runs and reports version 1.1.0.</p>
-    <p>Anyone can install it with the two commands in the README. Your own copy updates with a <code>git pull</code> in <code>~/Documents/deep-taste</code>, because your skills folder links there.</p>
-  </div>
-
-  <div class="card">
-    <h3>🧠 Learned: routing tests can quietly test the wrong thing</h3>
-    <p>Checking "does Claude pick this skill?" fooled us three ways this loop, each with no error. An older copy of the skill answered instead of the new one. A two-step limit cut off real picks. And one test run reached for a publishing tool.</p>
-    <p><b>Now automatic:</b> every routing test checks that only the skill under test is loaded by that name, and stops with "ISOLATION FAILED" if not. Tests cut off by the step limit are counted and named, never read as "didn't fire". Publishing tools are blocked. A unit test runs these checks in the normal test suite, and a live run confirmed them.</p>
-    <p class="muted">Saved: docs/solutions/evals/headless-triggering-evals.md, CONCEPTS.md (shared terms), and four facts for the koushik-jr knowledge pack: a validator change in Claude Code 2.1.316, the isolation flag, the step limit, and a look-alike npm package. Eight more lessons are queued in the check report, one per compound run.</p>
+    <h3>Loop 1 (complete)</h3>
+    <p>Dark mode and interaction states on one-page measuring, token files, a modular tested codebase, published as 1.1.0 at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>, and a saved lesson on routing tests.</p>
   </div>
 
   <h2>Leverage picture: hybrid</h2>
-  <p>Some of the need is already covered by what you have. The rest gets built.</p>
+  <p>Existing capabilities carry part of the load; deep-taste's own logic is built on top.</p>
   <table>
     <tr><th>Capability</th><th>Status</th><th>What closes the gap</th></tr>
-    <tr><td>No broken links outside the skill folder</td><td><span class="pill ok">already done</span></td><td>Nothing to do. The fork fixed it.</td></tr>
-    <tr><td>Dark theme capture</td><td><span class="pill part">partial</span></td><td>Only by hand, per screen, on the whole-app walk. Build: automatic light and dark passes for one-page measuring.</td></tr>
-    <tr><td>Focus, pressed, input, disabled states</td><td><span class="pill part">partial</span></td><td>Only one control at a time, on the walk. Build: real keyboard focus, press, inputs and disabled on one-page measuring.</td></tr>
-    <tr><td>Token files for other projects</td><td><span class="pill">missing</span></td><td>Build: <code>tokens.json</code> (the standard design-token format) and a Tailwind theme file.</td></tr>
-    <tr><td>Automated tests</td><td><span class="pill">missing</span></td><td>Build, with Node's own test runner (no extra packages).</td></tr>
-    <tr><td>Type checker and Tailwind, for the checks</td><td><span class="pill">missing</span></td><td>Development-only installs in the repo, as you chose. The skill itself stays dependency-free.</td></tr>
+    <tr><td>Walk without a window on your screen</td><td><span class="pill ok">works</span></td><td>Chrome's hidden mode, signed in on 5 of 5. Build: the sign-in handoff and the fallback.</td></tr>
+    <tr><td>A window that never takes focus</td><td><span class="pill part">partial</span></td><td>Chrome grabs focus once when a window opens. Used only as a fallback, and the run says so.</td></tr>
+    <tr><td>Every help article, titled</td><td><span class="pill ok">works</span></td><td>Docs indexes (llms.txt) and help-centre article lists. Build: the module map and coverage report.</td></tr>
+    <tr><td>Open-licence font files</td><td><span class="pill ok">works</span></td><td>Fontsource. Build: name matching and wiring into the canvas.</td></tr>
+    <tr><td>Measuring in the app's built-in browser</td><td><span class="pill part">partial</span></td><td>Can read styles, but not force hover or focus, nor set an exact screen size. Opt-in only.</td></tr>
+    <tr><td>An existing tool that captures a product's taste</td><td><span class="pill">none</span></td><td>Nothing in the registry or your skills does this; deep-taste remains the build.</td></tr>
   </table>
 
   <h2>Decisions waiting on you</h2>
-  <div class="card">
-    <p>None. Everything asked so far is decided and done: link the installed skill, publish only the clean version, merge into main, put it on GitHub.</p>
-    <p class="muted">Optional, any time: install the official skill validator (from the agentskills project) for one more structural check.</p>
-  </div>
+  <div class="card"><p>None right now. Settled: option 1 for the screen; open-licence fonts only; websites later.</p></div>
 
   <h2>What the system learned</h2>
   <div class="card">
-    <p>🧠 <b>Routing tests must isolate the skill, allow enough steps, and block real tools.</b> Now enforced by a guard on every run (<code>test/triggering/guard.mjs</code>) and a unit test.</p>
-    <p class="muted">Still queued (check report, last section): draw pressed states instead of pressing; quote page text before the agent reads it; compare real paths when a script checks whether it's the main one; how to handle screenshots that vary between runs; the look-alike validator package.</p>
+    <p>🧠 Loop 1: routing tests must isolate the skill, allow enough steps, and block real tools. Enforced by <code>test/triggering/guard.mjs</code>.</p>
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card">
-    <p><b>🔀 Merge <code>loop1-compound</code> into <code>main</code></b> (yours). It holds this lesson, the runner guard, its test and this tracker update, all local. Nothing in it is on GitHub yet; the guard and its test reach the public repo with the next release.</p>
-    <p><b>Then try the skill on a real product.</b> If something misfires, <code>/koushik-jr:evolve</code>. When you're ready for loop 2, <code>/koushik-jr:jr</code>. It ends at a pull request for you to merge.</p>
-  </div>
+  <div class="card"><p>Design (running now, no action needed): the file plan, commands and tests for all 13 requirements.</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>Done: published, and the loop's main lesson is saved with a guard. All 8 stages are complete for loop 1. Loop 2 candidates: consent-banner clicks, URL-scheme limits, browser background traffic, a lighter SKILL.md, and the medium-priority tasks from the original plan.</p></div>
+  <div class="card"><p>About 2 of 8 stages done for loop 2. Ahead: design, a large build (roughly 12–15 steps), checks including a re-run of the benchmark on GitHub and ClickUp, then a pull request for you to merge.</p></div>
 
   <h2>Command guide</h2>
   <table>
