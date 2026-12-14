@@ -239,6 +239,8 @@ describe('E open on a saved profile that lands on marketing tries the app once (
     const second = await explore(['open', server.url + '/home', run], openEnv)
     assert.equal(second.code, 0, second.err)
     assert.match(second.out, /mode: headless\)/) // S9: still hidden
+    assert.equal(second.out.split('\n')[1], DATA_NOTE, second.out) // T4: after the tool's own line, the data line comes before anything read from the page
+    assert.ok(second.out.indexOf(DATA_NOTE) < second.out.indexOf('The saved profile landed'), second.out) // T4
     assert.ok(second.out.includes(`The saved profile landed on the marketing site (${server.url}/home). Tried the product's app URL once: ${server.url}/space.html, now at ${server.url}/space.html.`), second.out) // R-01: tried once, and said
     const st = await explore(['status', run], openEnv)
     assert.match(st.out, new RegExp(`^${server.url.replace(/\./g, '\\.')}/space\\.html$`, 'm')) // R-01: the run is on the app page now
