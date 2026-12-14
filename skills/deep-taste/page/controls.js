@@ -21,7 +21,9 @@
   // - otherwise the loop-1 rules stand, except that a submit counts only inside a form (el.form): a
   //   <button> with no type reports type "submit" even outside any form.
   const risky = /\b(delete|remove|destroy|erase|discard|trash|send|post|publish|share|invite|pay|buy|purchase|order|checkout|check out|subscribe|unsubscribe|upgrade|downgrade|cancel (plan|subscription|account)|deactivate|disable account|disconnect|revoke|transfer|archive|leave|sign out|log ?out|submit|confirm|approve|reject|merge|deploy|release|reset|restore|regenerate|rotate)\b/i
-  const strong = /\b(delete|remove|destroy|send|post|publish|invite|pay|buy|purchase|checkout|check out|subscribe|archive|submit|transfer|deploy|merge|revoke|leave|sign out|log ?out)\b/i
+  // S8 / S14: approve, reject, confirm, reset, restore, rotate, regenerate, unsubscribe, disconnect,
+  // deactivate and cancel plan|subscription are strong too: no popup attribute ever unflags them
+  const strong = /\b(delete|remove|destroy|send|post|publish|invite|pay|buy|purchase|checkout|check out|subscribe|unsubscribe|archive|submit|transfer|deploy|merge|revoke|leave|sign out|log ?out|approve|reject|confirm|reset|restore|rotate|regenerate|disconnect|deactivate|cancel (plan|subscription))\b/i
   const commit = /^(create|add|save|done|continue|next|finish|import|upload|apply|update|ok|yes)\b/i
   const view = /^(search|more|menu|filters?|sort|views?|tabs?)\b|^(open|close|toggle|collapse|expand|show|hide) (the )?(side ?bar|menu|panel|nav|navigation)\b/i
   const writesOf = (el, label) => {
@@ -31,6 +33,20 @@
     const inFlow = !!el.closest('form, dialog, [role=dialog], [role=alertdialog]')
     return risky.test(label) || (el.type === 'submit' && !!el.form && !el.closest('[role=search]')) || (inFlow && commit.test(label))
   }
+  // 🔒 (S1, S9): password, payment, one-time-code and secret fields; the user types them. A superset of
+  // page/fields.js's sensitive tokens for credentials: code, verif, mfa, 2fa, otp, auth, card, pass,
+  // read from every attribute, the labels and aria-labelledby, as fields.js reads them.
+  const CREDENTIAL = /pass(word|code|phrase)?|pwd|card|credit|\bcc\b|cvc|cvv|csc|code|verif|mfa|2fa|otp|one.?time|auth|ssn|social security|iban|routing|account.?num|token|secret|api.?key|\bpin\b/i
+  const secret = (el) => {
+    if (!el || !(/^(input|textarea)$/i.test(el.tagName) || el.isContentEditable)) return false
+    const t = (el.getAttribute('type') || '').toLowerCase()
+    const ac = (el.getAttribute('autocomplete') || '').toLowerCase()
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')
+    const hint = [...el.attributes].map((a) => `${a.name}=${a.value}`).concat([...(el.labels || [])].map((l) => l.innerText || l.textContent || ''), by).join(' ')
+    return t === 'password' || /password|cc-|one-time-code/.test(ac) || CREDENTIAL.test(hint)
+  }
+  /** One line: every run of whitespace (newlines included) becomes one space (S3). */
+  const one = (s) => String(s || '').replace(/\s+/g, ' ').trim()
   const labelOf = (el) => {
     const tag = el.tagName.toLowerCase()
     if ((tag === 'input' && !/^(button|submit|reset)$/i.test(el.type)) || tag === 'textarea' || tag === 'select')
@@ -106,13 +122,6 @@
       const h = document.elementFromPoint(x, y)
       return !h || el.contains(h) || h.contains(el)
     }
-    const secret = (el) => {
-      if (!(/^(input|textarea)$/i.test(el.tagName) || el.isContentEditable)) return false
-      const t = (el.getAttribute('type') || '').toLowerCase()
-      const ac = (el.getAttribute('autocomplete') || '').toLowerCase()
-      const hint = [el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label'), el.labels?.[0]?.innerText].join(' ')
-      return t === 'password' || /password|cc-|one-time-code/.test(ac) || /pass(word|code|phrase)|card.?num|credit|cvc|cvv|ssn|social security|iban|routing|account.?num|\botp\b|token|secret|api.?key|\bpin\b/i.test(hint)
-    }
     const describe = (el, r, n) => {
       const tag = el.tagName.toLowerCase()
       const hint = el.getAttribute('data-testid') || el.getAttribute('aria-describedby') && document.getElementById(el.getAttribute('aria-describedby'))?.innerText || el.id || String(el.className && el.className.baseVal === undefined ? el.className : '').split(' ')[0]
@@ -124,9 +133,9 @@
       if (el.checked || el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true') st.push('on')
       return {
         n,
-        kind: el.getAttribute('role') || (tag === 'input' ? 'input:' + (el.type || 'text') : tag === 'a' ? 'link' : tag),
+        kind: one(el.getAttribute('role')).slice(0, 30) || (tag === 'input' ? 'input:' + (el.type || 'text') : tag === 'a' ? 'link' : tag),
         label: label.slice(0, 70),
-        href: tag === 'a' ? (el.getAttribute('href') || '').slice(0, 90) : undefined,
+        href: tag === 'a' ? one(el.getAttribute('href')).slice(0, 90) : undefined,
         box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
         writes: writesOf(el, label),
         secret: secret(el),
@@ -171,7 +180,7 @@
     }
     const open = [...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [role=tooltip], [popover]:popover-open')]
       .filter((e) => shown(e))
-      .map((e) => e.getAttribute('role') || e.tagName.toLowerCase())
+      .map((e) => one(e.getAttribute('role')).slice(0, 30) || e.tagName.toLowerCase())
     const heads = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('h1, h2, h3, [role=heading]'))]
       .filter((e) => shown(e))
       .map((e) => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 60))
@@ -211,18 +220,21 @@
     const r = el.getBoundingClientRect()
     const form = el.closest('form')
     const search = !!(el.closest('[role=search]') || el.type === 'search' || /search|query|\bq\b|find|filter/i.test([el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ')))
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, box: { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }, inForm: !!form, search, editable: el.isContentEditable || /^(input|textarea)$/i.test(el.tagName) }
+    // S2: a textarea or contenteditable outside a form is a composer (chat, comment): Enter sends it
+    const composer = !search && !form && (el.isContentEditable || el.tagName === 'TEXTAREA')
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, box: { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }, inForm: !!form, search, editable: el.isContentEditable || /^(input|textarea)$/i.test(el.tagName), composer }
   }
 
   function focusContext() {
     const el = /** @type {HTMLInputElement | null} */ (document.activeElement)
-    if (!el || el === document.body) return { editable: false, inForm: false, search: false, label: '' }
+    if (!el || el === document.body) return { editable: false, inForm: false, search: false, label: '', secret: false, wall: loginState().wall }
     const label = (el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60)
     const search = !!(el.closest('[role=search]') || el.type === 'search' || /search|query|\bq\b|find|filter/i.test([el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ')))
     const editable = el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName)
     // Enter or Space on a focused control is a click on it: the same guard as clicking it (R-11)
     const writes = !editable && writesOf(el, labelOf(el).replace(/\s+/g, ' ').trim().slice(0, 70))
-    return { editable, inForm: !!el.closest('form'), search, label, tag: el.tagName.toLowerCase(), type: el.type || '', writes }
+    // S1: a focused 🔒 field takes no characters from a key either; S9: nor any field behind a login wall
+    return { editable, inForm: !!el.closest('form'), search, label, tag: el.tagName.toLowerCase(), type: el.type || '', writes, secret: secret(el), wall: loginState().wall }
   }
 
   function styleOf(n) {

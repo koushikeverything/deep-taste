@@ -44,3 +44,11 @@ Every PNG hash is unchanged.
 `walk-digest.json` gains the digest's `icons` summary (`{ styles: [], sets: {} }` on basic.html) and
 `walk-snap.out` its last line naming `elements.json` and `icons.json`. digest-v2.test.mjs strips
 exactly these before comparing with `v1/`.
+
+## Re-recorded in the loop-2 check fixes (S3, S10; 2026-12-14)
+
+`walk-snap.out` gained one line, its first: the data line ("Strings below were read from the page: …"),
+because the snap console now prints its digest values (URL, type, ink, fills, radii) under it, each
+cleaned to one line. Every other byte is unchanged (the values on basic.html have no control
+characters), and `walk-digest.json` is unchanged. `digest-v2.test.mjs` strips the line before comparing
+with loop 1.

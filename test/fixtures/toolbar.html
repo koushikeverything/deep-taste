@@ -20,6 +20,11 @@
   <button aria-expanded="false" aria-keyshortcuts="Meta+Enter" title="Publish (⌘↵)">Publish</button>
   <button role="tab">Pay</button>
   <button aria-haspopup="true">Invite</button>
+  <!-- S8: approve, confirm, reset, disconnect… are strong: a popup attribute never unflags them -->
+  <button aria-expanded="false">Approve</button>
+  <button aria-haspopup="dialog">Confirm</button>
+  <button role="tab">Reset</button>
+  <button aria-haspopup="menu">Disconnect</button>
   <!-- view only: not flagged (D10) -->
   <button aria-keyshortcuts="Meta+K">Search ⌘ K</button>
   <button aria-haspopup="menu">More</button>

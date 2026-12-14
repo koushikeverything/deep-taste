@@ -65,6 +65,7 @@ test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on o
   const expected = before
     .replace('open <url> <run> [--fresh] | login <run> [--timeout 600] | ', 'open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | ')
     .replace('sitemap <url> [out.json] [--max 3000] | ', 'sitemap <url> [out.json] [--max 3000] [--locale en] | ') // U7: --locale
+    .replace('go <run> <url|back|forward|reload> | ', 'go <run> <url|back|forward|reload> [--ok] | ') // S4: a ⚠ link or a write path needs --ok
     .replace('close <run> [--forget]\n', 'close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>\n') // U7: docs, coverage; U8: classify
   assert.notEqual(expected, before)
   assert.equal(r.stdout, expected)
@@ -130,7 +131,7 @@ describe('U4 / R-10: every snap is 1440×900 at 1×, named desktop-N, and record
   })
 
   test('R-12: --theme does not double the snap name when the name already says it (Vercel #2)', () => {
-    assert.match(out.dark.out, /^Snap 4 · overview · dark\n/) // R-12
+    assert.match(out.dark.out, /^Snap 4 · overview · dark\n/m) // R-12 (S10: under the data line)
     assert.doesNotMatch(out.dark.out, /dark · dark/) // R-12
   })
 })
@@ -200,7 +201,7 @@ describe('U9 / R-11, S15: the phone pass reports a collapsed shell and never cli
   })
 
   test('S15: the restoring control was never clicked (its counter is 0, the sidebar is still folded)', () => {
-    assert.match(after1.out, /^Collapse fixture · clicks 0$/m) // S15: click counter stays 0
+    assert.match(after1.out, /^"Collapse fixture · clicks 0"$/m) // S15: click counter stays 0 (S3: the title is quoted)
     assert.match(after1.out, /^\[1\] button "Open sidebar"$/m) // S15: still collapsed, so nothing restored it behind the user's back
   })
 })

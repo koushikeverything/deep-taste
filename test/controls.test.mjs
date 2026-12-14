@@ -32,6 +32,11 @@ describe('toolbar.html through explore.mjs', { skip: needsChrome }, () => {
     for (const l of ['Delete', 'Send', 'Publish', 'Pay', 'Invite']) assert.equal(f[l], true, `S14: ${l} must stay flagged`)
   })
 
+  test('S8: approve, confirm, reset and disconnect are strong: flagged ⚠ with aria-expanded, aria-haspopup or role=tab', () => {
+    const f = flags(look.out)
+    for (const l of ['Approve', 'Confirm', 'Reset', 'Disconnect']) assert.equal(f[l], true, `S8: ${l} must stay flagged`) // S8
+  })
+
   test('S14 / D10: Search, More, Open sidebar, Share (a popup), a tab, Filter and formless type-less buttons are not flagged', () => {
     const f = flags(look.out)
     for (const l of ['Search ⌘ K', 'More', 'Open sidebar', 'Share', 'Overview', 'Filter', 'Planner', 'My Work']) assert.equal(f[l], false, `D10: ${l} only changes the view`)
@@ -50,6 +55,6 @@ describe('toolbar.html through explore.mjs', { skip: needsChrome }, () => {
     const k = await explore(['key', run, 'Meta+k'], env)
     assert.equal(k.code, 0, k.err) // R-11: Search's shortcut is a view, like clicking Search
     assert.match(k.out, /^Open on top: dialog$/m) // the search dialog opened
-    assert.match(k.out, /^Toolbar fixture · clicks 0 · published 0$/m) // S14: nothing was published, nothing clicked
+    assert.match(k.out, /^"Toolbar fixture · clicks 0 · published 0"$/m) // S14: nothing was published, nothing clicked (S3: the title is quoted)
   })
 })

@@ -32,6 +32,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
 import { CLASSIFY, decide } from './classify.mjs'
+import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 import { CONSENT, probe } from './page.mjs'
 
 /** @typedef {import('./chrome.mjs').Send} Send */
@@ -197,11 +198,12 @@ export const hiddenWall = (login) =>
  * @param {any} st @param {any} [login] @param {Mode} [mode]
  */
 export function describe(st, login, mode) {
-  const lines = [`${st.title || '(no title)'}\n${st.url}`]
+  // S3 / T4: the data line comes before the first page string; every page string is one line, capped and quoted
+  const lines = [DATA_NOTE, `${st.title ? quote(st.title, 100) : '(no title)'}\n${clean(st.url, 300)}`]
   if (login?.wall) lines.push(mode === 'headless' ? hiddenWall(login) : `LOGIN WALL (${login.signals.join(', ')}). Ask the user to sign in in the Chrome window themselves, then run: login <run>`)
   if (login?.challenge?.length) lines.push(`BOT CHECK (${login.challenge.join(', ')}). deep-taste never tries to pass one. Ask the user whether they want to complete it in a visible window themselves, or pick another page.`)
-  if (st.open?.length) lines.push(`Open on top: ${st.open.join(', ')}`)
-  if (st.heads?.length) lines.push(`Headings: ${st.heads.join(' · ')}`)
+  if (st.open?.length) lines.push(`Open on top: ${st.open.map((o) => clean(o, 30)).join(', ')}`)
+  if (st.heads?.length) lines.push(`Headings: ${st.heads.map((h) => quote(h, 80)).join(' · ')}`)
   return lines.join('\n')
 }
 
@@ -370,7 +372,7 @@ const toProduct = (run, url) =>
     if (!target) return null
     await navigate(c, target)
     const ps = await pageState(c)
-    return { ...ps, note: `The saved profile landed on the marketing site (${page.url}). Tried the product's ${target === v.appUrl ? 'app' : 'sign-in'} URL once: ${target}, now at ${ps.st.url}.` }
+    return { ...ps, note: `The saved profile landed on the marketing site (${clean(page.url, 300)}). Tried the product's ${target === v.appUrl ? 'app' : 'sign-in'} URL once: ${clean(target, 300)}, now at ${clean(ps.st.url, 300)}.` }
   })
 
 /** @param {string} url @param {string} run @param {boolean} [fresh] @param {{ show?: boolean }} [o] */
@@ -420,7 +422,7 @@ export async function open(url, run, fresh, { show = false } = {}) {
     ;({ st, login } = await relaunch(run, readSession(run), (now = 'fallback'), at))
     note = fallbackNote(why)
   }
-  console.log(`Chrome is open at ${url} (profile: ${profile}, mode: ${now}). ${note}\n` + (tried ? tried + '\n' : '') + describe(st, login, now) + (consent ? `\nConsent banner: "${consent}".` : ''))
+  console.log(`Chrome is open at ${url} (profile: ${profile}, mode: ${now}). ${note}\n` + (tried ? tried + '\n' : '') + describe(st, login, now) + (consent ? `\nConsent banner: ${quote(consent, 80)}.` : ''))
   if (!login.wall)
     console.log(now === 'headless' ? 'No login wall seen. If the app still needs a sign-in, open its sign-in page instead (open <sign-in-url> <run>): a small window appears for the user.' : 'No login wall seen. If the app needs one anyway, ask the user to sign in in the window, then run: login <run>')
 }
@@ -448,13 +450,13 @@ export async function login(run, limitSec) {
       const real = /^https?:/i.test(last.url)
       clear = last.wall || !real ? 0 : clear + 1
       if (clear >= 3) {
-        console.log(`Signed in: ${last.title}\n${last.url}`)
+        console.log(`Signed in: ${quote(last.title, 100)}\n${clean(last.url, 300)}`)
         return await afterSignIn(run, last.url)
       }
     } catch {}
     await sleep(2000)
   }
-  console.log(`Still behind the login wall after ${limitSec}s${last ? ` (${last.signals.join(', ')} at ${last.url})` : ''}. Ask the user where they are; run login again when they say they are in.`)
+  console.log(`Still behind the login wall after ${limitSec}s${last ? ` (${last.signals.join(', ')} at ${clean(last.url, 300)})` : ''}. Ask the user where they are; run login again when they say they are in.`)
   process.exitCode = 2
 }
 
@@ -487,7 +489,7 @@ export async function status(run) {
   try {
     const l = await withTab(run, (c) => evaluate(c.send, probe('loginState')), { pin: false })
     const signedIn = !l.wall && /^https?:/i.test(l.url)
-    console.log(`mode: ${mode}${mode === 'headless' ? ' (hidden: nothing on screen)' : ''}\nsigned in: ${signedIn ? 'yes' : 'no'}${l.wall ? ` (login wall: ${l.signals.join(', ')})` : ''}\n${l.title}\n${l.url}\nprofile: ${s.profile}`)
+    console.log(`mode: ${mode}${mode === 'headless' ? ' (hidden: nothing on screen)' : ''}\nsigned in: ${signedIn ? 'yes' : 'no'}${l.wall ? ` (login wall: ${l.signals.join(', ')})` : ''}\n${quote(l.title, 100)}\n${clean(l.url, 300)}\nprofile: ${s.profile}`)
   } catch {
     console.log(`mode: ${mode} (Chrome is closed: run open again; the sign-in is kept in ${s.profile})\nsigned in: no`)
     process.exitCode = 1

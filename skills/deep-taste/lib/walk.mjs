@@ -9,12 +9,55 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluate, screenshot, sleep, timeout } from './chrome.mjs'
-import { digestMarkdown, quote } from './digest-format.mjs'
+import { DATA_NOTE, clean, digestMarkdown, quote } from './digest-format.mjs'
 import { DIGEST, SETTLE, load, probe } from './page.mjs'
 import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, saveSession, settle, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
 
 /** @typedef {import('./session.mjs').Tab} Tab */
+
+// S3: every page string printed here is one line, capped, and quoted where it is free text
+export const CAP = { title: 100, label: 70, href: 90, role: 30, head: 80, url: 300 }
+/** A control's label as printed: JSON-quoted, one line, capped. @param {unknown} s */
+const lab = (s) => quote(s, CAP.label)
+
+/** S1, S9: the 🔒 refusal, the same for type, click and key. @param {unknown} label */
+export const secretRefusal = (label) => `${lab(label)} is a password, payment, code or secret field (🔒). The user types it in the Chrome window themselves; never type it for them.`
+/** S9: a sign-in page takes nothing typed by deep-taste. @param {{ signals?: string[] }} wall */
+export const wallRefusal = (wall) => `This is a sign-in page (🔒: ${(wall.signals || []).map((s) => clean(s, 60)).join(', ')}): the user signs in themselves, in the Chrome window. Never type into it for them.`
+
+// S4: words in a URL path or query that say it writes (the strong ⚠ verbs, as URL words)
+const WRITE_PATH = /^(delete|remove|destroy|send|publish|invite|pay|buy|purchase|checkout|subscribe|unsubscribe|archive|submit|transfer|deploy|merge|revoke|leave|logout|signout|approve|reject|confirm|reset|restore|rotate|regenerate|disconnect|deactivate|cancel|destroy)$/i
+/**
+ * S4: may go open this URL without --ok? Only http(s); never the href of a control the latest look
+ * flagged ⚠; never a path or query with a strong write verb. Pure.
+ * @param {string} url absolute
+ * @param {{ href?: string, writes?: boolean, label?: string }[]} refs the latest look's controls
+ * @returns {{ refuse: 'scheme' | 'flagged' | 'verb' | null, why: string }}
+ */
+export function goCheck(url, refs) {
+  let u
+  try {
+    u = new URL(url)
+  } catch {
+    return { refuse: 'scheme', why: `${clean(url, CAP.url)} is not a URL.` }
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { refuse: 'scheme', why: `go opens http(s) pages only, never ${clean(u.protocol, 20)} URLs.` }
+  const flagged = refs.find((r) => r.writes && r.href && r.href === u.href)
+  if (flagged) return { refuse: 'flagged', why: `${clean(u.href, CAP.url)} is the link of ${lab(flagged.label)}, which looks like it changes real data (⚠).` }
+  const words = decodeURIComponentSafe(u.pathname + ' ' + u.search).toLowerCase().split(/[^a-z]+/).filter(Boolean)
+  const verb = words.find((w) => WRITE_PATH.test(w))
+  if (verb) return { refuse: 'verb', why: `${clean(u.pathname + u.search, CAP.url)} says "${verb}": opening it may change real data.` }
+  return { refuse: null, why: '' }
+}
+/** @param {string} s */
+const decodeURIComponentSafe = (s) => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
 
 // In-page probes for each snap (R-06, R-07): landmarks and controls with their computed style, and icons
 const ELEMENTS = load('elements')
@@ -70,7 +113,7 @@ async function followNewTab(c, before) {
   const t = fresh[fresh.length - 1]
   c.s.targetId = t.targetId
   saveSession(c.run, c.s)
-  return `\nIt opened a new tab (${t.url}); following it now. \`go <run> back\` does not return: use \`go <run> <url>\`.`
+  return `\nIt opened a new tab (${clean(t.url, CAP.url)}); following it now. \`go <run> back\` does not return: use \`go <run> <url>\`.`
 }
 
 export async function look(run, all) {
@@ -88,17 +131,27 @@ export async function look(run, all) {
     console.log(`Viewport ${full.vw}×${full.vh} (screenshot at ${full.dpr}×) · scrolled ${full.scroll[0]} of ${full.scroll[1]}px`)
     console.log(`\nControls (⚠ = changes real data: ask the user before --ok; 🔒 = the user types it):`)
     for (const k of full.list)
-      console.log(`[${k.n}] ${k.kind} "${k.label}"${k.href ? ' → ' + k.href : ''}${k.state.length ? ' (' + k.state.join(', ') + ')' : ''}${k.writes ? ' ⚠' : ''}${k.secret ? ' 🔒' : ''}`)
+      console.log(`[${k.n}] ${clean(k.kind, CAP.role)} ${lab(k.label)}${k.href ? ' → ' + quote(k.href, CAP.href) : ''}${k.state.length ? ' (' + k.state.join(', ') + ')' : ''}${k.writes ? ' ⚠' : ''}${k.secret ? ' 🔒' : ''}`)
     console.log(`\n${png}  (numbered to match the list)`)
-    saveRefs(run, full.list)
+    saveRefs(run, full.list, full.url)
   })
 }
 
 // R-12: look's numbers stay valid when the page re-renders a control (or another command renumbers):
 // refs.json keeps each number's selector and label, and pickControl finds the control again by them.
-/** @param {string} run @param {{ n: number, sel: string, label: string }[]} list */
-const saveRefs = (run, list) => writeFileSync(join(run, 'refs.json'), JSON.stringify(Object.fromEntries(list.map((k) => [k.n, { sel: k.sel, label: k.label }]))))
-/** @param {string} run @returns {Record<string, { sel: string, label: string }>} */
+// S4: it also keeps each link's absolute href and its ⚠, so go refuses the link of a flagged control.
+/** @param {string} href @param {string} base */
+const absolute = (href, base) => {
+  try {
+    return new URL(href, base).href
+  } catch {
+    return undefined
+  }
+}
+/** @param {string} run @param {{ n: number, sel: string, label: string, href?: string, writes?: boolean }[]} list @param {string} [base] */
+const saveRefs = (run, list, base = '') =>
+  writeFileSync(join(run, 'refs.json'), JSON.stringify(Object.fromEntries(list.map((k) => [k.n, { sel: k.sel, label: k.label, ...(k.href ? { href: absolute(k.href, base) } : {}), writes: !!k.writes }]))))
+/** @param {string} run @returns {Record<string, { sel: string, label: string, href?: string, writes?: boolean }>} */
 const readRefs = (run) => {
   try {
     return JSON.parse(readFileSync(join(run, 'refs.json'), 'utf8'))
@@ -114,11 +167,11 @@ async function pickControl(c, target) {
     if (!k) throw new Error(`Control ${target} is gone (the page changed since the last look). Run look again.`)
   } else {
     const st = await evaluate(c.send, probe('controls', false))
-    saveRefs(c.run, st.list) // this renumbered every control
+    saveRefs(c.run, st.list, st.url) // this renumbered every control
     const t = String(target).toLowerCase()
     k = st.list.find((x) => x.label.toLowerCase() === t) ?? st.list.find((x) => x.label.toLowerCase().includes(t))
   }
-  if (!k) throw new Error(`No control "${target}" on screen now. Run look again: numbers change when the page does.`)
+  if (!k) throw new Error(`No control ${quote(target, CAP.label)} on screen now. Run look again: numbers change when the page does.`)
   return k
 }
 
@@ -130,7 +183,8 @@ const VIEW = (n) => `(() => { const el = document.querySelector('[data-taste-ref
 export async function click(run, target, ok) {
   await withTab(run, async (c) => {
     const k = await pickControl(c, target)
-    if (k.writes && !ok) throw new Error(`"${k.label}" looks like it changes real data. Ask the user first; with their yes to this exact action, run again with --ok.`)
+    if (k.secret) throw new Error(secretRefusal(k.label)) // S1: a 🔒 field is not clicked, so nothing is focused for a key to type into
+    if (k.writes && !ok) throw new Error(`${lab(k.label)} looks like it changes real data. Ask the user first; with their yes to this exact action, run again with --ok.`)
     const at = await evaluate(c.send, probe('refInfo', k.n))
     await sleep(250)
     const before = (await pageTargets(c.raw)).map((p) => p.targetId)
@@ -139,24 +193,31 @@ export async function click(run, target, ok) {
     await settle(c)
     const moved = await followNewTab(c, before)
     const same = !moved && (await evaluate(c.send, VIEW(k.n)).catch(() => '')) === was
-    console.log(same ? `Clicked [${k.n}] ${k.kind} "${k.label}": no visible change (same address, open layers, page size and control state). The click may not have reached it: try key Enter after focusing it, or go to its link.` : `Clicked [${k.n}] ${k.kind} "${k.label}".${moved}`)
+    const what = `[${k.n}] ${clean(k.kind, CAP.role)} ${lab(k.label)}`
+    console.log(same ? `Clicked ${what}: no visible change (same address, open layers, page size and control state). The click may not have reached it: try key Enter after focusing it, or go to its link if look did not flag it ⚠.` : `Clicked ${what}.${moved}`)
   })
   if (!process.exitCode) await look(run, false)
 }
 
 export async function type(run, n, text, enter, ok) {
   await withTab(run, async (c) => {
+    // S9: nothing is typed on a sign-in page, whichever field; S1: nor into a 🔒 field anywhere
+    const wall = await evaluate(c.send, probe('loginState'))
+    if (wall.wall) throw new Error(wallRefusal(wall))
     const k = await pickControl(c, n)
-    if (k.secret) throw new Error(`"${k.label}" is a password, payment, code or secret field. The user types it in the Chrome window themselves; never type it for them.`)
+    if (k.secret) throw new Error(secretRefusal(k.label))
     const at = await evaluate(c.send, probe('refInfo', k.n))
-    if (enter && at.inForm && !at.search && !ok) throw new Error(`Enter in "${k.label}" would submit a form. Ask the user first, or type without --enter.`)
+    // S2: Enter sends or submits anywhere but a search field, in a form or not (a chat composer has no form)
+    if (enter && !at.search && !ok) throw new Error(`Enter in ${lab(k.label)} may submit or send it. Ask the user first; with their yes to this exact action, run again with --ok, or type without --enter.`)
+    // S2: a composer (a textarea or contenteditable outside any form, not search) may send on its own
+    if (at.composer && !ok) throw new Error(`${lab(k.label)} is a message or comment box outside any form: typing there may send or save it. Ask the user first; with their yes to this exact action, run again with --ok.`)
     await mouseClick(c, at.x, at.y)
     await sleep(150)
     await evaluate(c.send, `(() => { const el = document.querySelector('[data-taste-ref="${k.n}"]'); el.focus(); if (el.select) el.select(); else document.execCommand('selectAll') })()`)
     await c.send('Input.insertText', { text })
     if (enter) await pressKey(c, 'Enter')
     await settle(c)
-    console.log(`Typed into [${k.n}] "${k.label}"${enter ? ' and pressed Enter' : ''}.`)
+    console.log(`Typed into [${k.n}] ${lab(k.label)}${enter ? ' and pressed Enter' : ''}.`)
   })
   await look(run, false)
 }
@@ -213,18 +274,24 @@ export function canonKey(combo) {
 export async function key(run, combo, ok) {
   await withTab(run, async (c) => {
     const f = await evaluate(c.send, probe('focusContext'))
-    const name = combo.split('+').pop()
+    const name = combo.split('+').pop() || ''
+    // S1: a focused 🔒 field takes no characters, Space, Enter, Backspace or Delete, --ok or not;
+    // S9: nor does any field on a sign-in page
+    const typing = name.length === 1 || /^(Space|Enter|Backspace|Delete)$/.test(name)
+    if (typing && f.secret) throw new Error(secretRefusal(f.label || f.tag))
+    if (typing && f.editable && f.wall) throw new Error(wallRefusal({ signals: [] }))
     // R-11: a key is guarded like the control it acts on. Enter or Space on a focused control is a
     // click on it (f.writes is click's ⚠ guard), and a shortcut a control advertises
     // (aria-keyshortcuts, or "⌘K" in its label or title) is guarded like that control. Loop 1's Enter
     // rules (a form, or a confirming label) stay, so no key is less guarded than before.
-    if (name === 'Enter' && !ok && ((f.inForm && !f.search) || /\b(delete|remove|send|post|publish|pay|buy|submit|confirm|save|invite)\b/i.test(f.label)))
-      throw new Error(`Enter here may submit or confirm ("${f.label || f.tag}"). Ask the user first; with their yes, run again with --ok.`)
+    // S2: Enter in any editable element but search may send (a chat composer outside any form too)
+    if (name === 'Enter' && !ok && (((f.inForm || f.editable) && !f.search) || /\b(delete|remove|send|post|publish|pay|buy|submit|confirm|save|invite)\b/i.test(f.label)))
+      throw new Error(`Enter here may submit, send or confirm (${lab(f.label || f.tag)}). Ask the user first; with their yes, run again with --ok.`)
     if ((name === 'Enter' || name === 'Space') && f.writes && !ok && !/\+/.test(combo))
-      throw new Error(`${name} on "${f.label || f.tag}" clicks it, and it looks like it changes real data. Ask the user first; with their yes to this exact action, run again with --ok.`)
+      throw new Error(`${name} on ${lab(f.label || f.tag)} clicks it, and it looks like it changes real data. Ask the user first; with their yes to this exact action, run again with --ok.`)
     const want = canonKey(combo)
     const owner = (await evaluate(c.send, probe('controls', true))).list.find((k) => (k.keys || []).includes(want))
-    if (owner?.writes && !ok) throw new Error(`${combo} is the shortcut of "${owner.label}", which looks like it changes real data. Ask the user first; with their yes to this exact action, run again with --ok.`)
+    if (owner?.writes && !ok) throw new Error(`${combo} is the shortcut of ${lab(owner.label)}, which looks like it changes real data. Ask the user first; with their yes to this exact action, run again with --ok.`)
     if (/^(Delete|Backspace)$/.test(name) && !f.editable && !ok) throw new Error(`${name} outside a text field may delete the selected item. Ask the user first.`)
     const before = (await pageTargets(c.raw)).map((p) => p.targetId)
     await pressKey(c, combo)
@@ -240,7 +307,7 @@ export async function hover(run, n) {
     const at = await evaluate(c.send, probe('refInfo', k.n))
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })
     await sleep(700)
-    console.log(`Hovering [${k.n}] "${k.label}". Snap it with --still so the hover stays.`)
+    console.log(`Hovering [${k.n}] ${lab(k.label)}. Snap it with --still so the hover stays.`)
   })
   await look(run, false)
 }
@@ -259,7 +326,7 @@ export async function scroll(run, how = 'down', inN) {
   await look(run, false)
 }
 
-export async function go(run, where) {
+export async function go(run, where, ok) {
   await withTab(run, async (c) => {
     if (where === 'reload') {
       const loaded = c.events('Page.loadEventFired')
@@ -272,7 +339,17 @@ export async function go(run, where) {
       if (!e) throw new Error(`Nothing to go ${where} to.`)
       await c.send('Page.navigateToHistoryEntry', { entryId: e.id })
       await settle(c)
-    } else await navigate(c, /^https?:\/\//i.test(where) ? where : new URL(where, c.s.startUrl).href)
+    } else {
+      // S4: http(s) only, never a ⚠ control's link or a write-verb path without --ok; checked before any request
+      let url = where
+      try {
+        url = new URL(where, c.s.startUrl).href
+      } catch {}
+      const g = goCheck(url, Object.values(readRefs(run)))
+      if (g.refuse === 'scheme') throw new Error(g.why)
+      if (g.refuse && !ok) throw new Error(`${g.why} Ask the user first; with their yes to this exact page, run again with --ok. Never go to the link of a control look flagged ⚠ to get around the guard.`)
+      await navigate(c, url)
+    }
   })
   await look(run, false)
 }
@@ -299,18 +376,18 @@ async function shellChange(c, before) {
   for (const e of was) {
     const i = left.findIndex((x) => x.kind === e.kind && x.label === e.label)
     if (i < 0) {
-      changes.push(`${e.kind}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → gone`)
+      changes.push(`${clean(e.kind, CAP.role)}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → gone`)
       continue
     }
     const [m] = left.splice(i, 1)
-    if (m.box.some((v, j) => Math.abs(v - e.box[j]) > 2)) changes.push(`${e.kind}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → ${box(m.box)}`)
+    if (m.box.some((v, j) => Math.abs(v - e.box[j]) > 2)) changes.push(`${clean(e.kind, CAP.role)}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → ${box(m.box)}`)
   }
   if (!changes.length) return ''
   const fix = (await evaluate(c.send, RESTORERS))[0]
   return [
     `⚠ The phone pass left the product changed at 1440 (it remembers the narrow layout): ${changes.join('; ')}.`,
     fix
-      ? `The control that would restore it: ${fix.kind} ${quote(fix.label || '(no label)', 60)}. Ask the user before clicking it: deep-taste has not clicked it.`
+      ? `The control that would restore it: ${clean(fix.kind, CAP.role)} ${quote(fix.label || '(no label)', 60)}. Ask the user before clicking it: deep-taste has not clicked it.`
       : 'No control on screen says it restores it. Tell the user what changed, and ask before changing anything back.',
   ].join('\n')
 }
@@ -323,7 +400,7 @@ export async function snap(run, name, o) {
   mkdirSync(dir, { recursive: true })
   await withTab(run, async (c) => {
     const wall = await evaluate(c.send, probe('loginState'))
-    if (/identity provider|refused/.test(wall.signals.join(' '))) throw new Error(`This is the identity provider's page (${new URL(wall.url).hostname}), not the product: nothing to snap here. Wait for the user to finish signing in, then run: login <run>`)
+    if (/identity provider|refused/.test(wall.signals.join(' '))) throw new Error(`This is the identity provider's page (${clean(new URL(wall.url).hostname, 100)}), not the product: nothing to snap here. Wait for the user to finish signing in, then run: login <run>`)
     if (wall.wall && c.s.mode === 'headless') throw new Error(hiddenWall(wall))
     const st = { open: await evaluate(c.send, OPEN_LAYERS) } // read without renumbering look's controls (R-12)
     const still = !!(o.still || st.open.length > 0)
@@ -408,10 +485,11 @@ export async function snap(run, name, o) {
       phoneNote = await shellChange(c, elements)
     }
     appendFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index, name, dir, url: digest.url, pattern: pattern(new URL(digest.url).pathname), title: digest.title, open: st.open, theme: themeRequested, note: o.note || null, viewport: [vp.w, vp.h], dpr: vp.dpr, still, themeRequested, themeApplied, at: new Date().toISOString() }) + '\n')
-    const top = (rows, n = 4) => (rows || []).slice(0, n).map((r) => r.value).join(' | ')
+    // S3, S10: the digest values are page strings: one line each, capped, under the data line
+    const top = (rows, n = 4) => (rows || []).slice(0, n).map((r) => clean(r.value, 120)).join(' | ')
     // the theme once: not again when the name already says it ("overview · dark" --theme dark)
     const themeNote = themeRequested && !slug(name).split('-').includes(themeRequested) ? ' · ' + themeRequested : ''
-    console.log(`Snap ${index} · ${name}${still ? ' (still: as it is, no scroll or hover)' : ''}${themeNote}\n${digest.url}`)
+    console.log(`${DATA_NOTE}\nSnap ${index} · ${clean(name, 100)}${still ? ' (still: as it is, no scroll or hover)' : ''}${themeNote}\n${clean(digest.url, CAP.url)}`)
     if (themeWarning) console.log(themeWarning)
     console.log(`type: ${top(digest.type, 3)}\nink: ${top(digest.ink)}\nfills: ${top(digest.fill)}\nradii: ${top(digest.radius)}` + (digest.icons.styles.length ? `\nicons: ${top(digest.icons.styles, 3)}` : ''))
     if (digest.drawn >= 15) console.log(`⚠ ${digest.drawn}% of the screen is canvas, video or iframe: measure those parts from the screenshots.`)
@@ -505,7 +583,7 @@ export async function states(run, n, name) {
           const mine = styleDiff(rest, await evaluate(c.send, STYLE_AT(me)))
           if (own || mine) {
             await shoot(f)
-            diff = [own && `on the ${role} ${label}: ${own}`, mine && `the ${role} ${label}'s :${s} changes this control: ${mine}`].filter(Boolean).join('; ')
+            diff = [own && `on the ${role} ${clean(label, 60)}: ${own}`, mine && `the ${role} ${clean(label, 60)}'s :${s} changes this control: ${mine}`].filter(Boolean).join('; ')
           }
           await force(up, [])
           if (diff) break
@@ -515,9 +593,9 @@ export async function states(run, n, name) {
       out.push(`${s}: ${f}\n   ${diff || (s === 'focus-visible' ? 'no change on the element itself' : 'no change on the element, its parent or its nearest interactive ancestor')}`)
     }
     await force(me, [])
-    const md = `# ${k.kind} "${k.label}"\n${await evaluate(c.send, 'location.href')}\n\n` + out.join('\n') + '\n'
+    const md = `# ${clean(k.kind, CAP.role)} ${lab(k.label)}\n${clean(await evaluate(c.send, 'location.href'), CAP.url)}\n\n` + out.join('\n') + '\n'
     writeFileSync(join(dir, 'states.md'), md)
-    console.log(md)
+    console.log(`${DATA_NOTE}\n${md}`)
   })
 }
 
@@ -534,6 +612,7 @@ export async function links(run) {
     }
     const rows = [...groups].sort((a, b) => Number(snapped.has(a[0])) - Number(snapped.has(b[0])) || b[1].n - a[1].n)
     console.log(`${list.length} same-site links in ${groups.size} patterns (✓ = a snap already covers it):`)
-    for (const [k, g] of rows.slice(0, 120)) console.log(`${snapped.has(k) ? '✓' : ' '} ${k}  ×${g.n}  e.g. ${g.example}`)
+    console.log(DATA_NOTE)
+    for (const [k, g] of rows.slice(0, 120)) console.log(`${snapped.has(k) ? '✓' : ' '} ${clean(k, 160)}  ×${g.n}  e.g. ${clean(g.example, 160)}`)
   })
 }

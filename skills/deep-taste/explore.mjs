@@ -14,7 +14,7 @@
 //   node explore.mjs key     <run> <Escape|Enter|Tab|Meta+k|/ …> [--ok]
 //   node explore.mjs hover   <run> <n>
 //   node explore.mjs scroll  <run> [down|up|top|bottom|<px>] [--in <n>]
-//   node explore.mjs go      <run> <url|back|forward|reload>
+//   node explore.mjs go      <run> <url|back|forward|reload> [--ok]   http(s) only; a ⚠ link or write path needs --ok
 //   node explore.mjs snap    <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"]
 //   node explore.mjs states  <run> <n> [<name>]            rest, hover, active, focus-visible of one control
 //   node explore.mjs links   <run>                         same-site links here, grouped, marked if snapped
@@ -120,7 +120,7 @@ for (let i = 0; i < argv.length; i++) {
 const [cmd, a, b, c] = pos
 // close and status only read the run, and close must always be able to end its Chrome
 const run = (p) => (cmd === 'close' || cmd === 'status' ? resolve(expandHome(p)) : runPath(p))
-const usage = `node explore.mjs open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok] | type <run> <n> <text> [--enter] [--ok] | key <run> <combo> [--ok] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> | snap <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
+const usage = `node explore.mjs open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok] | type <run> <n> <text> [--enter] [--ok] | key <run> <combo> [--ok] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> [--ok] | snap <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
 if (main) {
   try {
     const old = nodeTooOld(cmd)
@@ -135,7 +135,7 @@ if (main) {
     else if (cmd === 'key' && a && b) await key(run(a), b, opts.ok)
     else if (cmd === 'hover' && a && b) await hover(run(a), b)
     else if (cmd === 'scroll' && a) await scroll(run(a), b, opts.in)
-    else if (cmd === 'go' && a && b) await go(run(a), b)
+    else if (cmd === 'go' && a && b) await go(run(a), b, opts.ok)
     else if (cmd === 'snap' && a && b) await snap(run(a), b, { still: opts.still, phone: opts.phone, theme: opts.theme, note: opts.note })
     else if (cmd === 'states' && a && b) await states(run(a), b, c)
     else if (cmd === 'links' && a) await links(run(a))

@@ -103,6 +103,14 @@ test('A-03: printed and thrown messages use plain commands, never the E / R shor
   assert.match(walkSrc, /nothing to snap here\. Wait for the user to finish signing in, then run: login <run>/) // A-02: the identity-provider refusal names the next step
 })
 
+test('S3: walk.mjs and session.mjs never print a label, href or title without quote() or clean()', () => {
+  for (const f of ['walk.mjs', 'session.mjs']) {
+    const src = readFileSync(join(SKILL, 'lib', f), 'utf8')
+    for (const [m] of src.matchAll(/\$\{[^{}]*\b(?:k|owner|f|fix|e|st|last|l|page)\.(?:label|href|title)\b[^{}]*\}/g)) assert.match(m, /\b(quote|clean|lab)\(/, `S3: ${f} interpolates ${m} unquoted`) // S3
+    assert.doesNotMatch(src, /"\$\{k\.label\}"/, `S3: ${f}`) // S3: the old hand-quoted label
+  }
+})
+
 test('A-02: with no Chrome, Chrome tests are skipped, never failed', () => {
   const env = { ...process.env, DEEP_TASTE_TEST_NO_CHROME: '1' }
   delete env.NODE_TEST_CONTEXT // a child of the runner would otherwise report to it instead of printing
