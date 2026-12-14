@@ -208,8 +208,9 @@ window.__taste = {
     list('Keyframes used on this page', d.keyframes.map((v) => ({ value: v })), (r) => clean(r.value)),
     d.unusedKeyframes?.length ? `\n## Keyframes in the CSS but on no element of this page\nNot evidence of motion here: build motion only from what is used above or seen in the shots.\n${d.unusedKeyframes.map((k) => clean(k, 60)).join(', ')}\n` : '',
     list('Root variables', d.vars.map((v) => ({ value: v })), (r) => clean(r.value)),
-    d.icons?.styles?.length ? `\n## Icons (size · paint · stroke · colour), by count\n${d.icons.styles.map((r) => `- ${clean(r.value)}  ×${r.weight}`).join('\n')}\nSets: ${Object.entries(d.icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: icons.json says vendorable)\n` : '',
-  ].join('\n')
+  ].join('\n') +
+    // only on explore snaps, which measure icons (R-07); appended so other digests keep their bytes
+    (d.icons?.styles?.length ? `\n## Icons (size · paint · stroke · colour), by count\n${d.icons.styles.map((r) => `- ${clean(r.value)}  ×${r.weight}`).join('\n')}\nSets: ${Object.entries(d.icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: icons.json says vendorable)\n` : '')
 })(window.__taste.raw()),
   // compact JSON for saving as snaps/NN-name/digest.json, so explore.mjs merge can read it
   save: (name, note) => { const d = window.__taste.raw(); delete d.fontFaces; delete d.unusedKeyframes; d.snap = { name, note: note || null, open: [...document.querySelectorAll('dialog[open], [role=dialog], [role=menu], [role=listbox], [aria-modal=true]')].map((e) => e.getAttribute('role') || 'dialog') }; return JSON.stringify(d) },
