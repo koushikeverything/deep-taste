@@ -270,9 +270,22 @@ async function launch(run, { url, profile, host, startUrl, mode, show, signedIn 
   rmSync(portFile, { force: true })
   const child = launcher.spawn(chrome, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--force-color-profile=srgb', ...WINDOW[mode], url])
   child.unref()
-  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(200)
-  if (!existsSync(portFile)) throw new Error('Chrome started but never opened its DevTools port. Is another Chrome using this profile? Try --fresh.')
-  const [port, wsPath] = readFileSync(portFile, 'utf8').trim().split('\n')
+  // Chrome creates the file before it writes it: wait for both lines (port, then the ws path), or a
+  // busy machine reads an empty file and later asks for 127.0.0.1:undefined.
+  /** @returns {string[]} */
+  const portLines = () => {
+    try {
+      return readFileSync(portFile, 'utf8').trim().split('\n')
+    } catch {
+      return []
+    }
+  }
+  let [port, wsPath] = portLines()
+  for (let i = 0; i < 100 && !(/^\d+$/.test(port ?? '') && wsPath); i++) {
+    await sleep(200)
+    ;[port, wsPath] = portLines()
+  }
+  if (!(/^\d+$/.test(port ?? '') && wsPath)) throw new Error('Chrome started but never opened its DevTools port. Is another Chrome using this profile? Try --fresh.')
   /** @type {Session} */
   const s = { port, wsPath, profile, host, startUrl, pid: child.pid, started: new Date().toISOString(), mode, show: !!show, ...(signedIn ? { signedIn } : {}) }
   saveSession(run, s)

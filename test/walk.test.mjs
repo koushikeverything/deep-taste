@@ -29,6 +29,8 @@ before(async () => {
   server = await serve()
   const o = await explore(['open', server.url + '/basic.html', run], env)
   assert.equal(o.code, 0, o.err)
+  assert.match(o.out, /\/basic\.html\n/) // A-02: open reads the page it opened, not the blank tab Chrome starts on
+  assert.doesNotMatch(o.out, /^about:blank$/m) // A-02
   snap = await explore(['snap', run, 'home'], env)
   assert.equal(snap.code, 0, snap.err)
 })

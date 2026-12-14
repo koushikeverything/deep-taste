@@ -158,6 +158,6 @@ test('R-09: the fonts usage line is listed', () => {
     const p = spawn(process.execPath, [M])
     let out = ''
     p.stdout.on('data', (d) => (out += d))
-    p.on('close', () => { assert.match(out, /\| fonts <taste\/slug> \|/); assert.match(out, /check <taste\/slug\/index\.html> \[out\] \[--run <R>\]/); ok(undefined) })
+    p.on('close', () => { assert.match(out, /\| fonts <taste\/slug> \|/); assert.match(out, /check <index\.html> \[<dir>\] \[--run <R>\]/); ok(undefined) })
   })
 })
