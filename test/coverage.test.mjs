@@ -1,0 +1,103 @@
+// R-03 (U7): E coverage compares R/map.md with R/snaps.jsonl. No Chrome and no network: the run
+// folders are written by the test (one by E docs against the local fixture server).
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { SKILL, e as explore, tmp } from './helpers.mjs'
+import { serve } from './server.mjs'
+
+const { coverageSummary, parseMap } = await import(pathToFileURL(join(SKILL, 'lib', 'coverage.mjs')).href)
+const { DATA_NOTE } = await import(pathToFileURL(join(SKILL, 'lib', 'digest-format.mjs')).href)
+const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+
+const MAP = `# Map of acme.test
+${DATA_NOTE}
+
+| Area | Where | States to see | Source | Status |
+| --- | --- | --- | --- | --- |
+| "Projects" | "/projects" · "Sidebar → Projects" | list, empty | docs: 4 articles (zendesk), e.g. "Create a project" | unvisited |
+| "Members & access" | "Settings → Members" |  | docs: 2 articles (zendesk), e.g. "Invite members" | unvisited |
+| "Billing" | "Settings → Billing" |  | docs: 2 articles (zendesk), e.g. "Plans" | unvisited |
+| "Inbox" | "/inbox" |  | docs: 3 articles (llms.txt), e.g. "Triage" | snap 03 |
+| "Reports \\| exports" |  |  | docs: 1 article (sitemap), e.g. "Weekly" | unvisited |
+`
+// snap 01 matches Projects by its URL path, snap 02 Members & access by its name (the Where entry),
+// Inbox is visited by its Status cell; Billing and Reports stay unvisited.
+const SNAPS = [
+  { index: 1, name: 'project list · empty', url: 'https://app.acme.test/projects/42', title: 'Projects' },
+  { index: 2, name: 'settings members', url: 'https://app.acme.test/s/team', title: 'Team' },
+  { index: 3, name: 'inbox', url: 'https://app.acme.test/inbox', title: 'Inbox' },
+]
+const runWith = (map, snaps = SNAPS) => {
+  const run = join(tmp('dt-cov-'), 'run')
+  mkdirSync(run, { recursive: true })
+  if (map !== null) writeFileSync(join(run, 'map.md'), map)
+  writeFileSync(join(run, 'snaps.jsonl'), snaps.map((s) => JSON.stringify(s)).join('\n') + '\n')
+  return run
+}
+
+test('A-03: coverage on a run with 3 of 5 modules snapped reports 60% and lists the 2 unvisited in map order', async () => {
+  const run = runWith(MAP)
+  const r = await explore(['coverage', run], env)
+  assert.equal(r.code, 0, r.err)
+  assert.ok(r.out.startsWith(DATA_NOTE)) // S11: map strings are data
+  assert.match(r.out, /^Coverage: 60% of 5 modules \(3 visited, 0 skipped, 2 unvisited\)\.$/m) // A-03: 60%
+  assert.match(r.out, /^Next unvisited, in map order:\n1\. "Billing" · "Settings → Billing"\n2\. "Reports \| exports"$/m) // A-03: the 2 unvisited, in order
+  assert.match(r.out, /^- "Projects" \(snap 01\)$/m) // R-03: matched by URL path
+  assert.match(r.out, /^- "Members & access" \(snap 02\)$/m) // R-03: matched by snap name against Where
+  assert.match(r.out, /^- "Inbox" \(snap 03\)$/m) // R-03: the Status cell names a snap
+})
+
+test('R-03: coverageSummary(run) returns { rows, visited, skipped, unvisited, pct, next } for E merge to reuse', () => {
+  const c = coverageSummary(runWith(MAP))
+  assert.deepEqual(Object.keys(c), ['rows', 'visited', 'skipped', 'unvisited', 'pct', 'next']) // R-03
+  assert.equal(c.rows.length, 5)
+  assert.deepEqual([c.visited, c.skipped, c.unvisited, c.pct], [3, 0, 2, 60]) // A-03
+  assert.deepEqual(c.next.map((r) => r.area), ['Billing', 'Reports | exports']) // A-03: unquoted, \| unescaped
+  assert.deepEqual(c.rows.map((r) => r.state), ['visited', 'visited', 'unvisited', 'visited', 'unvisited'])
+})
+
+test('R-03: "same as snap N" counts as visited and "skipped: <reason>" as skipped, with the reason shown', async () => {
+  const map = MAP.replace('| "Billing" | "Settings → Billing" |  | docs: 2 articles (zendesk), e.g. "Plans" | unvisited |', '| "Billing" | "Settings → Billing" |  | docs | skipped: paid plan only |').replace('e.g. "Weekly" | unvisited |', 'e.g. "Weekly" | same as snap 02 |')
+  const run = runWith(map)
+  const c = coverageSummary(run)
+  assert.deepEqual([c.visited, c.skipped, c.unvisited, c.pct], [4, 1, 0, 100]) // R-03: (visited + skipped) / rows
+  const r = await explore(['coverage', run], env)
+  assert.match(r.out, /^Skipped:\n- "Billing" \(skipped: paid plan only\)$/m) // R-03: skipped with its reason
+  assert.match(r.out, /^Every module is visited or skipped\.$/m)
+})
+
+test('F-12: coverage with no map.md exits 1 and says how to make one', async () => {
+  const run = runWith(null)
+  const r = await explore(['coverage', run], env)
+  assert.equal(r.code, 1) // F-12
+  assert.ok(r.err.includes("Run `E docs <product> R` first, or write `R/map.md` from the app's navigation."), r.err) // F-12: the message
+  assert.throws(() => coverageSummary(run), /No map\.md/) // F-12: the exported function too
+})
+
+test('R-03: a map.md seeded by E docs parses to one row per section, all unvisited before any snap', async () => {
+  const llms = ['# Acme', '## Getting started', '- [Welcome](/docs/a)', '## Projects', '- [Create](/docs/b)', '- [Archive](/docs/c)'].join('\n')
+  const server = await serve({ root: 'docs-server', routes: { '/llms.txt': () => ({ type: 'text/plain', body: llms }), '/robots.txt': () => ({ status: 404, body: '' }) } })
+  try {
+    const run = join(tmp('dt-cov-'), 'run')
+    const d = await explore(['docs', server.url + '/', run], env)
+    assert.equal(d.code, 0, d.err)
+    const c = coverageSummary(run)
+    assert.deepEqual(c.rows.map((r) => r.area), ['Getting started', 'Projects']) // R-03: docs order
+    assert.deepEqual([c.visited, c.unvisited, c.pct], [0, 2, 0])
+    writeFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index: 1, name: 'projects · list', url: server.url + '/p' }) + '\n')
+    assert.equal(coverageSummary(run).pct, 50) // R-03: a snap named after the area visits it
+  } finally {
+    await server.close()
+  }
+})
+
+test('R-03: parseMap reads hand-written rows too (unquoted cells, extra spaces)', () => {
+  const rows = parseMap('| Area | Where | States to see | Source | Status |\n|---|---|---|---|---|\n| Projects list | /projects · sidebar "Projects" | list | help: /articles/123 | snap 07, 08 |\n')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].area, 'Projects list')
+  assert.deepEqual(rows[0].where, ['/projects', 'sidebar "Projects"'])
+  assert.equal(rows[0].status, 'snap 07, 08')
+})

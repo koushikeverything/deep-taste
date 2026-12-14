@@ -21,11 +21,17 @@
 // to the front once, when the OS shows it at launch, and the run says so.
 // Every walk command pins the viewport (1440×900 at 1×) when it attaches, headless or not, so
 // measurements do not depend on the window. The sign-in window is never resized or emulated.
+//
+// R-01, a signed-in visit that lands on marketing (Notion #11): when the profile already held a
+// session for the host (its cookie store existed before this launch; the cookies are never read)
+// and the first page is classified `website` with an app or sign-in link (lib/classify.mjs), open
+// tries that URL once and says what it did.
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
+import { CLASSIFY, decide } from './classify.mjs'
 import { CONSENT, probe } from './page.mjs'
 
 /** @typedef {import('./chrome.mjs').Send} Send */
@@ -323,6 +329,37 @@ const SIGNIN_NOTE = `Opened a small sign-in window (520×760, top left) with the
 /** @param {string[]} why */
 const fallbackNote = (why) => `Headless Chrome was refused here (${why.join(', ')}). Relaunched a visible Chrome window at the side (520×760), with the same profile. ${FOCUS_ONCE}`
 
+/**
+ * Has this profile kept a session before? Its cookie store exists and is not empty. Only the file's
+ * presence and size are looked at, never its contents. @param {string} profile
+ */
+export const hasSavedSession = (profile) =>
+  [join(profile, 'Default', 'Cookies'), join(profile, 'Default', 'Network', 'Cookies')].some((f) => {
+    try {
+      return statSync(f).size > 0
+    } catch {
+      return false
+    }
+  })
+
+/**
+ * R-01 (Notion #11): the saved profile landed on the marketing site. If the page is a website with
+ * the product's app or sign-in link, go there once. Returns the new page state and a note, or null.
+ * @param {string} run @param {string} url
+ */
+const toProduct = (run, url) =>
+  withTab(run, async (c) => {
+    const page = await evaluate(c.send, CLASSIFY).catch(() => null)
+    const v = decide(url, page)
+    if (v.kind !== 'website' || !page) return null
+    const here = [page.url, url].map((u) => u.replace(/\/$/, ''))
+    const target = [v.appUrl, v.loginUrl].find((u) => u && !here.includes(u.replace(/\/$/, '')))
+    if (!target) return null
+    await navigate(c, target)
+    const ps = await pageState(c)
+    return { ...ps, note: `The saved profile landed on the marketing site (${page.url}). Tried the product's ${target === v.appUrl ? 'app' : 'sign-in'} URL once: ${target}, now at ${ps.st.url}.` }
+  })
+
 /** @param {string} url @param {string} run @param {boolean} [fresh] @param {{ show?: boolean }} [o] */
 export async function open(url, run, fresh, { show = false } = {}) {
   mkdirSync(run, { recursive: true })
@@ -349,20 +386,28 @@ export async function open(url, run, fresh, { show = false } = {}) {
   }
   const profile = join(PROFILES, host)
   if (fresh) rmSync(profile, { recursive: true, force: true })
+  const saved = hasSavedSession(profile)
   const mode = show ? 'visible' : 'headless'
   await launch(run, { url, profile, host, startUrl: url, mode, show })
   let { st, login, consent } = await arrive(run)
+  let tried = ''
+  let at = url
+  if (saved && !login.wall && !login.challenge.length) {
+    const r = await toProduct(run, url).catch(() => null)
+    if (r) ({ st, login, note: tried } = r)
+    if (r) at = st.url
+  }
   let now = /** @type {Mode} */ (mode)
   let note = mode === 'visible' ? `A visible window (--show). ${FOCUS_ONCE}` : 'Hidden (headless): nothing on screen.'
   if (mode === 'headless' && login.wall) {
-    ;({ st, login } = await relaunch(run, readSession(run), (now = 'visible-signin'), url))
+    ;({ st, login } = await relaunch(run, readSession(run), (now = 'visible-signin'), at))
     note = SIGNIN_NOTE
   } else if (mode === 'headless' && login.challenge.length) {
     const why = login.challenge
-    ;({ st, login } = await relaunch(run, readSession(run), (now = 'fallback'), url))
+    ;({ st, login } = await relaunch(run, readSession(run), (now = 'fallback'), at))
     note = fallbackNote(why)
   }
-  console.log(`Chrome is open at ${url} (profile: ${profile}, mode: ${now}). ${note}\n` + describe(st, login, now) + (consent ? `\nConsent banner: "${consent}".` : ''))
+  console.log(`Chrome is open at ${url} (profile: ${profile}, mode: ${now}). ${note}\n` + (tried ? tried + '\n' : '') + describe(st, login, now) + (consent ? `\nConsent banner: "${consent}".` : ''))
   if (!login.wall)
     console.log(now === 'headless' ? 'No login wall seen. If the app still needs a sign-in, open its sign-in page instead (open <sign-in-url> <run>): a small window appears for the user.' : 'No login wall seen. If the app needs one anyway, ask the user to sign in in the window, then run: login <run>')
 }
