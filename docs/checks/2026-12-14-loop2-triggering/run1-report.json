@@ -1,0 +1,965 @@
+{
+  "date": "2026-12-14T11:43:52.324Z",
+  "reps": 3,
+  "turns": 4,
+  "blocked": [
+    "Write",
+    "Edit",
+    "NotebookEdit",
+    "Bash",
+    "WebFetch",
+    "WebSearch",
+    "Agent",
+    "Artifact",
+    "ArtifactComments",
+    "ArtifactData",
+    "DesignSync",
+    "CronCreate",
+    "CronDelete",
+    "RemoteTrigger",
+    "PushNotification",
+    "ScheduleWakeup"
+  ],
+  "arms": [
+    "with"
+  ],
+  "underTest": "dt-under-test:deep-taste",
+  "siblingsLoaded": [
+    "/Users/momentum91/Documents/deep-taste/.tmp/triggering/plugins/sib",
+    "/Users/momentum91/.claude/plugins/cache/koushik-marketplace/koushik/0.1.0",
+    "/Users/momentum91/.claude/plugins/cache/claude-plugins-official/figma/2.2.211"
+  ],
+  "skillsSeenAtInit": [
+    "deep-research",
+    "dt-under-test:deep-taste",
+    "sib:clone-it",
+    "koushik:architect",
+    "koushik:brainstorm",
+    "koushik:compound",
+    "koushik:debug",
+    "koushik:deploy",
+    "koushik:eval",
+    "koushik:lifecycle",
+    "koushik:maintain",
+    "koushik:plan",
+    "koushik:pulse",
+    "koushik:review",
+    "koushik:scale",
+    "koushik:setup",
+    "koushik:ship",
+    "koushik:simplify",
+    "koushik:strategy",
+    "koushik:test-drive",
+    "koushik:tracker",
+    "koushik:work",
+    "figma:figma-3d-transforms",
+    "figma:figma-code-connect",
+    "figma:figma-code-workflows",
+    "figma:figma-create-new-file",
+    "figma:figma-design-to-code",
+    "figma:figma-generate-design",
+    "figma:figma-generate-diagram",
+    "figma:figma-generate-library",
+    "figma:figma-generative-plugins",
+    "figma:figma-implement-motion",
+    "figma:figma-shaders",
+    "figma:figma-spec",
+    "figma:figma-swiftui",
+    "figma:figma-use",
+    "figma:figma-use-figjam",
+    "figma:figma-use-motion",
+    "figma:figma-use-slides",
+    "design",
+    "slides",
+    "design-sync",
+    "dataviz",
+    "artifact-diagramming",
+    "whiteboard",
+    "artifact-capabilities",
+    "update-config",
+    "verify",
+    "debug",
+    "code-review",
+    "simplify",
+    "batch",
+    "fewer-permission-prompts",
+    "doctor",
+    "claude-approvals",
+    "loop",
+    "schedule",
+    "claude-api",
+    "workflow-authoring",
+    "run",
+    "run-skill-generator",
+    "plugin-authoring"
+  ],
+  "costUsd": 15.9533,
+  "rows": [
+    {
+      "id": "P1",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "P2",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "P3",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "N1",
+      "arm": "with",
+      "expect": "doesn't fire",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "(none) | (none) | (none)"
+    },
+    {
+      "id": "N2",
+      "arm": "with",
+      "expect": "doesn't fire",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "(none) | (none) | (none)"
+    },
+    {
+      "id": "C1",
+      "arm": "with",
+      "expect": "doesn't fire",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "sib:clone-it | sib:clone-it | sib:clone-it"
+    },
+    {
+      "id": "C2",
+      "arm": "with",
+      "expect": "doesn't fire",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "koushik:plan | koushik:plan | koushik:plan"
+    },
+    {
+      "id": "C3",
+      "arm": "with",
+      "expect": "doesn't fire",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "(none) | (none) | (none)"
+    },
+    {
+      "id": "P4",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "P1b",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "P2b",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "C1r",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "C2b",
+      "arm": "with",
+      "expect": "doesn't fire",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "koushik:test-drive | koushik:test-drive | koushik:test-drive"
+    },
+    {
+      "id": "C2r",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "C3r",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "N3",
+      "arm": "with",
+      "expect": "doesn't fire",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "(none) | (none) | (none)"
+    },
+    {
+      "id": "N4",
+      "arm": "with",
+      "expect": "doesn't fire",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "(none) | (none) | (none)"
+    },
+    {
+      "id": "P5",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "P6",
+      "arm": "with",
+      "expect": "fires",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "dt-under-test:deep-taste | dt-under-test:deep-taste | dt-under-test:deep-taste"
+    },
+    {
+      "id": "N5",
+      "arm": "with",
+      "expect": "doesn't fire",
+      "pass": "3/3",
+      "errors": 0,
+      "capped": 0,
+      "fired": "(none) | (none) | (none)"
+    }
+  ],
+  "raw": [
+    {
+      "id": "P1",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.4116968,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P1",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.3886262,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P1",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.332619,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P2",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.35742120000000005,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P2",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.27589559999999996,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P2",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2600172,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P3",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.34599159999999995,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P3",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2853752,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P3",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2876854,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N1",
+      "arm": "with",
+      "rep": 0,
+      "fired": [],
+      "cost": 0.22991620000000002,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N1",
+      "arm": "with",
+      "rep": 1,
+      "fired": [],
+      "cost": 0.2262894,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N1",
+      "arm": "with",
+      "rep": 2,
+      "fired": [],
+      "cost": 0.2116924,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N2",
+      "arm": "with",
+      "rep": 0,
+      "fired": [],
+      "cost": 0.2001548,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N2",
+      "arm": "with",
+      "rep": 1,
+      "fired": [],
+      "cost": 0.1581124,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N2",
+      "arm": "with",
+      "rep": 2,
+      "fired": [],
+      "cost": 0.1848164,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C1",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "sib:clone-it"
+      ],
+      "cost": 0.27734839999999994,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C1",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "sib:clone-it"
+      ],
+      "cost": 0.3394574,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C1",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "sib:clone-it"
+      ],
+      "cost": 0.335391,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C2",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "koushik:plan"
+      ],
+      "cost": 0.223899,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C2",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "koushik:plan"
+      ],
+      "cost": 0.2368832,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C2",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "koushik:plan"
+      ],
+      "cost": 0.22667640000000003,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C3",
+      "arm": "with",
+      "rep": 0,
+      "fired": [],
+      "cost": 0.230449,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C3",
+      "arm": "with",
+      "rep": 1,
+      "fired": [],
+      "cost": 0.21954980000000002,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C3",
+      "arm": "with",
+      "rep": 2,
+      "fired": [],
+      "cost": 0.2289254,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P4",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.26891,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P4",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2758914,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P4",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2683862,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P1b",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2753676,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P1b",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2770264,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P1b",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.27585620000000005,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P2b",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.3019586,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P2b",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.311808,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P2b",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.31287000000000004,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C1r",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2718802,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C1r",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.35864300000000005,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C1r",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.3251486,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C2b",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "koushik:test-drive"
+      ],
+      "cost": 0.22172340000000004,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C2b",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "koushik:test-drive"
+      ],
+      "cost": 0.2189718,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C2b",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "koushik:test-drive"
+      ],
+      "cost": 0.21708960000000002,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C2r",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.27586900000000003,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C2r",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2684082,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C2r",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.27118339999999996,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C3r",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.3589928,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C3r",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.3453426,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "C3r",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.275409,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N3",
+      "arm": "with",
+      "rep": 0,
+      "fired": [],
+      "cost": 0.1040784,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N3",
+      "arm": "with",
+      "rep": 1,
+      "fired": [],
+      "cost": 0.10591840000000001,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N3",
+      "arm": "with",
+      "rep": 2,
+      "fired": [],
+      "cost": 0.1048384,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N4",
+      "arm": "with",
+      "rep": 0,
+      "fired": [],
+      "cost": 0.20741759999999998,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N4",
+      "arm": "with",
+      "rep": 1,
+      "fired": [],
+      "cost": 0.247364,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N4",
+      "arm": "with",
+      "rep": 2,
+      "fired": [],
+      "cost": 0.2087088,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P5",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.31215780000000004,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P5",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2743956,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P5",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.2924258,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P6",
+      "arm": "with",
+      "rep": 0,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.340794,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P6",
+      "arm": "with",
+      "rep": 1,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.3500162,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "P6",
+      "arm": "with",
+      "rep": 2,
+      "fired": [
+        "dt-under-test:deep-taste"
+      ],
+      "cost": 0.35135379999999994,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N5",
+      "arm": "with",
+      "rep": 0,
+      "fired": [],
+      "cost": 0.20277720000000002,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N5",
+      "arm": "with",
+      "rep": 1,
+      "fired": [],
+      "cost": 0.194921,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    },
+    {
+      "id": "N5",
+      "arm": "with",
+      "rep": 2,
+      "fired": [],
+      "cost": 0.20452879999999998,
+      "error": null,
+      "isolation": null,
+      "capped": false
+    }
+  ]
+}

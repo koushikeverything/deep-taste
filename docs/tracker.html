@@ -42,8 +42,8 @@
   <div class="rail">
     <div class="st done">1<b>Idea</b></div>
     <div class="st done">2<b>Defined</b></div>
-    <div class="st done now">3<b>Designed</b></div>
-    <div class="st">4<b>Built</b></div>
+    <div class="st done">3<b>Designed</b></div>
+    <div class="st done now">4<b>Built</b></div>
     <div class="st">5<b>Checked</b></div>
     <div class="st">6<b>Shipped</b></div>
     <div class="st">7<b>Published</b></div>
@@ -64,6 +64,13 @@
     <p><b>Found while reading the code:</b> the bench's "this might change data" warnings on harmless buttons (Search, More, Share) come from one line. A button with no type counts as "submit" even outside any form. The fix is one condition, with a test that real write buttons (Delete, Send, Publish, Pay) stay flagged.</p>
     <p><b>Safety built into the code:</b> the walk never brings a window to the front; no tricks to hide that it's automated; docs fetching only on the product's own help sites, capped at 40 articles; fonts only open-licence, from two named hosts; copied icons cleaned of anything that could run.</p>
     <p class="muted">Produced: docs/design/2026-12-14-loop2.md (14 build steps). Riskiest assumption: hidden-mode snaps measure the same as visible ones. Tested at check on GitHub and ClickUp.</p>
+  </div>
+  <div class="card">
+    <h3>🔨 Built: all 14 steps, each tested before the next</h3>
+    <p><b>Your three asks are in the skill:</b> it tells a marketing site from the app and asks you when a link could mean either; it signs you in once in a small window, then walks hidden while you keep working; it reads the product's help centre first to map every module, and tracks which ones are done.</p>
+    <p><b>The benchmark's fixes:</b> every snap now at the same screen size; each element's exact size, font and padding saved; icon sizes, strokes and open icon sets recorded; light and dark kept apart; the sidebar and other always-there parts listed; the canvas checked against the measurements (a rule like "no radii above 13" next to a pill on every screen now fails); open-licence fonts downloaded and wired in; layered shadows exported as tokens. False "this might change data" warnings on menus and sidebar toggles are gone, and the phone pass now reports a sidebar it left collapsed instead of leaving it that way silently.</p>
+    <p><b>Found and fixed on the way:</b> one-page measuring passed itself off as a normal desktop Chrome; it now shows the browser as it is. A rare start-up race that could break a run under load is fixed.</p>
+    <p class="muted">Proof: 199 automated tests, 198 pass, 1 opt-in test skipped (it opens a real window); typecheck clean. Built in three parallel tracks, merged on branch loop2.</p>
   </div>
   <div class="card">
     <h3>Loop 1 (complete)</h3>
@@ -91,10 +98,10 @@
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>Build (running now, no action needed): 14 steps, each tested before the next.</p></div>
+  <div class="card"><p>Check (running now, no action needed): three independent reviewers, the routing tests (60 of 60 passed), and a re-run of the benchmark on GitHub and ClickUp in the hidden browser with your saved sign-ins. If a saved sign-in has expired, you'll be asked to sign in once in a small window.</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>About 3 of 8 stages done for loop 2. Ahead: design, a large build (roughly 12–15 steps), checks including a re-run of the benchmark on GitHub and ClickUp, then a pull request for you to merge.</p></div>
+  <div class="card"><p>4 of 8 stages done for loop 2. Ahead: check (reviewer fixes plus the benchmark re-run, a few hours), then a pull request for you to merge.</p></div>
 
   <h2>Command guide</h2>
   <table>
