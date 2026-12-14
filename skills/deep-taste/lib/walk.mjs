@@ -509,7 +509,9 @@ const STYLE_KEYS = ['color', 'backgroundColor', 'backgroundImage', 'borderColor'
 const STYLE_AT = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; const cs = getComputedStyle(el); return Object.fromEntries(${JSON.stringify(STYLE_KEYS)}.map((k) => [k, cs[k]])) })()`
 // Marks the control's parent and its nearest interactive ancestor (when that is another element)
 /** @param {number} n */
-const MARK_UP = (n) => `(() => { for (const e of document.querySelectorAll('[data-taste-up]')) e.removeAttribute('data-taste-up'); const el = document.querySelector('[data-taste-ref="${n}"]'); if (!el) return []; const name = (e) => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : ''); const out = []; const p = el.parentElement; if (p && p !== document.body) { p.setAttribute('data-taste-up', 'parent'); out.push(['parent', name(p)]) } const a = p && p.closest('a[href], button, [role=button], [role=link], [role=row], [role=option], [role=menuitem], [role=tab], [role=treeitem], li, [tabindex]'); if (a && a !== p && a !== document.body) { a.setAttribute('data-taste-up', 'ancestor'); out.push(['ancestor', name(a)]) } return out })()`
+// C3: up to 3 ancestors (parent, grandparent, great-grandparent) and the nearest interactive one,
+// each marked data-taste-up="<key>"; returns [key, what, name] for each
+const MARK_UP = (n) => `(() => { for (const e of document.querySelectorAll('[data-taste-up]')) e.removeAttribute('data-taste-up'); const el = document.querySelector('[data-taste-ref="${n}"]'); if (!el) return []; const name = (e) => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : ''); const out = []; const what = ['parent', 'grandparent', 'ancestor 3 levels up']; let p = el.parentElement; for (let i = 0; i < 3 && p && p !== document.body && p !== document.documentElement; i++, p = p.parentElement) { p.setAttribute('data-taste-up', String(i + 1)); out.push([String(i + 1), what[i], name(p)]) } const a = el.parentElement && el.parentElement.closest('a[href], button, [role=button], [role=link], [role=row], [role=option], [role=menuitem], [role=tab], [role=treeitem], li, [tabindex]'); if (a && a !== document.body && !a.hasAttribute('data-taste-up')) { a.setAttribute('data-taste-up', 'i'); out.push(['i', 'interactive ancestor', name(a)]) } return out })()`
 /** @param {any} a @param {any} b */
 const styleDiff = (a, b) => (a && b ? STYLE_KEYS.filter((p) => !p.startsWith('transition') && a[p] !== b[p]).map((p) => `${p}: ${a[p]} → ${b[p]}`).join('; ') : '')
 
@@ -529,9 +531,19 @@ export async function states(run, n, name) {
     const again = () => evaluate(c.send, probe('controls', false, k.n, ref))
     await c.send('DOM.enable')
     await c.send('CSS.enable')
+    // C3: the document is fetched once: DOM.getDocument discards every node id, and a pseudo-state
+    // forced on a discarded id can no longer be cleared (it stayed on, piling hover onto focus)
+    let rootId = 0
     const nodeOf = async (selector) => {
-      const { root } = await c.send('DOM.getDocument', { depth: 0 })
-      return (await c.send('DOM.querySelector', { nodeId: root.nodeId, selector })).nodeId
+      for (let i = 0; i < 2; i++) {
+        if (!rootId) rootId = (await c.send('DOM.getDocument', { depth: 0 })).root.nodeId
+        try {
+          return (await c.send('DOM.querySelector', { nodeId: rootId, selector })).nodeId
+        } catch {
+          rootId = 0 // the document changed (a navigation): fetch it again
+        }
+      }
+      return 0
     }
     const force = async (selector, classes) => {
       const nodeId = await nodeOf(selector)
@@ -574,26 +586,33 @@ export async function states(run, n, name) {
         continue
       }
       let diff = styleDiff(rest, style)
-      // R-12: no change on the element itself: try its parent and nearest interactive ancestor, the
-      // way a real pointer hovers every ancestor too, and say where the style sits
-      if (!diff && s !== 'focus-visible') {
-        for (const [role, label] of await evaluate(c.send, MARK_UP(k.n))) {
-          const up = `[data-taste-up="${role}"]`
+      // R-12, C3: no change on the element itself: try up to 3 ancestors and the nearest interactive
+      // one, the way a real pointer hovers every ancestor too (for focus, a wrapper's :focus-within),
+      // and say where the style sits
+      if (!diff) {
+        for (const [key, role, label] of await evaluate(c.send, MARK_UP(k.n))) {
+          const up = `[data-taste-up="${key}"]`
+          // the ancestor at rest is read with the control at rest too: a forced :focus already lights
+          // its ancestors' :focus-within
+          await force(me, [])
+          await sleep(100)
           const upRest = await evaluate(c.send, STYLE_AT(up))
-          if (!(await force(up, classes))) continue
+          await force(me, classes)
+          if (!(await force(up, s === 'focus-visible' ? ['focus-within'] : classes))) continue
           await sleep(400)
           const own = styleDiff(upRest, await evaluate(c.send, STYLE_AT(up)))
           const mine = styleDiff(rest, await evaluate(c.send, STYLE_AT(me)))
           if (own || mine) {
             await shoot(f)
-            diff = [own && `on the ${role} ${clean(label, 60)}: ${own}`, mine && `the ${role} ${clean(label, 60)}'s :${s} changes this control: ${mine}`].filter(Boolean).join('; ')
+            const pseudo = s === 'focus-visible' ? 'focus-within' : s
+            diff = [own && `on the ${role} ${clean(label, 60)}${s === 'focus-visible' ? ' (:focus-within)' : ''}: ${own}`, mine && `the ${role} ${clean(label, 60)}'s :${pseudo} changes this control: ${mine}`].filter(Boolean).join('; ')
           }
           await force(up, [])
           if (diff) break
         }
         await evaluate(c.send, `document.querySelectorAll('[data-taste-up]').forEach((e) => e.removeAttribute('data-taste-up'))`)
       }
-      out.push(`${s}: ${f}\n   ${diff || (s === 'focus-visible' ? 'no change on the element itself' : 'no change on the element, its parent or its nearest interactive ancestor')}`)
+      out.push(`${s}: ${f}\n   ${diff || (s === 'focus-visible' ? 'no change on the element or the :focus-within of its 3 nearest ancestors' : 'no change on the element, its 3 nearest ancestors or its nearest interactive ancestor')}`)
     }
     await force(me, [])
     const md = `# ${clean(k.kind, CAP.role)} ${lab(k.label)}\n${clean(await evaluate(c.send, 'location.href'), CAP.url)}\n\n` + out.join('\n') + '\n'

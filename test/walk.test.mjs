@@ -364,3 +364,33 @@ describe('C1 / C2 / C4 / C6: what elements.json records', { skip: needsChrome },
     for (const l of ['Zero size', 'Hidden away', 'Transparent', 'Inside transparent', 'Clipped off', 'Covered up']) assert.ok(!labels.includes(l), `C6: ${l} recorded`) // C6
   })
 })
+
+describe('C3: states finds a hover 3 levels up and a focus ring on a wrapper', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-deep-'), 'run')
+  const r = {}
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/deep-hover.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    const look = await explore(['look', run], env)
+    const n = (label) => look.out.match(new RegExp(`^\\[(\\d+)\\] \\S+ "${label}"`, 'm'))[1]
+    r.deep = await explore(['states', run, n('Deep link'), 'deep'], env)
+    r.field = await explore(['states', run, n('Project name'), 'field'], env)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('C3: a row hover 3 levels above the control is reported on that ancestor', () => {
+    assert.equal(r.deep.code, 0, r.deep.err)
+    assert.match(r.deep.out, /^hover: .*\n {3}on the ancestor 3 levels up div\.row: backgroundColor: rgba\(0, 0, 0, 0\) → rgb\(234, 238, 242\)/m) // C3
+  })
+
+  test('C3: a focus ring drawn by a wrapper\'s :focus-within is reported on the wrapper', () => {
+    assert.equal(r.field.code, 0, r.field.err)
+    assert.match(r.field.out, /^focus-visible: .*\n {3}on the parent div\.field \(:focus-within\): [^\n]*boxShadow: none → rgb\(84, 174, 255\) 0px 0px 0px 2px/m) // C3
+  })
+})
