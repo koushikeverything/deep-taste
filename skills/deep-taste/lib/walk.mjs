@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { evaluate, screenshot, sleep, timeout } from './chrome.mjs'
 import { digestMarkdown } from './digest-format.mjs'
 import { DIGEST, SETTLE, probe } from './page.mjs'
-import { describe, navigate, pageState, pageTargets, saveSession, settle, withTab } from './session.mjs'
+import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, saveSession, settle, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
 
 /** @typedef {import('./session.mjs').Tab} Tab */
@@ -59,7 +59,8 @@ export async function look(run, all) {
     const r = await c.send('Page.captureScreenshot', { format: 'png' })
     writeFileSync(png, Buffer.from(r.data, 'base64'))
     await evaluate(c.send, probe('overlay', null))
-    console.log(describe(full, login))
+    console.log(describe(full, login, c.s.mode))
+    if (login.wall && c.s.mode === 'headless') process.exitCode = 2 // F-14: stop the walk here
     console.log(`Viewport ${full.vw}×${full.vh} (screenshot at ${full.dpr}×) · scrolled ${full.scroll[0]} of ${full.scroll[1]}px`)
     console.log(`\nControls (⚠ = changes real data: ask the user before --ok; 🔒 = the user types it):`)
     for (const k of full.list)
@@ -216,16 +217,16 @@ export async function snap(run, name, o) {
   await withTab(run, async (c) => {
     const wall = await evaluate(c.send, probe('loginState'))
     if (/identity provider|refused/.test(wall.signals.join(' '))) throw new Error(`This is the identity provider's page (${new URL(wall.url).hostname}), not the product: nothing to snap here.`)
+    if (wall.wall && c.s.mode === 'headless') throw new Error(hiddenWall(wall))
     const st = await evaluate(c.send, probe('controls', false))
     const still = o.still || st.open.length > 0
     if (o.theme) {
       await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: o.theme }] })
       await sleep(700)
     }
-    if (!still) {
-      await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
-      await sleep(800)
-    }
+    // R-02: always the same viewport, whatever the window (a no-op where withTab already pinned it)
+    await c.send('Emulation.setDeviceMetricsOverride', DESKTOP)
+    if (!still) await sleep(800)
     const files = []
     const height = still ? 0 : await evaluate(c.send, SETTLE)
     if (!still && height > 940) {
@@ -248,7 +249,7 @@ export async function snap(run, name, o) {
     const hovers = still ? [] : await hoverShots(c.send, dir)
     if (o.phone) {
       const { userAgent } = await c.raw('Browser.getVersion')
-      await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
+      await c.send('Emulation.setDeviceMetricsOverride', PHONE)
       await c.send('Emulation.setTouchEmulationEnabled', { enabled: true })
       await c.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' })
       const loaded = c.events('Page.loadEventFired')
@@ -261,7 +262,7 @@ export async function snap(run, name, o) {
         await screenshot(c.send, f, { x: 0, y: i * 844, width: 390, height: Math.min(844, mh - i * 844) })
         files.push(f)
       }
-      await c.send('Emulation.clearDeviceMetricsOverride')
+      await c.send('Emulation.setDeviceMetricsOverride', DESKTOP)
       await c.send('Emulation.setTouchEmulationEnabled', { enabled: false })
       await c.send('Emulation.setUserAgentOverride', { userAgent })
       const back = c.events('Page.loadEventFired')
@@ -282,6 +283,11 @@ export async function states(run, n, name) {
   const dir = join(run, 'states', slug(name || `control-${n}`))
   mkdirSync(dir, { recursive: true })
   await withTab(run, async (c) => {
+    await c.send('Emulation.setDeviceMetricsOverride', DESKTOP) // R-02: even in the sign-in window
+    if (c.s.mode === 'headless') {
+      const wall = await evaluate(c.send, probe('loginState'))
+      if (wall.wall) throw new Error(hiddenWall(wall))
+    }
     const k = await pickControl(c, n)
     await c.send('DOM.enable')
     await c.send('CSS.enable')

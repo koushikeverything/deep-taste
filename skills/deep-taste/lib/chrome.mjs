@@ -116,8 +116,15 @@ export async function withPage(fn) {
 
 /** @param {number} ms */
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-/** @template T @param {Promise<T>} p @param {number} ms @returns {Promise<T | undefined>} */
-export const timeout = (p, ms) => Promise.race([p, sleep(ms).then(() => undefined)])
+/**
+ * p, or undefined after ms. The timer is cleared once p settles, so a CLI command can exit at once
+ * instead of waiting out the rest of it (explore.mjs `go` used to linger 30 s).
+ * @template T @param {Promise<T>} p @param {number} ms @returns {Promise<T | undefined>}
+ */
+export const timeout = (p, ms) => {
+  let t
+  return Promise.race([p, new Promise((r) => (t = setTimeout(() => r(undefined), ms)))]).finally(() => clearTimeout(t))
+}
 
 /** Navigates and waits for load, at most 30 s. @param {Send} send @param {Events} events @param {string} url */
 export async function go(send, events, url) {

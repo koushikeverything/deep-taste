@@ -2,6 +2,9 @@
 // basic.html, served by test/server.mjs and taken through `node explore.mjs`, gives the digest.json
 // and the snap output that the unsplit explore.mjs gave (recorded at commit 5524524 into
 // test/baseline/walk-*; the server's origin and the run folder are normalised).
+// Since U3 the snap runs headless and the baseline came from the visible window the unsplit
+// explore.mjs opened: equality here is also A-02's "headless measures like a visible window" on
+// this fixture.
 // Record again (only when a change to the outputs is intended): DEEP_TASTE_RECORD_WALK=1.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -49,8 +52,11 @@ test('D9 / U2: snap prints what the unsplit explore.mjs printed', { skip: needsC
   pin('walk-snap.out', norm(snap.out + snap.err))
 })
 
-test('D9 / U2: usage is byte-identical', () => {
+test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on open and `status <run>`', () => {
   const r = spawnSync(process.execPath, [E], { encoding: 'utf8' })
   assert.equal(r.status, 0)
-  pin('walk-usage.out', r.stdout)
+  const before = readFileSync(join(BASE, 'walk-usage.out'), 'utf8')
+  const expected = before.replace('open <url> <run> [--fresh] | login <run> [--timeout 600] | ', 'open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | ')
+  assert.notEqual(expected, before)
+  assert.equal(r.stdout, expected)
 })

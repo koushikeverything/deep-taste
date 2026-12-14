@@ -1,10 +1,13 @@
 // @ts-check
-// Drives a real, visible Chrome through a whole product the way a person would, and measures every
-// state it reaches with the same probes as measure.mjs. Node 22+ (built-in WebSocket) and Chrome,
+// Drives a real Chrome through a whole product the way a person would, and measures every state it
+// reaches with the same probes as measure.mjs. The walk runs hidden (headless); a small window shows
+// only for signing in (R-02, lib/session.mjs). Node 22+ (built-in WebSocket) and Chrome,
 // Chromium, Edge or Brave.
 //
-//   node explore.mjs open    <url> <run> [--fresh]         a visible Chrome window with its own saved profile
-//   node explore.mjs login   <run> [--timeout 600]         wait while the user signs in in that window
+//   node explore.mjs open    <url> <run> [--fresh] [--show]   Chrome with its own saved profile: hidden, a small
+//                                                          sign-in window on a login wall; --show keeps a visible window
+//   node explore.mjs login   <run> [--timeout 600]         wait while the user signs in in that window, then hide it
+//   node explore.mjs status  <run>                         headless, visible-signin, visible or fallback; signed in or not
 //   node explore.mjs look    <run> [--all]                 where we are: numbered controls + look.png
 //   node explore.mjs click   <run> <n|"text"> [--ok]       a real mouse click on control n (or by its label)
 //   node explore.mjs type    <run> <n> <text> [--enter] [--ok]   type into a field (never secrets)
@@ -33,11 +36,11 @@
 import { resolve } from 'node:path'
 import { sitemap } from './lib/docs.mjs'
 import { merge } from './lib/merge.mjs'
-import { close, login, open } from './lib/session.mjs'
+import { close, login, open, status } from './lib/session.mjs'
 import { click, go, hover, key, links, look, scroll, snap, states, type } from './lib/walk.mjs'
 
 const argv = process.argv.slice(2)
-const flags = new Set(['ok', 'all', 'still', 'phone', 'fresh', 'forget', 'enter'])
+const flags = new Set(['ok', 'all', 'still', 'phone', 'fresh', 'forget', 'enter', 'show'])
 const opts = {}
 const pos = []
 for (let i = 0; i < argv.length; i++) {
@@ -50,10 +53,11 @@ for (let i = 0; i < argv.length; i++) {
 }
 const [cmd, a, b, c] = pos
 const run = (p) => resolve(p)
-const usage = `node explore.mjs open <url> <run> [--fresh] | login <run> [--timeout 600] | look <run> [--all] | click <run> <n|"text"> [--ok] | type <run> <n> <text> [--enter] [--ok] | key <run> <combo> [--ok] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> | snap <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | sitemap <url> [out.json] [--max 3000] | merge <run> | close <run> [--forget]`
+const usage = `node explore.mjs open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok] | type <run> <n> <text> [--enter] [--ok] | key <run> <combo> [--ok] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> | snap <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | sitemap <url> [out.json] [--max 3000] | merge <run> | close <run> [--forget]`
 try {
-  if (cmd === 'open' && a && b) await open(a, run(b), opts.fresh)
+  if (cmd === 'open' && a && b) await open(a, run(b), opts.fresh, { show: opts.show })
   else if (cmd === 'login' && a) await login(run(a), Number(opts.timeout ?? 600))
+  else if (cmd === 'status' && a) await status(run(a))
   else if (cmd === 'look' && a) await look(run(a), opts.all)
   else if (cmd === 'click' && a && b) await click(run(a), b, opts.ok)
   else if (cmd === 'type' && a && b && c !== undefined) await type(run(a), b, c, opts.enter, opts.ok)

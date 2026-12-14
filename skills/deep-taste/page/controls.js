@@ -1,6 +1,6 @@
 // @ts-check
 // Runs in the page, not in Node: the probes explore.mjs uses to read and drive a screen.
-//   loginState()            is this a sign-in wall, and why
+//   loginState()            is this a sign-in wall or a bot check, and why
 //   controls(all, only)     the numbered controls a person could use now (marks them data-taste-ref)
 //   overlay(list)           numbered boxes over those controls for look.png (null removes them)
 //   refInfo(n)              where control n is, scrolled into view
@@ -22,7 +22,14 @@
     const idp = /(accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com|okta\.com|auth0\.com|appleid\.apple\.com|onelogin\.com|clerk\.accounts|workos\.com|\/login\/oauth)/i.test(location.href)
     const rejected = /accounts\.google\.com\/.*\/rejected|signin\/rejected/i.test(location.href)
     const signals = [rejected && 'Google refused this browser (it blocks automated windows): sign in with email, or use a browser tool this session has', pw && 'password field', otp && 'one-time code field', path && 'sign-in address', idp && 'identity provider'].filter(Boolean)
-    return { wall: signals.length > 0, signals, url: location.href, title: document.title }
+    // A bot or challenge wall (R-02 fallback), kept simple: an interstitial title, a known challenge
+    // element, or a short page asking to prove you are human. Only detected, never answered.
+    const ctitle = /^(just a moment|attention required|access denied|verify you are human|are you a robot|security check|checking your browser|one more step|pardon our interruption)\b/i.test(document.title.trim())
+    const cel = !!document.querySelector('#challenge-form, #challenge-running, #cf-challenge-running, iframe[src*="challenges.cloudflare.com"], #px-captcha')
+    const text = document.body ? document.body.innerText : ''
+    const ctext = text.length < 3000 && /verify (that )?you are (a )?human|unusual traffic from your|enable javascript and cookies to continue|checking if the site connection is secure/i.test(text)
+    const challenge = [ctitle && 'challenge page title', cel && 'challenge element', ctext && 'asks to prove you are human'].filter(Boolean)
+    return { wall: signals.length > 0, signals, challenge, url: location.href, title: document.title }
   }
 
   // all: off-screen too. only: describe control n as numbered by the last look, renumbering nothing.
