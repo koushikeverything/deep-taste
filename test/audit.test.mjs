@@ -114,3 +114,33 @@ test('R-04: a dismissed ● value is neither unused nor contradicted', async () 
   assert.ok(!a.problems.some((p) => /radii above 12/.test(p)), a.problems.join('\n')) // R-04: dismissal acknowledges the value
   assert.ok(!a.warnings.some((w) => /radius 9999px/.test(w)), a.warnings.join('\n'))
 })
+
+test('T6: leaks() names where an email, an account label or a URL id appears, never the value', async () => {
+  const { leaks } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const html = '<body><!--\nRules: - a 1\n-->\n<template id="side-nav" data-name="Side nav"><a>Inbox</a><a>Acme Rockets</a></template>\n<template id="card" data-name="Card"><p>ana.lopez@acme.io</p><p>Team 9012345</p><p>#123456</p></template>\n<style>.x{content:"Acme Rockets"}</style>'
+  const got = leaks({ files: [{ name: 'index.html', text: html }, { name: 'coverage.md', text: '- Sidebar · skipped: Acme Rockets only\n- mail: support@example.com\n' }], labels: ['Inbox', 'Acme Rockets', 'Settings', '12'], urls: ['https://app.acme.io/9012345/v/li/abc'] })
+  assert.ok(got.includes("A label from the user's account appears in piece side-nav (index.html): replace it with neutral sample text."), got.join('\n')) // T6: account label, located by piece
+  assert.ok(got.includes("A label from the user's account appears in coverage.md line 1: replace it with neutral sample text."), got.join('\n')) // T6: coverage.md, by line
+  assert.ok(got.some((g) => /^An email address appears in piece card \(index\.html\)/.test(g)), got.join('\n')) // T6: email-shaped string
+  assert.ok(got.some((g) => /^An id from a snapped URL \(a run of 7 digits\) appears in piece card/.test(g)), got.join('\n')) // T6: 6+ digit run from snaps.jsonl
+  assert.equal(got.length, 4, got.join('\n')) // T6: stock words (Inbox, Settings), example.com, a hex colour and <style> text are not leaks
+  for (const g of got) assert.doesNotMatch(g, /Acme Rockets|ana\.lopez|9012345/) // T6: the location, never the value
+  assert.deepEqual(leaks({ files: [{ name: 'index.html', text: html }], labels: ['Acme Rockets'], publicWords: ['Acme Rockets launch guide'] }).filter((g) => /label/.test(g)), []) // T6: words from the product's public help are not the user's
+})
+
+test('T6: M check --run fails, exit 1, when the canvas carries a label from the run', { skip: needsChrome }, () => {
+  const r = run()
+  mkdirSync(join(r, 'snaps', '01-home'), { recursive: true })
+  writeFileSync(join(r, 'snaps', '01-home', 'elements.json'), JSON.stringify([{ kind: 'link', label: 'Faithful Rockets Workspace', box: [0, 0, 10, 10] }]))
+  writeFileSync(join(r, 'snaps.jsonl'), JSON.stringify({ url: 'https://app.acme.io/48151623/home' }) + '\n')
+  const dir = tmp('dt-leak-')
+  const html = readFileSync(canvas('canvas-audit-ok'), 'utf8').replace(/<\/template>/, '<p>Faithful Rockets Workspace · 48151623</p></template>')
+  writeFileSync(join(dir, 'index.html'), html)
+  copyFileSync(join(FIX, 'canvas-audit-ok', 'canvas.js'), join(dir, 'canvas.js'))
+  const out = m(['check', join(dir, 'index.html'), tmp(), '--run', r])
+  assert.equal(out.code, 1, out.out + out.err) // T6: exit 1
+  const got = problems(out.out)
+  assert.ok(got.some((g) => /^A label from the user's account appears in piece /.test(g)), got.join('\n')) // T6
+  assert.ok(got.some((g) => /^An id from a snapped URL \(a run of 8 digits\) appears in piece /.test(g)), got.join('\n')) // T6
+  for (const g of got) assert.doesNotMatch(g, /Faithful Rockets Workspace|48151623/) // T6: never the value
+})

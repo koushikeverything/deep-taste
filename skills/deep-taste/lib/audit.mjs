@@ -449,3 +449,60 @@ export function canvasChecks({ html, dir }) {
   for (const [label, m] of /** @type {[string, Map<string, string>][]} */ ([['light', light], ['dark', dark]])) if (m.size > 20) warnings.push(`:root has ${m.size} --taste-* values (${label}); keep each theme to 20: the rest belong in the pieces that use them.`)
   return { warnings }
 }
+
+// ——— T6: nothing from the user's account ships in the canvas ———
+
+// Words every app's chrome uses: a label made only of these is the product's, not the user's
+const STOCK = new Set(
+  ('home inbox settings search projects project docs documents help dashboard overview notifications messages profile account accounts ' +
+    'new create add edit delete remove save cancel close open more menu filter filters sort view views share export import upload download ' +
+    'back next previous done apply reset clear submit send reply forward archive star pin copy move rename duplicate refresh reload ' +
+    'issues issue pull requests pull request code actions wiki security insights discussions packages releases repositories repository ' +
+    'files file folder folders tasks task boards board lists list calendar chat chats team teams members people users user admin billing ' +
+    'plans plan pricing features integrations apps app reports report analytics activity history recent favorites favourites starred ' +
+    'pages page spaces space workspace workspaces templates template trash drafts sent spam all mine assigned mentioned created ' +
+    'open closed merged pending today yesterday tomorrow week month year status priority labels label tags tag comments comment ' +
+    'sign in out up log logout login signup preferences appearance theme light dark system language general privacy notifications ' +
+    'the a an and or of for to in on with by your my me our you it this that is are new untitled loading more less show hide expand collapse ' +
+    'toggle navigation main content sidebar header footer toolbar button link tab tabs panel learn explore discover get started ' +
+    'global breadcrumbs breadcrumb feed stars preview saved branches branch commits commit tags mode command palette jump go then ' +
+    'chat have unread homepage keyboard shortcuts shortcut quick find skip what whats new updates update upgrade invite guide')
+    .split(/\s+/),
+)
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
+const EXAMPLE = /@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|[a-z0-9-]+\.(?:test|example|invalid|localhost))$/i
+
+/**
+ * T6: strings from the user's account in the shipped canvas: an email address, a page label read on
+ * the user's screens (4+ characters, not stock UI words), or a 6+ digit run from a snapped URL (an
+ * account or workspace id). Each problem names where, never the value. Pure.
+ * Words in the product's public help (docs.json titles and sections) count as stock too.
+ * @param {{ files: { name: string, text: string }[], labels?: string[], urls?: string[], publicWords?: string[] }} input
+ * @returns {string[]}
+ */
+export function leaks({ files, labels = [], urls = [], publicWords = [] }) {
+  const pub = new Set(publicWords.flatMap((w) => String(w).toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter(Boolean))
+  const stock = (w) => w.length <= 2 || STOCK.has(w) || pub.has(w) // one- and two-letter keys ("g then d") are not names
+  const own = [...new Set(labels.map((l) => String(l ?? '').replace(/\s+/g, ' ').trim()))].filter((l) => l.length >= 4 && !/^[\d\s.,:/#%+-]+$/.test(l) && !l.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every(stock))
+  const ids = new Set(urls.flatMap((u) => String(u ?? '').match(/\d{6,}/g) ?? []))
+  const out = []
+  for (const f of files) {
+    // where an offset sits: the piece (<template id>) it is in, else the file and line
+    const spans = [...f.text.matchAll(/<template\b([^>]*)>[\s\S]*?<\/template>/gi)].map((m) => ({ from: m.index ?? 0, to: (m.index ?? 0) + m[0].length, id: attr(m[1], 'id') ?? '?' }))
+    const where = (i) => {
+      const p = spans.find((s) => i >= s.from && i < s.to)
+      return p ? `piece ${p.id} (${f.name})` : `${f.name} line ${f.text.slice(0, i).split('\n').length}`
+    }
+    const said = new Set()
+    const say = (msg) => !said.has(msg) && (said.add(msg), out.push(msg))
+    for (const m of f.text.matchAll(EMAIL)) if (!EXAMPLE.test(m[0])) say(`An email address appears in ${where(m.index ?? 0)}: take it out; the canvas never carries the user's account details.`)
+    // labels are matched in text and attributes, not inside <style> or <script>
+    const prose = f.text.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, (s) => s.replace(/[^\n]/g, ' '))
+    for (const l of own) {
+      const re = new RegExp(`(?<![\\p{L}\\p{N}])${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu')
+      for (const m of prose.matchAll(re)) say(`A label from the user's account appears in ${where(m.index ?? 0)}: replace it with neutral sample text.`)
+    }
+    for (const m of f.text.matchAll(/(?<![\d#A-Za-z])\d{6,}(?!\d)/g)) if (ids.has(m[0])) say(`An id from a snapped URL (a run of ${m[0].length} digits) appears in ${where(m.index ?? 0)}: take it out.`)
+  }
+  return out
+}
