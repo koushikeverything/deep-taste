@@ -80,7 +80,7 @@ describe('hidden-text.html through explore.mjs snap', { skip: needsChrome }, () 
   })
 
   test('A-10: root vars from @media carry the media text; a var() value shows what it resolves to', () => {
-    assert.deepEqual(d.vars, ['--dur: .1s', '--ramp-blue: #0d99ff', '--brand: var(--ramp-blue) (= #0d99ff)', '--dur: 0s  [@media (prefers-reduced-motion: reduce)]']) // A-10
+    assert.deepEqual(d.vars, ['--dur: .1s  [default, no @media]', '--ramp-blue: #0d99ff', '--brand: var(--ramp-blue) (= #0d99ff)', '--dur: 0s  [@media (prefers-reduced-motion: reduce)]']) // A-10; C7: the bare --dur, which also has an @media value, is labelled the default
   })
 
   test('A-10: the largest type style is kept past the 18-row cut', () => {
