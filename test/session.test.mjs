@@ -50,6 +50,9 @@ test('S9 / S10: no file in skills/deep-taste raises a window, hides automation o
     const uses = [...src.matchAll(/setUserAgentOverride/g)].length
     assert.equal(uses, f === 'walk.mjs' ? 2 : 0, `S10: ${f}`)
   }
+  const chrome = readFileSync(join(SKILL, 'lib', 'chrome.mjs'), 'utf8')
+  assert.doesNotMatch(chrome, /Macintosh|Windows NT|X11; Linux/, 'S10: chrome.mjs') // S10: M site's desktop pass never sends a made-up desktop user agent
+  assert.match(chrome, /Browser\.getVersion/, 'S10: chrome.mjs') // S10: it restores the browser's own
   assert.match(readFileSync(join(SKILL, 'lib', 'walk.mjs'), 'utf8'), /if \(o\.phone\) \{[\s\S]*setUserAgentOverride', \{ userAgent: 'Mozilla\/5\.0 \(iPhone[\s\S]*setUserAgentOverride', \{ userAgent \}\)/) // S10: phone UA, then the original back
   // R-10: sRGB in the launch flags; headless is the default window
   const src = readFileSync(join(SKILL, 'lib', 'session.mjs'), 'utf8')

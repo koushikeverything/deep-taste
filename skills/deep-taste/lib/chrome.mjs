@@ -102,6 +102,7 @@ export async function withPage(fn) {
     const first = setTimeout(() => die('did not answer DevTools over a pipe within 30 s'), 30000)
     const { targetId } = await raw('Target.createTarget', { url: 'about:blank' }).finally(() => clearTimeout(first))
     session = (await raw('Target.attachToTarget', { targetId, flatten: true })).sessionId
+    browserUA = (await raw('Browser.getVersion')).userAgent ?? ''
     await send('Page.enable')
     await send('Runtime.enable')
     return await fn(send, events, errors)
@@ -146,14 +147,19 @@ export async function screenshot(send, file, clip, scale = 1) {
   writeFileSync(file, Buffer.from(r.data, 'base64'))
 }
 
-/** @param {Send} send @param {number} width @param {number} height @param {boolean} [mobile] @param {number} [dpr] */
+/** The browser's own user agent, read once per withPage; the desktop viewport puts it back (S10). */
+let browserUA = ''
+
+/**
+ * S10: the phone viewport sends a phone user agent (pages pick their phone layout by it); the
+ * desktop viewport restores the browser's own, never a made-up desktop string.
+ * @param {Send} send @param {number} width @param {number} height @param {boolean} [mobile] @param {number} [dpr]
+ */
 export const viewport = (send, width, height, mobile = false, dpr = 1) =>
   Promise.all([
     send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile }),
     send('Emulation.setTouchEmulationEnabled', { enabled: mobile }),
-    send('Emulation.setUserAgentOverride', {
-      userAgent: mobile
-        ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
-        : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    }),
+    ...(mobile || browserUA
+      ? [send('Emulation.setUserAgentOverride', { userAgent: mobile ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' : browserUA })]
+      : []),
   ])
