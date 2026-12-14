@@ -7,6 +7,7 @@
 // rows and their own screen count are used; an older digest's top-level rows otherwise.
 // Findings are warnings, except a Rules or Avoid line that forbids a ● value: that contradicts
 // the measurement and is a problem.
+import { shellPlaces } from './shellplace.mjs'
 import { readFileSync } from 'node:fs'
 import { blankLayer, color, parseShadow, readTasteVars, splitTop } from './tokens.mjs'
 
@@ -438,14 +439,20 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
   const wordsOf = (x) => String(x ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const named = [...pieces(html).map((p) => p.name), ...coverage.split('\n')].map((l) => ` ${wordsOf(l)} `)
   const has = (line, w) => !!w && line.includes(` ${w} `)
-  for (const s of t.shell) {
+  // P2-7: coverage.md may cite an element by its place ("sidebar row 3", "top bar item 2"; row and item
+  // are one), so it never has to repeat the account's label; the warning names the place, not the label
+  const places = shellPlaces(t.shell)
+  t.shell.forEach((s, i) => {
     const label = wordsOf(s.label)
     const kind = wordsOf(s.kind)
     const some = label.split(' ').filter((w) => w.length >= 3 && !/^\d+$/.test(w))
-    const covered = label ? named.some((l) => has(l, label) || (has(l, kind) && some.some((w) => has(l, w)))) : !kind || named.some((l) => has(l, kind))
-    if (covered) continue
-    warnings.push(`Shell element “${cut(String(s.label ?? s.kind), 50)}” (${s.kind ?? 'shell'}${s.screens ? `, ${s.screens}/${s.N ?? t.N} screens` : ''}) has no piece and no coverage.md line: draw it, or say in coverage.md why not.`)
-  }
+    const place = places[i]
+    const cites = [place, place.replace(/ (row|item) /, (m, w) => ` ${w === 'row' ? 'item' : 'row'} `)]
+    const covered = named.some((l) => cites.some((c) => has(l, c))) || (label ? named.some((l) => has(l, label) || (has(l, kind) && some.some((w) => has(l, w)))) : !kind || named.some((l) => has(l, kind)))
+    if (covered) return
+    const b = Array.isArray(s.box) ? s.box : null
+    warnings.push(`Shell element ${place} (${cut(String(s.kind ?? 'shell'), 30)}${s.screens ? `, ${s.screens}/${s.N ?? t.N} screens` : ''}${b ? `, box ${b[0]},${b[1]} ${b[2]}×${b[3]}` : ''}) has no piece and no coverage.md line: draw it, or cite it in coverage.md by its place ("${place} · skipped: …") and say why not.`)
+  })
   return { problems, warnings }
 }
 

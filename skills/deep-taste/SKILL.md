@@ -198,7 +198,8 @@ the set and licence in `coverage.md`; otherwise draw your own in the measured st
 product's logo.
 
 **The persistent shell** (the app digest's "Persistent shell": sidebar rows and footer, account
-row, banners, badges, view bars) gets pieces, or a `coverage.md` line saying why not.
+row, banners, badges, view bars) gets pieces, or a `coverage.md` line saying why not. Cite an
+element by the place the digest gives it ("sidebar row 3 · skipped: …"), never by its label.
 
 **At most one `Layout · …` piece**, wider than 720 only if the rhythm needs it. No other piece is
 a section or a page. Whole product: up to three, one per distinct shell (the app's sidebar

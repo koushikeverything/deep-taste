@@ -146,7 +146,8 @@ and Dark sections.
 - **○ (on one screen)** is a local choice or a state.
 - **"Dark only"** lists every dark value in full.
 - **"Persistent shell"** lists the elements on most screens (sidebar rows and footers, account
-  rows, banners, badges). Each needs a piece or a `coverage.md` line.
+  rows, banners, badges), each with its place ("sidebar row 3", "top bar item 2"). Each needs a
+  piece or a `coverage.md` line that cites that place, not the label.
 - **"Icons"** ranks icon styles and the icon sets found.
 
 Then run `E close R`. Ask the user whether to keep the saved sign-in for next time; if not, run

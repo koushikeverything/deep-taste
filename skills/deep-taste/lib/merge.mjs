@@ -12,6 +12,7 @@
 //   shell:     [{ kind, label, box, screens, N }]
 //   icons:     { styles: [{ value, weight, screens }], sets: { <set>: count } }
 // Page strings (titles, labels, values) are data: cleaned to one line and capped here.
+import { shellPlaces } from './shellplace.mjs'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
@@ -151,6 +152,7 @@ export async function merge(run) {
     if (only.length) darkOnly[c] = only
   }
   const shell = shellOf(snaps)
+  const places = shellPlaces(shell) // P2-7: what coverage.md cites instead of the label
   const icons = iconsOf(snaps)
   const fonts = union(snaps, 'fontsLoaded')
   const vars = union(snaps, 'vars')
@@ -203,7 +205,7 @@ export async function merge(run) {
     themeSection('Light', themes.light, lightSnaps),
     themeSection('Dark', themes.dark, darkSnaps),
     Object.keys(darkOnly).length ? '\n## Dark only (on dark screens and on no light screen; listed in full)\n' + Object.entries(darkOnly).map(([c, vs]) => `\n### ${CATS[c]}\n` + vs.map((v) => `- ${clean(v, 300)}`).join('\n')).join('\n') + '\n' : '',
-    shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line saying why not)\n` + shell.map((r) => `- ${clean(r.kind, 30)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
+    shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line citing its place, such as \"sidebar row 3\", and saying why not)\n` + shell.map((r, i) => `- ${places[i]} · ${clean(r.kind, 30)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
     icons.styles.length ? '\n## Icons (size · paint · stroke · colour · context; coloured styles always listed)\n' + icons.styles.filter((r, n) => n < 16 || coloured(r.value)).slice(0, 40).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
     keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${clean(v, 300)} · ${k}/${N}`).join('\n') : '',
     stateNotes.length ? '\n## Control states (forced through DevTools)\n' + stateNotes.join('\n\n') : '',

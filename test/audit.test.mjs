@@ -55,7 +55,9 @@ test('A-05 (R-05): with a dark block, a piece whose literal colour has no dark r
 })
 
 test('A-08 (R-08): a shell element no piece or coverage.md line names is a warning', { skip: needsChrome }, () => {
-  assert.ok(warnings(checkBad().out).some((g) => /^Shell element “Account” \(sidebar-footer, 4\/4 screens\) has no piece and no coverage\.md line/.test(g))) // A-08
+  const got = warnings(checkBad().out)
+  assert.ok(got.some((g) => /^Shell element sidebar row 1 \(sidebar-footer, 4\/4 screens, box 0,852 240×48\) has no piece and no coverage\.md line/.test(g)), got.join('\n')) // A-08, P2-7: by place
+  assert.ok(!got.some((g) => /^Shell element .*Account/.test(g))) // P2-7: never the shell label
 })
 
 test('R-04: more than 20 --taste-* values in a theme block is a warning', { skip: needsChrome }, () => {
@@ -183,17 +185,32 @@ test('T6 / P2-6: a canvas with a Screens: line and no run to check it against fa
   assert.ok(problems(out.out).some((g) => /^The header has a Screens: line \(an app capture\) but there is no run to check it against: run check again with --run <R>/.test(g)), out.out) // P2-6
 })
 
+test('R-08 / T6 / P2-7: coverage.md citing "sidebar row 1" covers the shell element, and the account label never has to appear', { skip: needsChrome }, () => {
+  const r = run((d) => ({ ...d, shell: [{ ...d.shell[0], label: 'Faithful Rockets Workspace' }] }))
+  const dir = tmp('dt-shell-')
+  const html = readFileSync(canvas('canvas-audit-ok'), 'utf8').replace(/<template id="shell-account"[\s\S]*?<\/template>\n?/, '')
+  writeFileSync(join(dir, 'index.html'), html)
+  copyFileSync(join(FIX, 'canvas-audit-ok', 'canvas.js'), join(dir, 'canvas.js'))
+  writeFileSync(join(dir, 'coverage.md'), '- sidebar row 1 · skipped: the account switcher shows the user\'s workspace name\n')
+  const out = m(['check', join(dir, 'index.html'), tmp(), '--run', r])
+  assert.ok(!warnings(out.out).some((g) => /^Shell element/.test(g)), out.out) // P2-7: R-08 is satisfied by the place
+  assert.ok(!problems(out.out).some((g) => /label from the user's account/.test(g)), out.out) // T6: no label in the canvas
+  assert.equal(out.code, 0, out.out + out.err) // R-08 / T6 / P2-7: both checks pass together
+})
+
 test('B4: a shell element is covered by its label, not by its kind alone', async () => {
   const { audit, loadDigest } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
   const base = JSON.parse(readFileSync(join(FIX, 'app-digest-audit.json'), 'utf8'))
   const f = join(tmp('dt-b4-'), 'app-digest.json')
-  writeFileSync(f, JSON.stringify({ ...base, shell: [{ kind: 'button', label: 'Inbox', box: [0, 0, 40, 40], screens: 4, N: 4 }, { kind: 'link', label: 'Pull requests', box: [0, 0, 40, 40], screens: 4, N: 4 }, { kind: 'nav', label: '', box: [0, 0, 240, 900], screens: 4, N: 4 }] }))
+  writeFileSync(f, JSON.stringify({ ...base, shell: [{ kind: 'button', label: 'Inbox', box: [0, 100, 240, 32], screens: 4, N: 4 }, { kind: 'link', label: 'Pull requests', box: [0, 140, 240, 32], screens: 4, N: 4 }, { kind: 'nav', label: '', box: [0, 0, 240, 900], screens: 4, N: 4 }] }))
   const html = '<body><!--\nRules: - a 1\n-->\n<template id="b" data-name="Button · primary"><button>Go</button></template>\n<template id="n" data-name="Side nav"><nav></nav></template>'
   const shellWarn = (cov) => audit({ html, digest: loadDigest(f), coverage: cov }).warnings.filter((w) => w.startsWith('Shell element'))
   const w = shellWarn('')
-  assert.ok(w.some((x) => x.startsWith('Shell element “Inbox”')), w.join('\n')) // B4: "Button · primary" does NOT cover shell button "Inbox"
-  assert.ok(w.some((x) => x.startsWith('Shell element “Pull requests”')), w.join('\n'))
-  assert.ok(!w.some((x) => /“nav”/.test(x)), w.join('\n')) // B4: a nameless element matches on its kind
+  assert.ok(w.some((x) => x.startsWith('Shell element sidebar row 1 (button')), w.join('\n')) // B4: "Button · primary" does NOT cover shell button "Inbox" (P2-7: named by place)
+  assert.ok(w.some((x) => x.startsWith('Shell element sidebar row 2 (link')), w.join('\n'))
+  assert.ok(!w.some((x) => /\(nav/.test(x)), w.join('\n')) // B4: a nameless element matches on its kind
+  assert.ok(!w.some((x) => /Inbox|Pull requests/.test(x)), w.join('\n')) // P2-7: the warning never prints a shell label
+  assert.deepEqual(shellWarn('- sidebar row 1 · skipped: the account inbox\n- Sidebar item 2: drawn in Side nav'), []) // P2-7: a place covers it; row and item are one
   const w2 = shellWarn('- link Pull · skipped: in the repo header piece\n- Inbox: drawn in Side nav')
   assert.deepEqual(w2, []) // B4: the label, or the kind with a word of the label, covers it
 })

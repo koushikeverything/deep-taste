@@ -119,7 +119,7 @@ describe('merge of 3 light and 2 dark snaps', () => {
     assert.ok(d.shell.some((r) => r.label === 'Inbox 3' && r.screens === 5)) // R-08: "Inbox 3", "Inbox 12" and "Inbox 4" match (counters generalised)
     assert.ok(!d.shell.some((r) => r.label === 'Upgrade your plan')) // R-08: 3 of 5 overall, but 1 of 3 light
     assert.ok(!d.shell.some((r) => r.kind === 'main')) // R-08: main is content, not shell
-    assert.match(section('Persistent shell'), /- button "Settings and help" · box 8,852 224×40 · 4\/5 screens/) // A-08
+    assert.match(section('Persistent shell'), /- sidebar row \d+ · button "Settings and help" · box 8,852 224×40 · 4\/5 screens/) // A-08, P2-7: with the place coverage.md cites
   })
 
   test('R-07: icon styles are ranked across snaps, sets summed', () => {
