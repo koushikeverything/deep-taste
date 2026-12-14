@@ -220,6 +220,18 @@ describe('P1-2 / P2-3: keys.html, keyboard toggles and single-key shortcuts', { 
     assert.match(titleOf(after.out), /plan a/) // P1-2: Plan A is still the one chosen
   })
 
+  test('S1 / P2-3: a printable key with no text field focused is refused without --ok; / ? Escape and arrows are not', async () => {
+    for (const k of ['e', 'Shift+E', '#']) {
+      const r = await explore(['key', run, k], env)
+      assert.equal(r.code, 1, k) // P2-3: a single-key shortcut
+      assert.match(r.err, /with no text field focused is a single-key shortcut/, k) // P2-3
+    }
+    const after = await explore(['look', run], env)
+    assert.match(titleOf(after.out), /e 0$/) // P2-3: the page never saw the e
+    await explore(['key', run, 'Escape'], env) // leaves focus where it is
+    for (const k of ['Escape', '/', 'PageDown', 'Home']) assert.equal((await explore(['key', run, k], env)).code, 0, k) // P2-3: allowed
+  })
+
   test('S1 / P1-2: Space on a checkbox in a filter group is a view change and goes through', async () => {
     assert.equal((await explore(['key', run, 'Tab'], env)).code, 0)
     const r = await explore(['key', run, 'Space'], env)

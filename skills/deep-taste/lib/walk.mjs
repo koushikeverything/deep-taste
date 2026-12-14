@@ -309,6 +309,12 @@ export async function key(run, combo, ok) {
       throw new Error(`${combo} on ${lab(f.label || f.tag)} changes its value (a toggle, select, slider, option or radio group), like clicking it. Ask the user first; with their yes to this exact action, run again with --ok.`)
     if ((name === 'Enter' || name === 'Space') && f.writes && !ok && !/\+/.test(combo))
       throw new Error(`${name} on ${lab(f.label || f.tag)} clicks it, and it looks like it changes real data. Ask the user first; with their yes to this exact action, run again with --ok.`)
+    // P2-3: a printable character outside a text field is a single-key shortcut (e archives, # deletes
+    // in some apps): refused without --ok. / and ? (search, help) are allowed, as are Escape, Tab,
+    // arrows, PageUp/PageDown, Home and End, which are not characters.
+    const mods = combo.split('+').slice(0, -1).map((m) => m.toLowerCase())
+    if (name.length === 1 && !/^[/?]$/.test(name) && !f.editable && !ok && !mods.some((m) => m !== 'shift'))
+      throw new Error(`${quote(combo, 20)} with no text field focused is a single-key shortcut, which may change real data (archive, delete, assign…). Ask the user first; with their yes to this exact key, run again with --ok.`)
     const want = canonKey(combo)
     const owner = (await evaluate(c.send, probe('controls', true))).list.find((k) => (k.keys || []).includes(want))
     if (owner?.writes && !ok) throw new Error(`${combo} is the shortcut of ${lab(owner.label)}, which looks like it changes real data. Ask the user first; with their yes to this exact action, run again with --ok.`)
