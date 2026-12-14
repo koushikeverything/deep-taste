@@ -35,6 +35,7 @@ import { CLASSIFY, decide } from './classify.mjs'
 import { sameSite } from './hosts.mjs'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 import { CONSENT, probe } from './page.mjs'
+import { goCheck, readRefs } from './urlguard.mjs'
 
 /** @typedef {import('./chrome.mjs').Send} Send */
 /**
@@ -399,10 +400,15 @@ const toProduct = (run, url) =>
     return { ...ps, note: `The saved profile landed on the marketing site (${clean(page.url, 300)}). Tried the product's ${target === v.appUrl ? 'app' : 'sign-in'} URL once: ${clean(target, 300)}, now at ${clean(ps.st.url, 300)}.` }
   })
 
-/** @param {string} url @param {string} run @param {boolean} [fresh] @param {{ show?: boolean }} [o] */
-export async function open(url, run, fresh, { show = false } = {}) {
+/** @param {string} url @param {string} run @param {boolean} [fresh] @param {{ show?: boolean, ok?: boolean }} [o] */
+export async function open(url, run, fresh, { show = false, ok = false } = {}) {
   mkdirSync(run, { recursive: true })
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url
+  // P2-2: open is a go too: never a ⚠ control's link (the run's latest look) or a write path without
+  // --ok, live session or fresh launch, checked before anything is requested
+  const g = goCheck(url, Object.values(readRefs(run)))
+  if (g.refuse === 'scheme') throw new Error(g.why)
+  if (g.refuse && !ok) throw new Error(`${g.why} Ask the user first; with their yes to this exact page, run again with --ok. Never open the link of a control look flagged ⚠ to get around the guard.`)
   const host = new URL(url).hostname.replace(/^www\./, '')
   if (existsSync(sessionFile(run))) {
     try {

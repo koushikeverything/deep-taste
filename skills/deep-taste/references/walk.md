@@ -110,7 +110,7 @@ The loop, one map row at a time, in map order:
 2. Act like a user: `E click R <n>` (or `"Label"`), `E type R <n> "text"`, `E key R Escape`,
    `E hover R <n>`, `E scroll R down` (`--in <n>` for a panel), `E go R <url|back>`.
    - If `click` says "no visible change", nothing happened. Try another way in, such as a link's
-     URL with `E go`. Never `go` to the URL of a control `E` refused: a refusal stands until the
+     URL with `E go`. Never `go` or `open` the URL of a control `E` refused: a refusal stands until the
      user says yes, and then the command takes `--ok`.
 3. A new layout, component or state gets `E snap R "<area · state>"`. It writes:
    - `desktop-N.png`, always 1440×900 at 1×;

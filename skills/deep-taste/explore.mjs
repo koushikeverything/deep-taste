@@ -4,7 +4,7 @@
 // only for signing in (R-02, lib/session.mjs). Node 22+ (built-in WebSocket) and Chrome,
 // Chromium, Edge or Brave.
 //
-//   node explore.mjs open    <url> <run> [--fresh] [--show]   Chrome with its own saved profile: hidden, a small
+//   node explore.mjs open    <url> <run> [--fresh] [--show] [--ok]   Chrome with its own saved profile: hidden, a small
 //                                                          sign-in window on a login wall; --show keeps a visible window
 //   node explore.mjs login   <run> [--timeout 600]         wait while the user signs in in that window, then hide it
 //   node explore.mjs status  <run>                         headless, visible-signin, visible or fallback; signed in or not
@@ -120,13 +120,13 @@ for (let i = 0; i < argv.length; i++) {
 const [cmd, a, b, c] = pos
 // close and status only read the run, and close must always be able to end its Chrome
 const run = (p) => (cmd === 'close' || cmd === 'status' ? resolve(expandHome(p)) : runPath(p))
-const usage = `node explore.mjs open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok] | type <run> <n> <text> [--enter] [--ok] | key <run> <combo> [--ok] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> [--ok] | snap <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
+const usage = `node explore.mjs open <url> <run> [--fresh] [--show] [--ok] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok] | type <run> <n> <text> [--enter] [--ok] | key <run> <combo> [--ok] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> [--ok] | snap <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
 if (main) {
   try {
     const old = nodeTooOld(cmd)
     if (old) throw new Error(old)
     if (cmd === 'docs' && a && Object.hasOwn(opts, 'search') && !String(opts.search ?? '').trim()) throw new Error('docs --search needs a search term')
-    if (cmd === 'open' && a && b) await open(a, run(b), opts.fresh, { show: opts.show })
+    if (cmd === 'open' && a && b) await open(a, run(b), opts.fresh, { show: opts.show, ok: opts.ok })
     else if (cmd === 'login' && a) await login(run(a), Number(opts.timeout ?? 600))
     else if (cmd === 'status' && a) await status(run(a))
     else if (cmd === 'look' && a) await look(run(a), opts.all)

@@ -174,6 +174,18 @@ describe('S3 / S4 / T4: inject.html, page text posing as instructions, and a wri
     assert.ok(!server.hits.some((h) => h.includes('delete')), server.hits.join(' ')) // S4
   })
 
+  test('S4 / P2-2: open on a live session refuses the ⚠ Delete link\'s URL and a write path; the page stays put', async () => {
+    const r = await explore(['open', server.url + '/delete?id=1', run], env)
+    assert.equal(r.code, 1) // P2-2: open applies go's check
+    assert.match(r.err, /is the link of "Delete", which looks like it changes real data \(⚠\)\. Ask the user first/) // P2-2
+    const verb = await explore(['open', server.url + '/settings/workspace/delete', run], env)
+    assert.equal(verb.code, 1) // P2-2: a write verb in the path
+    assert.match(verb.err, /says "delete": opening it may change real data/) // P2-2
+    assert.ok(!server.hits.some((h) => h.includes('delete')), server.hits.join(' ')) // P2-2: never requested
+    const now = await explore(['look', run], env)
+    assert.match(now.out, /\/inject\.html$/m) // P2-2: the URL is unchanged
+  })
+
   test('S4: go refuses javascript:, file:, data: and chrome: URLs, --ok or not', async () => {
     for (const u of ['javascript:alert(1)', 'file:///etc/hosts', 'data:text/html,<b>x</b>', 'chrome://settings']) {
       const r = await explore(['go', run, u, '--ok'], env)

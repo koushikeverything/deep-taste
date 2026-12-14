@@ -65,7 +65,7 @@ test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on o
   assert.equal(r.status, 0)
   const before = readFileSync(join(BASE, 'walk-usage.out'), 'utf8')
   const expected = before
-    .replace('open <url> <run> [--fresh] | login <run> [--timeout 600] | ', 'open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | ')
+    .replace('open <url> <run> [--fresh] | login <run> [--timeout 600] | ', 'open <url> <run> [--fresh] [--show] [--ok] | login <run> [--timeout 600] | status <run> | ') // P2-2: open takes --ok like go
     .replace('sitemap <url> [out.json] [--max 3000] | ', 'sitemap <url> [out.json] [--max 3000] [--locale en] | ') // U7: --locale
     .replace('go <run> <url|back|forward|reload> | ', 'go <run> <url|back|forward|reload> [--ok] | ') // S4: a ⚠ link or a write path needs --ok
     .replace('close <run> [--forget]\n', 'close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>\n') // U7: docs, coverage; U8: classify

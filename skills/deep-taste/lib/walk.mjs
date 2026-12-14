@@ -13,6 +13,7 @@ import { DATA_NOTE, clean, digestMarkdown, quote } from './digest-format.mjs'
 import { DIGEST, SETTLE, load, probe } from './page.mjs'
 import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, saveSession, settle, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
+import { goCheck, readRefs } from './urlguard.mjs'
 
 /** @typedef {import('./session.mjs').Tab} Tab */
 
@@ -28,38 +29,7 @@ export const frameRefusal = (label) => `Focus is inside an embedded frame from a
 /** S9: a sign-in page takes nothing typed by deep-taste. @param {{ signals?: string[] }} wall */
 export const wallRefusal = (wall) => `This is a sign-in page (🔒: ${(wall.signals || []).map((s) => clean(s, 60)).join(', ')}): the user signs in themselves, in the Chrome window. Never type into it for them.`
 
-// S4: words in a URL path or query that say it writes (the strong ⚠ verbs, as URL words)
-const WRITE_PATH = /^(delete|remove|destroy|send|publish|invite|pay|buy|purchase|checkout|subscribe|unsubscribe|archive|submit|transfer|deploy|merge|revoke|leave|logout|signout|approve|reject|confirm|reset|restore|rotate|regenerate|disconnect|deactivate|cancel|destroy)$/i
-/**
- * S4: may go open this URL without --ok? Only http(s); never the href of a control the latest look
- * flagged ⚠; never a path or query with a strong write verb. Pure.
- * @param {string} url absolute
- * @param {{ href?: string, writes?: boolean, label?: string }[]} refs the latest look's controls
- * @returns {{ refuse: 'scheme' | 'flagged' | 'verb' | null, why: string }}
- */
-export function goCheck(url, refs) {
-  let u
-  try {
-    u = new URL(url)
-  } catch {
-    return { refuse: 'scheme', why: `${clean(url, CAP.url)} is not a URL.` }
-  }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { refuse: 'scheme', why: `go opens http(s) pages only, never ${clean(u.protocol, 20)} URLs.` }
-  const flagged = refs.find((r) => r.writes && r.href && r.href === u.href)
-  if (flagged) return { refuse: 'flagged', why: `${clean(u.href, CAP.url)} is the link of ${lab(flagged.label)}, which looks like it changes real data (⚠).` }
-  const words = decodeURIComponentSafe(u.pathname + ' ' + u.search).toLowerCase().split(/[^a-z]+/).filter(Boolean)
-  const verb = words.find((w) => WRITE_PATH.test(w))
-  if (verb) return { refuse: 'verb', why: `${clean(u.pathname + u.search, CAP.url)} says "${verb}": opening it may change real data.` }
-  return { refuse: null, why: '' }
-}
-/** @param {string} s */
-const decodeURIComponentSafe = (s) => {
-  try {
-    return decodeURIComponent(s)
-  } catch {
-    return s
-  }
-}
+export { goCheck }
 
 // In-page probes for each snap (R-06, R-07): landmarks and controls with their computed style, and icons
 const ELEMENTS = load('elements')
@@ -165,15 +135,6 @@ const absolute = (href, base) => {
 /** @param {string} run @param {{ n: number, sel: string, label: string, href?: string, writes?: boolean }[]} list @param {string} [base] */
 const saveRefs = (run, list, base = '') =>
   writeFileSync(join(run, 'refs.json'), JSON.stringify(Object.fromEntries(list.map((k) => [k.n, { sel: k.sel, label: k.label, ...(k.href ? { href: absolute(k.href, base) } : {}), writes: !!k.writes }]))))
-/** @param {string} run @returns {Record<string, { sel: string, label: string, href?: string, writes?: boolean }>} */
-const readRefs = (run) => {
-  try {
-    return JSON.parse(readFileSync(join(run, 'refs.json'), 'utf8'))
-  } catch {
-    return {}
-  }
-}
-
 async function pickControl(c, target) {
   let k
   if (/^\d+$/.test(String(target))) {
