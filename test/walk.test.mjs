@@ -169,3 +169,104 @@ describe('U5 / R-06: elements.json on the states fixture (A-06)', { skip: needsC
     assert.deepEqual([field.kind, field.border, field.radius, field.padding], ['input:text', '1px solid #d6d3d1', '6px', [8, 10, 8, 10]]) // R-06
   })
 })
+
+describe('U9 / R-11, S15: the phone pass reports a collapsed shell and never clicks the restoring control', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  let snap
+  let after1
+  const run = join(tmp('dt-phone-'), 'run')
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/collapse.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    snap = await explore(['snap', run, 'home', '--phone'], env)
+    assert.equal(snap.code, 0, snap.err)
+    after1 = await explore(['look', run], env)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('A-11: the snap says what the phone pass changed at 1440 and names the control that restores it', () => {
+    assert.match(snap.out, /^⚠ The phone pass left the product changed at 1440 \(it remembers the narrow layout\): aside "Sidebar" 0,0 240×900 → gone\.$/m) // A-11: what changed
+    assert.match(snap.out, /^The control that would restore it: button "Open sidebar"\. Ask the user before clicking it: deep-taste has not clicked it\.$/m) // A-11: names it, asks first
+  })
+
+  test('S15: the restoring control was never clicked (its counter is 0, the sidebar is still folded)', () => {
+    assert.match(after1.out, /^Collapse fixture · clicks 0$/m) // S15: click counter stays 0
+    assert.match(after1.out, /^\[1\] button "Open sidebar"$/m) // S15: still collapsed, so nothing restored it behind the user's back
+  })
+})
+
+describe('U9 / R-12: states survive no transition, re-renders and a hover on the parent', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-states-'), 'run')
+  const r = {}
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/parent-hover.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    r.look = await explore(['look', run], env)
+    const n = (label) => r.look.out.match(new RegExp(`^\\[(\\d+)\\] \\S+ "${label}"`, 'm'))[1]
+    r.plain = await explore(['states', run, n('Plain'), 'plain'], env)
+    r.one = await explore(['states', run, n('Live one'), 'live one'], env)
+    r.two = await explore(['states', run, n('Live two'), 'live two'], env)
+    r.docs = await explore(['states', run, n('Docs'), 'docs'], env)
+    r.end = await explore(['look', run], env)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('A-12: states on an element with no transition succeeds and says so', () => {
+    assert.equal(r.plain.code, 0, r.plain.err) // A-12: no "Cannot read properties of null (reading 'transition')"
+    assert.match(r.plain.out, /^rest: .*rest\.png\n {3}transition: none$/m) // A-12
+    assert.match(r.plain.out, /^hover: .*\n {3}backgroundColor: rgb\(246, 248, 250\) → rgb\(234, 238, 242\)$/m)
+  })
+
+  test('A-12: look\'s numbering survives two states calls on controls the page re-renders', () => {
+    assert.equal(r.one.code, 0, r.one.err) // A-12: first states call
+    assert.equal(r.two.code, 0, r.two.err) // A-12: second, numbers from the same look
+    assert.match(r.one.out, /^# button "Live one"$/m) // A-12: the right control each time
+    assert.match(r.two.out, /^# button "Live two"$/m)
+    for (const x of [r.one, r.two]) assert.match(x.out, /^hover: .*\n {3}backgroundColor: rgb\(221, 244, 255\) → rgb\(182, 227, 255\)$/m) // measured, not "gone"
+    assert.ok(+r.end.out.match(/renders (\d+)/)[1] > 2, 'the page really re-rendered the controls in between') // the fixture replaced them
+  })
+
+  test('A-12: a hover that sits on the parent is reported on the parent', () => {
+    assert.equal(r.docs.code, 0, r.docs.err)
+    assert.match(r.docs.out, /^hover: .*\n {3}on the parent div\.row: backgroundColor: rgba\(0, 0, 0, 0\) → rgb\(234, 238, 242\); the parent div\.row's :hover changes this control: color: rgb\(31, 35, 40\) → rgb\(9, 105, 218\)/m) // A-12
+  })
+})
+
+describe('U9 / R-12: click reports no visible change', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-click-'), 'run')
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/toolbar.html', run], env)
+    assert.equal(o.code, 0, o.err)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('A-12: a click on a control that does nothing says "no visible change", not success', async () => {
+    const c = await explore(['click', run, 'Planner'], env)
+    assert.equal(c.code, 0, c.err)
+    assert.match(c.out, /^Clicked \[\d+\] button "Planner": no visible change \(same address, open layers, page size and control state\)\./m) // A-12
+  })
+
+  test('A-12: a click that opens a layer is reported as done', async () => {
+    const c = await explore(['click', run, 'Search'], env)
+    assert.equal(c.code, 0, c.err)
+    assert.match(c.out, /^Clicked \[\d+\] button "Search ⌘ K"\.$/m) // A-12: the dialog opened
+    assert.match(c.out, /^Open on top: dialog$/m)
+  })
+})

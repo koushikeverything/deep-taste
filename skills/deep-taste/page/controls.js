@@ -1,15 +1,70 @@
 // @ts-check
 // Runs in the page, not in Node: the probes explore.mjs uses to read and drive a screen.
 //   loginState()            is this a sign-in wall or a bot check, and why
-//   controls(all, only)     the numbered controls a person could use now (marks them data-taste-ref)
+//   controls(all, only, ref) the numbered controls a person could use now (marks them data-taste-ref);
+//                           with only (and ref, the { sel, label } look saved), control n, found again
+//                           by its selector or label when the page re-rendered it
 //   overlay(list)           numbered boxes over those controls for look.png (null removes them)
 //   refInfo(n)              where control n is, scrolled into view
-//   focusContext()          what has keyboard focus
+//   focusContext()          what has keyboard focus, and whether pressing Enter on it writes (as a click)
 //   styleOf(n)              the computed style of control n that states compare
 //   sameSiteLinks()         every same-origin link on the page
 // Plain JS, no Node APIs. Loaded by lib/page.mjs; called as (CONTROLS)("name", ...args) through
 // probe() there, one expression per Runtime.evaluate.
 (name, ...args) => {
+  // The ⚠ guard (D10, S14), shared by controls() and focusContext() so a click and a key on the same
+  // control are judged alike (R-11):
+  // - strong write verbs are flagged always, whatever the popup attributes;
+  // - a control that only opens a menu, popup or tab (aria-haspopup, aria-expanded, role=tab), or whose
+  //   label is a pure view action (search, more, menu, open or close the sidebar, filter, sort, view,
+  //   tab), is view-only: not flagged unless its label has a strong write verb;
+  // - otherwise the loop-1 rules stand, except that a submit counts only inside a form (el.form): a
+  //   <button> with no type reports type "submit" even outside any form.
+  const risky = /\b(delete|remove|destroy|erase|discard|trash|send|post|publish|share|invite|pay|buy|purchase|order|checkout|check out|subscribe|unsubscribe|upgrade|downgrade|cancel (plan|subscription|account)|deactivate|disable account|disconnect|revoke|transfer|archive|leave|sign out|log ?out|submit|confirm|approve|reject|merge|deploy|release|reset|restore|regenerate|rotate)\b/i
+  const strong = /\b(delete|remove|destroy|send|post|publish|invite|pay|buy|purchase|checkout|check out|subscribe|archive|submit|transfer|deploy|merge|revoke|leave|sign out|log ?out)\b/i
+  const commit = /^(create|add|save|done|continue|next|finish|import|upload|apply|update|ok|yes)\b/i
+  const view = /^(search|more|menu|filters?|sort|views?|tabs?)\b|^(open|close|toggle|collapse|expand|show|hide) (the )?(side ?bar|menu|panel|nav|navigation)\b/i
+  const writesOf = (el, label) => {
+    if (strong.test(label)) return true
+    const popup = (el.hasAttribute('aria-haspopup') && el.getAttribute('aria-haspopup') !== 'false') || el.hasAttribute('aria-expanded') || el.getAttribute('role') === 'tab'
+    if (popup || view.test(label)) return false
+    const inFlow = !!el.closest('form, dialog, [role=dialog], [role=alertdialog]')
+    return risky.test(label) || (el.type === 'submit' && !!el.form && !el.closest('[role=search]')) || (inFlow && commit.test(label))
+  }
+  const labelOf = (el) => {
+    const tag = el.tagName.toLowerCase()
+    if ((tag === 'input' && !/^(button|submit|reset)$/i.test(el.type)) || tag === 'textarea' || tag === 'select')
+      return el.labels?.[0]?.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.name || ''
+    return el.getAttribute('aria-label') || el.innerText || el.value || el.title || el.querySelector('img[alt]')?.alt || el.querySelector('svg title')?.textContent || el.getAttribute('data-tooltip') || ''
+  }
+  // a selector that finds the control again after a re-render (id when unique, else an nth-of-type path)
+  const selOf = (el) => {
+    const parts = []
+    for (let e = el; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement) {
+      if (e.id && /^[A-Za-z][\w-]*$/.test(e.id) && document.querySelectorAll('#' + CSS.escape(e.id)).length === 1) { parts.unshift('#' + CSS.escape(e.id)); break }
+      let i = 1
+      for (let x = e.previousElementSibling; x; x = x.previousElementSibling) if (x.tagName === e.tagName) i++
+      parts.unshift(e.tagName.toLowerCase() + ':nth-of-type(' + i + ')')
+    }
+    return parts.join(' > ')
+  }
+  // the shortcuts a control advertises: aria-keyshortcuts, or "⌘K" / "Ctrl+K" in its label or title,
+  // as "Alt+Control+Meta+Shift+K" (modifiers in that order)
+  const MOD = { '⌘': 'Meta', cmd: 'Meta', command: 'Meta', meta: 'Meta', '⌃': 'Control', ctrl: 'Control', control: 'Control', '⌥': 'Alt', alt: 'Alt', option: 'Alt', opt: 'Alt', '⇧': 'Shift', shift: 'Shift' }
+  const KEY = { '↵': 'Enter', '⏎': 'Enter', return: 'Enter', enter: 'Enter', '⌫': 'Backspace', backspace: 'Backspace', del: 'Delete', delete: 'Delete', esc: 'Escape', escape: 'Escape', space: 'Space' }
+  const canon = (mods, key) => {
+    const k = KEY[key.toLowerCase()] || (key.length === 1 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1))
+    return [...new Set(mods.map((m) => MOD[m.toLowerCase()] || m))].sort().concat(k).join('+')
+  }
+  const keysOf = (el, label) => {
+    const out = new Set()
+    for (const alt of (el.getAttribute('aria-keyshortcuts') || '').split(/\s+/).filter(Boolean)) { const p = alt.split('+'); out.add(canon(p.slice(0, -1), p[p.length - 1])) }
+    const text = [label, el.getAttribute('title') || '', el.getAttribute('aria-label') || ''].join(' ')
+    for (const m of text.matchAll(/((?:[⌘⌃⌥⇧]\s*)+)([A-Za-z0-9↵⏎⌫\/.,])/g)) out.add(canon([...m[1].replace(/\s/g, '')], m[2]))
+    for (const m of text.matchAll(/\b((?:(?:ctrl|cmd|command|alt|option|shift|meta)\s*\+\s*)+)([A-Za-z0-9]|enter|esc|delete|backspace)\b/gi)) out.add(canon(m[1].split('+').map((x) => x.trim()).filter(Boolean), m[2]))
+    return [...out]
+  }
+
   function loginState() {
     const vis = (el) => {
       const r = el.getBoundingClientRect()
@@ -33,7 +88,7 @@
   }
 
   // all: off-screen too. only: describe control n as numbered by the last look, renumbering nothing.
-  function controls(all, only) {
+  function controls(all, only, ref) {
     const sel = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=treeitem], [role=slider], [contenteditable=""], [contenteditable=true], [tabindex]:not([tabindex="-1"])'
     const inView = (r) => r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
     const shown = (el) => {
@@ -51,20 +106,12 @@
       const h = document.elementFromPoint(x, y)
       return !h || el.contains(h) || h.contains(el)
     }
-    const risky = /\b(delete|remove|destroy|erase|discard|trash|send|post|publish|share|invite|pay|buy|purchase|order|checkout|check out|subscribe|unsubscribe|upgrade|downgrade|cancel (plan|subscription|account)|deactivate|disable account|disconnect|revoke|transfer|archive|leave|sign out|log ?out|submit|confirm|approve|reject|merge|deploy|release|reset|restore|regenerate|rotate)\b/i
-    const commit = /^(create|add|save|done|continue|next|finish|import|upload|apply|update|ok|yes)\b/i
     const secret = (el) => {
       if (!(/^(input|textarea)$/i.test(el.tagName) || el.isContentEditable)) return false
       const t = (el.getAttribute('type') || '').toLowerCase()
       const ac = (el.getAttribute('autocomplete') || '').toLowerCase()
       const hint = [el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label'), el.labels?.[0]?.innerText].join(' ')
       return t === 'password' || /password|cc-|one-time-code/.test(ac) || /pass(word|code|phrase)|card.?num|credit|cvc|cvv|ssn|social security|iban|routing|account.?num|\botp\b|token|secret|api.?key|\bpin\b/i.test(hint)
-    }
-    const labelOf = (el) => {
-      const tag = el.tagName.toLowerCase()
-      if ((tag === 'input' && !/^(button|submit|reset)$/i.test(el.type)) || tag === 'textarea' || tag === 'select')
-        return el.labels?.[0]?.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.name || ''
-      return el.getAttribute('aria-label') || el.innerText || el.value || el.title || el.querySelector('img[alt]')?.alt || el.querySelector('svg title')?.textContent || el.getAttribute('data-tooltip') || ''
     }
     const describe = (el, r, n) => {
       const tag = el.tagName.toLowerCase()
@@ -75,20 +122,35 @@
       if (el.getAttribute('aria-selected') === 'true' || (el.getAttribute('aria-current') && el.getAttribute('aria-current') !== 'false')) st.push('selected')
       if (el.getAttribute('aria-expanded') === 'true') st.push('expanded')
       if (el.checked || el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true') st.push('on')
-      const inFlow = !!el.closest('form, dialog, [role=dialog], [role=alertdialog]')
       return {
         n,
         kind: el.getAttribute('role') || (tag === 'input' ? 'input:' + (el.type || 'text') : tag === 'a' ? 'link' : tag),
         label: label.slice(0, 70),
         href: tag === 'a' ? (el.getAttribute('href') || '').slice(0, 90) : undefined,
         box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
-        writes: risky.test(label) || (el.type === 'submit' && !el.closest('[role=search]')) || (inFlow && commit.test(label)),
+        writes: writesOf(el, label),
         secret: secret(el),
         state: st,
+        sel: selOf(el),
+        keys: keysOf(el, label),
       }
     }
     if (only != null) {
-      const el = document.querySelector(`[data-taste-ref="${only}"]`)
+      let el = document.querySelector(`[data-taste-ref="${only}"]`)
+      const same = (e) => !ref || !ref.label || labelOf(e).replace(/\s+/g, ' ').trim().slice(0, 70) === ref.label
+      // re-rendered since the last look (or numbered over by another command): find it again by its
+      // selector, then by its label, and mark it with its old number
+      if (ref && (!el || !same(el))) {
+        let found = null
+        try { found = ref.sel ? document.querySelector(ref.sel) : null } catch {}
+        if (!found || !same(found)) found = [...document.querySelectorAll(sel)].find((e) => ref.label && same(e)) || null
+        if (found) {
+          if (el) el.removeAttribute('data-taste-ref')
+          for (const e of document.querySelectorAll(`[data-taste-ref="${only}"]`)) e.removeAttribute('data-taste-ref')
+          found.setAttribute('data-taste-ref', String(only))
+          el = found
+        } else if (el && !same(el)) el = null
+      }
       return el ? describe(el, el.getBoundingClientRect(), +only) : null
     }
     for (const e of document.querySelectorAll('[data-taste-ref]')) e.removeAttribute('data-taste-ref')
@@ -157,7 +219,10 @@
     if (!el || el === document.body) return { editable: false, inForm: false, search: false, label: '' }
     const label = (el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60)
     const search = !!(el.closest('[role=search]') || el.type === 'search' || /search|query|\bq\b|find|filter/i.test([el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ')))
-    return { editable: el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName), inForm: !!el.closest('form'), search, label, tag: el.tagName.toLowerCase(), type: el.type || '' }
+    const editable = el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName)
+    // Enter or Space on a focused control is a click on it: the same guard as clicking it (R-11)
+    const writes = !editable && writesOf(el, labelOf(el).replace(/\s+/g, ' ').trim().slice(0, 70))
+    return { editable, inForm: !!el.closest('form'), search, label, tag: el.tagName.toLowerCase(), type: el.type || '', writes }
   }
 
   function styleOf(n) {
