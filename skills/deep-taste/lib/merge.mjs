@@ -39,13 +39,23 @@ function aggregate(snaps) {
       for (const r of Array.isArray(s[c]) ? s[c] : []) {
         if (!r || typeof r !== 'object') continue
         const value = String(r.value ?? '')
-        const e = m.get(value) ?? { w: 0, on: new Set(), sample: r.sample, stack: r.stack }
+        const e = m.get(value) ?? { w: 0, on: new Set(), sample: r.sample, stack: r.stack, faces: new Map() }
         e.w += num(r.weight)
+        // F1: which face drew this style on each snap, weighted by characters
+        if (c === 'type' && typeof r.rendered === 'string' && r.rendered) {
+          const f = e.faces.get(r.rendered) ?? { w: 0, web: false }
+          f.w += Math.max(1, num(r.weight))
+          f.web ||= !!r.webFont
+          e.faces.set(r.rendered, f)
+        }
         m.set(value, e)
         e.on.add(s.snap?.name || s.dir)
       }
     agg[c] = [...m]
-      .map(([value, e]) => ({ value, weight: e.w, screens: e.on.size, only: e.on.size === 1 ? [...e.on][0] : undefined, sample: e.sample, ...(c === 'type' && e.stack ? { stack: e.stack } : {}) }))
+      .map(([value, e]) => {
+        const face = [...e.faces].sort((a, b) => b[1].w - a[1].w)[0]
+        return { value, weight: e.w, screens: e.on.size, only: e.on.size === 1 ? [...e.on][0] : undefined, sample: e.sample, ...(c === 'type' && e.stack ? { stack: e.stack } : {}), ...(face ? { rendered: face[0], webFont: face[1].web } : {}) }
+      })
       .sort((a, b) => b.screens - a.screens || b.weight - a.weight)
   }
   return agg
@@ -145,8 +155,16 @@ export async function merge(run) {
   }
   const schemes = [...new Set(snaps.map(scheme))]
 
+  // F1: "Family → rendered Face" where the face that drew the style is not the stack's first
+  const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const typeValue = (r) => {
+    const fam = String(r.value).split(' · ')[0]
+    const n = norm(r.rendered), f = norm(fam)
+    if (!r.rendered || n === f || (r.webFont && (f.includes(n) || n.includes(f)))) return clean(r.value, 300)
+    return clean(fam + ' → rendered ' + r.rendered + String(r.value).slice(fam.length), 300)
+  }
   const mark = (r, n) => (r.screens / n >= 0.5 ? '●' : r.screens === 1 ? '○' : '◐')
-  const row = (c, r, n) => `- ${mark(r, n)} ${clean(r.value, 300)}  ×${num(r.weight)} · ${r.screens}/${n} screens${r.only ? ' (only: ' + clean(r.only, 60) + ')' : ''}${r.sample && c === 'type' ? `  ${quote(r.sample, 60)}` : r.sample && /radius|shadow/.test(c) ? `  (${clean(r.sample, 40)})` : ''}`
+  const row = (c, r, n) => `- ${mark(r, n)} ${c === 'type' ? typeValue(r) : clean(r.value, 300)}  ×${num(r.weight)} · ${r.screens}/${n} screens${r.only ? ' (only: ' + clean(r.only, 60) + ')' : ''}${r.sample && c === 'type' ? `  ${quote(r.sample, 60)}` : r.sample && /radius|shadow/.test(c) ? `  (${clean(r.sample, 40)})` : ''}`
   const themeSection = (name, t, list) => {
     if (!t.screens) return `\n## ${name} · 0 screens\nNo ${name.toLowerCase()} snaps${name === 'Dark' ? ': none was taken, or dark did not apply (see Colour schemes seen)' : ''}.\n`
     const tv = union(list, 'vars')

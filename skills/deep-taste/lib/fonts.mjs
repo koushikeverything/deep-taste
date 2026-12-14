@@ -284,10 +284,42 @@ const kb = (n) => (n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' :
  * The CLI: `node measure.mjs fonts <taste/slug>` (or its index.html).
  * @param {string} target
  */
-export async function fonts(target) {
+/**
+ * F1: the families an app digest shows were never drawn: every type row naming the family has a
+ * `rendered` face, and none of those is the family itself (or a web font of that name). Digests from
+ * before `rendered` existed say nothing, so nothing is skipped for them.
+ * @param {string | null} file app-digest.json @returns {(family: string) => string | null} the faces that drew it instead, or null
+ */
+export function neverRendered(file) {
+  if (!file || !existsSync(file)) return () => null
+  let d
+  try {
+    d = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return () => null
+  }
+  const rows = [d?.type, d?.themes?.light?.type, d?.themes?.dark?.type].flatMap((x) => (Array.isArray(x) ? x : [])).filter((r) => r && typeof r.value === 'string')
+  const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const key = (f) => norm(candidates(f)[0])
+  return (family) => {
+    const k = key(family)
+    const mine = rows.filter((r) => key(r.value.split(' · ')[0]) === k)
+    if (!mine.length || mine.some((r) => typeof r.rendered !== 'string' || !r.rendered)) return null
+    const drew = (r) => key(r.rendered) === k || (r.webFont && (norm(r.rendered).includes(k) || k.includes(norm(r.rendered))))
+    if (mine.some(drew)) return null
+    return [...new Set(mine.map((r) => String(r.rendered).slice(0, 40)))].slice(0, 3).join(', ')
+  }
+}
+
+/** @param {string} target the canvas folder or its index.html @param {{ run?: string }} [opts] */
+export async function fonts(target, opts = {}) {
   const taste = existsSync(target) && lstatSync(target).isFile() ? dirname(target) : target
   const file = join(taste, 'index.html')
   if (!existsSync(file)) throw new Error(`No index.html in ${taste}: pass the canvas folder, taste/<slug>.`)
+  // F1: with --run, or an app digest beside the canvas, a family that never rendered is not shipped
+  const digestFile = opts.run ? (existsSync(opts.run) && lstatSync(opts.run).isFile() ? opts.run : join(opts.run, 'app-digest.json')) : join(taste, 'app-digest.json')
+  if (opts.run && !existsSync(digestFile)) throw new Error(`No app-digest.json in ${opts.run}. Run \`merge ${opts.run}\` first, or leave out --run.`)
+  const unrendered = neverRendered(existsSync(digestFile) ? digestFile : null)
   const b = bases()
   let html = readFileSync(file, 'utf8')
   const { ship, system } = families(usedStacks(html))
@@ -297,6 +329,11 @@ export async function fonts(target) {
   for (const [, { names, rest }] of ship) {
     const used = [...names]
     const label = used.join(' / ')
+    const instead = unrendered(used[0])
+    if (instead) {
+      lines.push(`${label}: the app digest shows it never rendered (the text drew in ${instead}); skipped, nothing downloaded. Use the system stack for it.`)
+      continue
+    }
     let found = null
     try {
       for (const name of candidates(used[0])) {

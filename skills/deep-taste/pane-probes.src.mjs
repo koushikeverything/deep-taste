@@ -38,7 +38,8 @@ function states(selector) {
 }
 
 const src = `window.__taste = {
-  raw: () => (${DIGEST}),
+  // the digest marks type samples for E snap's rendered-font lookup (F1); the pane cannot ask, so unmark
+  raw: () => { const d = (${DIGEST}); document.querySelectorAll('[data-taste-type]').forEach((e) => e.removeAttribute('data-taste-type')); return d },
   digest: () => (${digestMarkdown})(window.__taste.raw()),
   // compact JSON for saving as snaps/NN-name/digest.json, so explore.mjs merge can read it
   save: (name, note) => { const d = window.__taste.raw(); delete d.fontFaces; delete d.unusedKeyframes; d.snap = { name, note: note || null, open: [...document.querySelectorAll('dialog[open], [role=dialog], [role=menu], [role=listbox], [aria-modal=true]')].map((e) => e.getAttribute('role') || 'dialog') }; return JSON.stringify(d) },

@@ -104,6 +104,9 @@ they exist. The full walk, its ground rules and every command are in
 **Values** go in `:root` in `<head>`, named by role, never by the source: `--taste-ground`,
 `--taste-ink`, `--taste-ink-soft`, `--taste-line`, `--taste-accent`, `--taste-sans`,
 `--taste-radius`, `--taste-ease`. Four to twenty per theme. Pieces use them, so a builder lifts them in one go.
+For `--taste-sans` name the face that rendered (a type row's `rendered`, shown as `Family → rendered
+Face`), not the first in the stack. A system face rendered means the canvas uses the system stack;
+only a web font that rendered goes through `M fonts`.
 Write colours as hex, `rgb()` or `oklch()`, sizes in `px` or `rem`, times in `ms`: those export
 as tokens. When the source has a dark theme (`M site` wrote `digest.diff.md`, or the app digest has a
 Dark section), write the dark values after the light block, same names, only the ones that change,
@@ -259,6 +262,7 @@ header and `<title>`.
 First `M fonts taste/<slug>`: for each font the canvas uses, it checks the licence with Fontsource
 and, when it is open (OFL, Apache, MIT), downloads the file into `fonts/` with its licence and a
 local `@font-face`. A proprietary font is never copied: it names an open substitute for `Swaps:`.
+With `--run R`, or an app digest beside the canvas, it skips a family the digest shows never rendered.
 
 Then `M check taste/<slug>/index.html <tmp> --run R` (whole product; one screen: leave out
 `--run`). It fails on placeholders; rule and piece counts; rules

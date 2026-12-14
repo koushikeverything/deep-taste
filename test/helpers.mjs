@@ -58,3 +58,19 @@ export async function closeRun(run, env = {}) {
     if (pid) process.kill(pid)
   } catch {}
 }
+
+/**
+ * F1: an output without the rendered-font fields, for the byte baselines recorded before them.
+ * `rendered` depends on the fonts installed on the machine, so the baselines stay without it: a
+ * digest.json loses each type row's rendered and webFont; text loses " → rendered <face>".
+ * @param {string} s
+ */
+export function unrendered(s) {
+  try {
+    const o = JSON.parse(s)
+    for (const rows of [o?.type, o?.themes?.light?.type, o?.themes?.dark?.type]) if (Array.isArray(rows)) for (const r of rows) { delete r.rendered; delete r.webFont }
+    return JSON.stringify(o, null, 2) + (s.endsWith('\n') ? '\n' : '')
+  } catch {
+    return s.replace(/ → rendered [^·\n]+?(?= · )/g, '')
+  }
+}

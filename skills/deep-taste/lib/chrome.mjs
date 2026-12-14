@@ -196,3 +196,35 @@ export const viewport = (send, width, height, mobile = false, dpr = 1) =>
       ? [send('Emulation.setUserAgentOverride', { userAgent: mobile ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' : browserUA })]
       : []),
   ])
+
+/**
+ * F1: the font Chrome actually drew each type row with. page/digest.js marks each kept row's sample
+ * element data-taste-type="<i>"; for each, CSS.getPlatformFontsForNode lists the platform fonts used
+ * for its text, and the one with the most glyphs is the row's `rendered` family (`webFont`: it came
+ * from an @font-face, not the system). The marks are removed afterwards. Rows keep their order.
+ * Verified against Chrome's DevTools protocol on 2026-12-14: fonts[{ familyName, postScriptName,
+ * isCustomFont, glyphCount }].
+ * @param {Send} send @param {{ value: string, rendered?: string, webFont?: boolean }[]} rows
+ */
+export async function markRendered(send, rows) {
+  if (!rows?.length) return rows
+  try {
+    await send('DOM.enable')
+    await send('CSS.enable')
+    const { root } = await send('DOM.getDocument', { depth: 0 })
+    for (let i = 0; i < rows.length; i++) {
+      const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-taste-type="${i}"]` }).catch(() => ({ nodeId: 0 }))
+      if (!nodeId) continue
+      const { fonts = [] } = await send('CSS.getPlatformFontsForNode', { nodeId }).catch(() => ({ fonts: [] }))
+      const best = [...fonts].sort((a, b) => (b.glyphCount ?? 0) - (a.glyphCount ?? 0))[0]
+      if (best?.familyName) {
+        rows[i].rendered = String(best.familyName).replace(/[\u0000-\u001f]/g, ' ').slice(0, 80)
+        rows[i].webFont = !!best.isCustomFont
+      }
+    }
+  } finally {
+    await send('Runtime.evaluate', { expression: `document.querySelectorAll('[data-taste-type]').forEach((e) => e.removeAttribute('data-taste-type'))` }).catch(() => {})
+  }
+  return rows
+}
+

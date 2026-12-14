@@ -3,7 +3,7 @@
 // bases at the fixture server, and the code refuses every other host.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { after, before, test } from 'node:test'
@@ -28,9 +28,9 @@ before(async () => {
 after(() => server.close())
 
 /** Runs `node measure.mjs fonts …` without blocking this process, so the fixture server answers. */
-const fonts = (dir, env = {}) =>
+const fonts = (dir, env = {}, extra = []) =>
   new Promise((ok) => {
-    const p = spawn(process.execPath, [M, 'fonts', dir], { env: { ...process.env, DEEP_TASTE_FONTSOURCE_BASE: server.url, ...env } })
+    const p = spawn(process.execPath, [M, 'fonts', dir, ...extra], { env: { ...process.env, DEEP_TASTE_FONTSOURCE_BASE: server.url, ...env } })
     let out = '', err = ''
     p.stdout.on('data', (d) => (out += d))
     p.stderr.on('data', (d) => (err += d))
@@ -158,6 +158,35 @@ test('R-09: the fonts usage line is listed', () => {
     const p = spawn(process.execPath, [M])
     let out = ''
     p.stdout.on('data', (d) => (out += d))
-    p.on('close', () => { assert.match(out, /\| fonts <taste\/slug> \|/); assert.match(out, /check <index\.html> \[<dir>\] \[--run <R>\]/); ok(undefined) })
+    p.on('close', () => { assert.match(out, /\| fonts <taste\/slug> \[--run <R>\] \|/); assert.match(out, /check <index\.html> \[<dir>\] \[--run <R>\]/); ok(undefined) })
   })
+})
+
+test('F1: with --run, a family the app digest shows never rendered is skipped and said so; one that rendered is shipped', async () => {
+  server.routes = routes()
+  const run = tmp('dt-run-')
+  const row = (value, rendered, webFont) => ({ value, weight: 100, screens: 3, rendered, webFont })
+  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: [{}, {}, {}], themes: { light: { screens: 3, type: [row('Inter Variable · 15px/1.47 · 400 · ls 0 · p', '.SF NS', false), row('Inter Variable · 32px/1.20 · 600 · ls 0 · h1', '.SF NS', false)] } } }))
+  server.hits.length = 0
+  const dir = canvas()
+  const r = await fonts(dir, {}, ['--run', run])
+  assert.equal(r.code, 0, r.out + r.err)
+  assert.match(r.out, /Inter Variable[^\n]*: the app digest shows it never rendered \(the text drew in \.SF NS\); skipped, nothing downloaded\./) // F1: skipped, and said
+  assert.ok(!server.hits.some((h) => /\/api\/v1\/fonts\/inter\b/.test(h)), server.hits.join('\n')) // F1: never looked up
+  assert.ok(!existsSync(join(dir, 'fonts', 'inter-latin-wght-normal.woff2'))) // F1: nothing downloaded
+  // the same family, drawn by its web font: shipped as before
+  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: [{}], themes: { light: { screens: 1, type: [row('Inter Variable · 15px/1.47 · 400 · ls 0 · p', 'Inter', true)] } } }))
+  const dir2 = canvas()
+  const r2 = await fonts(dir2, {}, ['--run', run])
+  assert.equal(r2.code, 0, r2.out + r2.err)
+  assert.doesNotMatch(r2.out, /never rendered/) // F1
+  assert.ok(existsSync(join(dir2, 'fonts', 'inter-latin-wght-normal.woff2'))) // F1: a web font that rendered goes through M fonts
+})
+
+test('F1: an app digest from before rendered existed skips nothing', async () => {
+  const { neverRendered } = await import(pathToFileURL(join(SKILL, 'lib', 'fonts.mjs')).href)
+  const f = join(tmp('dt-run-'), 'app-digest.json')
+  writeFileSync(f, JSON.stringify({ type: [{ value: 'Inter · 15px/1.47 · 400 · ls 0 · p', screens: 1 }] }))
+  assert.equal(neverRendered(f)('Inter'), null) // F1: no rendered field, no verdict
+  assert.equal(neverRendered(null)('Inter'), null)
 })

@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { BASE, E, FIX, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
+import { BASE, E, FIX, closeRun, e as explore, json, needsChrome, tmp, unrendered } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const record = !!process.env.DEEP_TASTE_RECORD_WALK
@@ -41,7 +41,9 @@ after(async () => {
 })
 
 const norm = (s) => s.split(server.url).join('<ORIGIN>').split(run).join('<RUN>')
-const pin = (file, actual) => {
+// F1: pinned without the machine-dependent rendered-font fields
+const pin = (file, raw) => {
+  const actual = unrendered(raw)
   if (record) writeFileSync(join(BASE, file), actual)
   else assert.equal(actual, readFileSync(join(BASE, file), 'utf8'), file)
 }

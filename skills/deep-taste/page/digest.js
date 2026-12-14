@@ -121,7 +121,7 @@
       const tt = cs.textTransform !== 'none' ? ' ' + cs.textTransform : ''
       const it = cs.fontStyle !== 'normal' ? ' ' + cs.fontStyle : ''
       const key = fam + ' · ' + parseFloat(cs.fontSize) + 'px/' + lh + ' · ' + cs.fontWeight + ' · ls ' + ls + tt + it + ' · ' + el.tagName.toLowerCase()
-      add(type, key, own.length, own.slice(0, 48), { stack: stackOf(cs.fontFamily) })
+      add(type, key, own.length, own.slice(0, 48), { stack: stackOf(cs.fontFamily), el })
       if (!largest || parseFloat(cs.fontSize) > largest.size) largest = { key, size: parseFloat(cs.fontSize) }
       add(ink, hex(cs.color), own.length)
     }
@@ -188,6 +188,10 @@
   const typeRows = top(type, 18)
   // the screen's largest text style stays, even past the cut
   if (largest && !typeRows.some((t) => t.value === largest.key)) typeRows.push(top(new Map([[largest.key, type.get(largest.key)]]), 1)[0])
+  // F1: each kept row's sample element is marked data-taste-type="<i>", so the caller can ask Chrome
+  // which font actually drew it (CSS.getPlatformFontsForNode) and then remove the marks
+  for (const e of document.querySelectorAll('[data-taste-type]')) e.removeAttribute('data-taste-type')
+  typeRows.forEach((t, i) => type.get(t.value)?.el?.setAttribute?.('data-taste-type', String(i)))
   return {
     title: document.title, url: location.href, viewport: vw, height: document.documentElement.scrollHeight,
     themeColor: meta('theme-color'), colorScheme: getComputedStyle(document.documentElement).colorScheme,

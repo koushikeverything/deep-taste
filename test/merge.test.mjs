@@ -171,3 +171,21 @@ describe('a dark snap of a page that ignores prefers-color-scheme', { skip: need
     assert.match(md, /\n## Dark · 0 screens\nNo dark snaps: none was taken, or dark did not apply/) // A-05
   })
 })
+
+test('F1: merge ranks each type row with the face that rendered it, and prints it beside the family', async () => {
+  const run = join(tmp('dt-merge-'), 'run')
+  cpSync(join(FIX, 'run-merge', 'snaps'), join(run, 'snaps'), { recursive: true })
+  for (const d of ['01-inbox', '02-board', '03-settings', '04-inbox-dark', '05-board-dark']) {
+    const f = join(run, 'snaps', d, 'digest.json')
+    const dg = json(f)
+    for (const t of dg.type) Object.assign(t, { rendered: '.SF NS', webFont: false })
+    writeFileSync(f, JSON.stringify(dg))
+  }
+  const r = await explore(['merge', run])
+  assert.equal(r.code, 0, r.err)
+  const app = json(join(run, 'app-digest.json'))
+  for (const t of ['light', 'dark']) for (const row of app.themes[t].type) assert.deepEqual([row.rendered, row.webFont], ['.SF NS', false]) // F1: carried into the app digest
+  const md = readFileSync(join(run, 'app-digest.md'), 'utf8')
+  const fam = app.themes.light.type[0].value.split(' · ')[0]
+  assert.ok(md.includes(`${fam} → rendered .SF NS · `), md) // F1: printed beside the family
+})
