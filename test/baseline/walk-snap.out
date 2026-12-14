@@ -13,3 +13,4 @@ Screens:
 <RUN>/snaps/01-home/desktop-1.png
 <RUN>/snaps/01-home/screen.png  (a copy of desktop-1.png)
 Digest: <RUN>/snaps/01-home/digest.md
+Elements: <RUN>/snaps/01-home/elements.json (3) · icons: <RUN>/snaps/01-home/icons.json (0)

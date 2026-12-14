@@ -6,15 +6,16 @@
 // explore.mjs opened: equality here is also A-02's "headless measures like a visible window" on
 // this fixture.
 // Record again (only when a change to the outputs is intended): DEEP_TASTE_RECORD_WALK=1.
-// U4 (D6) recorded walk-digest.json and walk-snap.out again on purpose: type rows gain `stack`, the
+// U4 and U5 (D6) recorded walk-digest.json and walk-snap.out again on purpose: type rows gain `stack`, the
 // snap gains `themeApplied` and `still`, and the snap writes desktop-1.png with screen.png as its
-// alias. digest-v2.test.mjs proves those are the only differences from loop 1 (test/baseline/v1).
+// alias; the digest gains `icons` and the output names elements.json and icons.json. digest-v2.test.mjs
+// proves those are the only differences from loop 1 (test/baseline/v1).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { BASE, E, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
+import { BASE, E, FIX, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const record = !!process.env.DEEP_TASTE_RECORD_WALK
@@ -126,5 +127,45 @@ describe('U4 / R-10: every snap is 1440×900 at 1×, named desktop-N, and record
   test('R-12: --theme does not double the snap name when the name already says it (Vercel #2)', () => {
     assert.match(out.dark.out, /^Snap 4 · overview · dark\n/) // R-12
     assert.doesNotMatch(out.dark.out, /dark · dark/) // R-12
+  })
+})
+
+describe('U5 / R-06: elements.json on the states fixture (A-06)', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  let els
+  const run = join(tmp('dt-elements-'), 'run')
+  before(async () => {
+    // states.html without its password field: a password field is a login wall, and a headless run
+    // would open the sign-in window for it (S9). Everything measured here is unchanged.
+    const page = readFileSync(join(FIX, 'states.html'), 'utf8').replace(/\s*<input id="pw" type="password"[^>]*>/, '')
+    server = await serve({ routes: { '/states.html': () => ({ body: page }) } })
+    const o = await explore(['open', server.url + '/states.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    const s = await explore(['snap', run, 'states', '--still'], env)
+    assert.equal(s.code, 0, s.err)
+    els = json(join(run, 'snaps', '01-states', 'elements.json'))
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('A-06: the primary control\'s box, font and padding are exactly as computed', () => {
+    const b = els.find((x) => x.label === 'Save changes')
+    assert.ok(b, JSON.stringify(els))
+    assert.deepEqual([b.role, b.kind], ['button', 'button']) // R-06: role and kind
+    assert.deepEqual([b.box[0], b.box[1], b.box[3]], [48, 48, 44]) // A-06: main's 48px padding; 24px line + 10px padding each side
+    assert.ok(Number.isInteger(b.box[2]) && b.box[2] > 36) // A-06: its width (text plus 18px a side)
+    assert.deepEqual(b.font, { size: 15, weight: 400, lineHeight: 24, family: 'system-ui', stack: 'system-ui, sans-serif' }) // A-06: font
+    assert.deepEqual(b.padding, [10, 18, 10, 18]) // A-06: padding [t, r, b, l]
+    assert.deepEqual([b.radius, b.border, b.fill, b.ink, b.shadow], ['6px', null, '#2563eb', '#ffffff', null]) // R-06: radius, border, fill, ink, shadow
+  })
+
+  test('R-06: landmarks come first, then controls; at most 40; the field border is measured', () => {
+    assert.equal(els[0].kind, 'main') // R-06: the landmark first
+    assert.ok(els.length <= 40)
+    const field = els.find((x) => x.label === 'Name')
+    assert.deepEqual([field.kind, field.border, field.radius, field.padding], ['input:text', '1px solid #d6d3d1', '6px', [8, 10, 8, 10]]) // R-06
   })
 })

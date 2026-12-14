@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Icons fixture</title>
+<style>
+  /* R-07 / A-07 / S13: one icon of each kind, plus unsafe SVG that must not survive into icons.json */
+  html, body { margin: 0; }
+  body { background: #ffffff; color: #1f2328; font: 400 14px/20px system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 24px; border-bottom: 1px solid #d0d7de; }
+  main { padding: 24px; display: flex; gap: 24px; align-items: center; }
+  .search { color: #6e6e6e; background: none; border: 1px solid #d0d7de; border-radius: 6px; padding: 6px; }
+  .material-symbols-outlined { font-family: "Material Symbols Outlined", monospace; font-size: 24px; color: #0969da; }
+  .fa::before { font-family: "FontAwesome"; content: "\f015"; font-style: normal; }
+  .fa { font-size: 18px; color: #cf222e; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="i-star" viewBox="0 0 16 16"><path d="M8 1l2 5h5l-4 3 2 6-5-4-5 4 2-6-4-3h5z"/></symbol></svg>
+<header>
+  <a href="/" class="brand" aria-label="Fixture home"><svg width="80" height="24" viewBox="0 0 80 24"><path d="M0 0h80v24H0z" fill="#24292f"/></svg></a>
+</header>
+<main>
+  <button class="search" type="button" aria-label="Search"><svg class="lucide lucide-search" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+  <span id="custom"><svg width="20" height="20" viewBox="0 0 20 20"><path fill="#1f2328" d="M2 2h16v16H2z"/></svg></span>
+  <span class="material-symbols-outlined">home</span>
+  <i class="fa fa-house"></i>
+  <span id="onload"><svg width="16" height="16" viewBox="0 0 16 16" onload="window.__svgOnload = (window.__svgOnload || 0) + 1" onclick="alert(1)"><path d="M1 1h14v14H1z" fill="#2da44e"/><script>window.__svgScript = 1</script><style>#no-such-icon { fill: red }</style></svg></span>
+  <span id="fo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8250df" stroke-width="1.5"><foreignObject width="24" height="24"><div xmlns="http://www.w3.org/1999/xhtml">html inside svg</div></foreignObject><path d="M4 12h16"/></svg></span>
+  <span id="ext"><svg width="16" height="16" viewBox="0 0 16 16" fill="#bf8700"><use href="https://127.0.0.1:9/sprite.svg#icon"/><use xlink:href="javascript:alert(1)" xmlns:xlink="http://www.w3.org/1999/xlink"/><rect x="2" y="2" width="12" height="12" fill="url(https://127.0.0.1:9/p.svg#g)"/><circle cx="8" cy="8" r="3"/></svg></span>
+  <span id="star"><svg width="16" height="16" fill="#9a6700"><use href="#i-star"/></svg></span>
+</main>
+</body>
+</html>

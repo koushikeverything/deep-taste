@@ -10,11 +10,32 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, read
 import { join } from 'node:path'
 import { evaluate, screenshot, sleep, timeout } from './chrome.mjs'
 import { digestMarkdown } from './digest-format.mjs'
-import { DIGEST, SETTLE, probe } from './page.mjs'
+import { DIGEST, SETTLE, load, probe } from './page.mjs'
 import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, saveSession, settle, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
 
 /** @typedef {import('./session.mjs').Tab} Tab */
+
+// In-page probes for each snap (R-06, R-07): landmarks and controls with their computed style, and icons
+const ELEMENTS = load('elements')
+const ICONS = load('icons')
+
+/**
+ * The digest's icon summary (R-07): the most used styles ("16px stroke 2 #6e6e6e") and how many icons
+ * each set has ("custom" when no set was identified). Logos are left out.
+ * @param {{ icons: any[] }} found icons.json
+ */
+export function iconSummary(found) {
+  const styles = new Map()
+  /** @type {Record<string, number>} */
+  const sets = {}
+  for (const i of found.icons) {
+    if (i.logo) continue
+    styles.set(i.style, (styles.get(i.style) || 0) + 1)
+    sets[i.set || 'custom'] = (sets[i.set || 'custom'] || 0) + 1
+  }
+  return { styles: [...styles].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([value, weight]) => ({ value, weight })), sets }
+}
 
 /** @param {unknown} s */
 export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'screen'
@@ -249,6 +270,11 @@ export async function snap(run, name, o) {
       files.push(f)
     }
     const digest = await evaluate(c.send, DIGEST)
+    const elements = await evaluate(c.send, ELEMENTS)
+    const icons = await evaluate(c.send, ICONS)
+    writeFileSync(join(dir, 'elements.json'), JSON.stringify(elements, null, 2))
+    writeFileSync(join(dir, 'icons.json'), JSON.stringify(icons, null, 2))
+    digest.icons = iconSummary(icons)
     digest.snap = { name, index, theme: themeRequested, themeApplied, still, open: st.open, note: o.note || null }
     writeFileSync(join(dir, 'digest.json'), JSON.stringify(digest, null, 2))
     writeFileSync(join(dir, 'digest.md'), digestMarkdown(digest))
@@ -280,10 +306,10 @@ export async function snap(run, name, o) {
     // the theme once: not again when the name already says it ("overview · dark" --theme dark)
     const themeNote = themeRequested && !slug(name).split('-').includes(themeRequested) ? ' · ' + themeRequested : ''
     console.log(`Snap ${index} · ${name}${still ? ' (still: as it is, no scroll or hover)' : ''}${themeNote}\n${digest.url}`)
-    console.log(`type: ${top(digest.type, 3)}\nink: ${top(digest.ink)}\nfills: ${top(digest.fill)}\nradii: ${top(digest.radius)}`)
+    console.log(`type: ${top(digest.type, 3)}\nink: ${top(digest.ink)}\nfills: ${top(digest.fill)}\nradii: ${top(digest.radius)}` + (digest.icons.styles.length ? `\nicons: ${top(digest.icons.styles, 3)}` : ''))
     if (digest.drawn >= 15) console.log(`⚠ ${digest.drawn}% of the screen is canvas, video or iframe: measure those parts from the screenshots.`)
     if (hovers.length) console.log('Hover, before and after:\n' + hovers.join('\n'))
-    console.log('Screens:\n' + files.join('\n') + (existsSync(join(dir, 'screen.png')) ? `\n${join(dir, 'screen.png')}  (a copy of desktop-1.png)` : '') + `\nDigest: ${join(dir, 'digest.md')}`)
+    console.log('Screens:\n' + files.join('\n') + (existsSync(join(dir, 'screen.png')) ? `\n${join(dir, 'screen.png')}  (a copy of desktop-1.png)` : '') + `\nDigest: ${join(dir, 'digest.md')}\nElements: ${join(dir, 'elements.json')} (${elements.length}) · icons: ${join(dir, 'icons.json')} (${icons.count})`)
   })
 }
 

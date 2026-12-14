@@ -113,10 +113,11 @@ describe('D6: regenerated baselines differ from loop 1 only as intended', () => 
     assert.equal(noStacks(now('site.out')), v1('site.out')) // D6
   })
 
-  test('D6: explore snap output lists desktop-1.png, with screen.png as its alias, and is otherwise loop 1\'s', () => {
+  test('D6: explore snap output lists desktop-1.png (screen.png its alias) and the elements and icons files, otherwise loop 1\'s', () => {
     const out = now('walk-snap.out')
     assert.match(out, /\n<RUN>\/snaps\/01-home\/desktop-1\.png\n<RUN>\/snaps\/01-home\/screen\.png {2}\(a copy of desktop-1\.png\)\n/) // R-10: one naming scheme
-    assert.equal(out.replace('<RUN>/snaps/01-home/desktop-1.png\n', '').replace('  (a copy of desktop-1.png)', ''), v1('walk-snap.out')) // D6
+    assert.match(out, /\nElements: <RUN>\/snaps\/01-home\/elements\.json \(3\) · icons: <RUN>\/snaps\/01-home\/icons\.json \(0\)\n$/) // R-06, R-07 (U5): the two new files
+    assert.equal(out.replace('<RUN>/snaps/01-home/desktop-1.png\n', '').replace('  (a copy of desktop-1.png)', '').replace(/Elements: [^\n]*\n$/, ''), v1('walk-snap.out')) // D6
   })
 
   test('D6: explore snap digest.json of basic.html is loop 1\'s plus the intended fields', () => {

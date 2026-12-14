@@ -38,3 +38,9 @@ the new files differ from them only by:
 - explore's snap writing `desktop-1.png`, with `screen.png` as its alias, so its output lists both.
 
 Every PNG hash is unchanged.
+
+## U5 (R-06, R-07; 2026-12-14)
+
+`walk-digest.json` gains the digest's `icons` summary (`{ styles: [], sets: {} }` on basic.html) and
+`walk-snap.out` its last line naming `elements.json` and `icons.json`. digest-v2.test.mjs strips
+exactly these before comparing with `v1/`.

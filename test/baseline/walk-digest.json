@@ -133,6 +133,10 @@
     "video": 0,
     "canvas": 0
   },
+  "icons": {
+    "styles": [],
+    "sets": {}
+  },
   "snap": {
     "name": "home",
     "index": 1,
