@@ -355,8 +355,9 @@ describe('E sitemap: every page kept and titled, by locale (bench ClickUp #11, F
   after(() => server.close())
 
   test('R-03: the JSON keeps every URL with its title; the console stays grouped; en by default', async () => {
-    const out = join(tmp('dt-sitemap-'), 'sm.json')
-    const r = await explore(['sitemap', server.url, out], env)
+    const dir = tmp('dt-sitemap-')
+    const out = join(dir, 'sm.json')
+    const r = await explore(['sitemap', server.url, out], env, { cwd: dir }) // P3 i: inside the working folder
     assert.equal(r.code, 0, r.err)
     assert.match(r.out, /^4 pages from 3 sitemap file\(s\), \d+ patterns\./m) // R-03: console grouped as before
     assert.match(r.out, /^Locale en: 2 page\(s\) in other locales left out/m) // F-02
@@ -369,10 +370,30 @@ describe('E sitemap: every page kept and titled, by locale (bench ClickUp #11, F
   })
 
   test('F-02: --locale de keeps the de pages (and the unlocalised one)', async () => {
-    const out = join(tmp('dt-sitemap-'), 'sm.json')
+    const run = tmp('dt-sitemap-')
+    writeFileSync(join(run, 'map.md'), '# map\n') // P3 i: a run folder
+    const out = join(run, 'sm.json')
     const r = await explore(['sitemap', server.url, out, '--locale', 'de'], env)
     assert.equal(r.code, 0, r.err)
     const urls = Object.values(json(out)).flatMap((g) => g.pages.map((p) => p.url.slice(server.url.length)))
     assert.deepEqual(urls.sort(), ['/de/docs/berichte/wochenbericht', '/de/docs/integrations/slack-verbinden', '/docs/projects/create-a-project']) // F-02
+  })
+
+  test('P3 i: sitemap refuses an output outside the working folder and any run folder, an existing file and a non-.json path, before any request', async () => {
+    const before = server.hits.length
+    const outside = join(tmp('dt-sitemap-'), 'sm.json') // a plain temp folder: neither the cwd nor a run folder
+    const a = await explore(['sitemap', server.url, outside], env)
+    assert.equal(a.code, 1) // P3 i
+    assert.match(a.err, /is outside the working folder and not in a run folder/) // P3 i
+    const dir = tmp('dt-sitemap-')
+    writeFileSync(join(dir, 'keep.json'), 'mine')
+    const b = await explore(['sitemap', server.url, join(dir, 'keep.json')], env, { cwd: dir })
+    assert.equal(b.code, 1) // P3 i: never overwrites
+    assert.match(b.err, /already exists; sitemap never overwrites/) // P3 i
+    assert.equal(readFileSync(join(dir, 'keep.json'), 'utf8'), 'mine') // P3 i: untouched
+    const c = await explore(['sitemap', server.url, join(dir, '.bashrc')], env, { cwd: dir })
+    assert.equal(c.code, 1) // P3 i
+    assert.match(c.err, /sitemap writes a \.json file/) // P3 i
+    assert.equal(server.hits.length, before) // P3 i: refused before any request
   })
 })

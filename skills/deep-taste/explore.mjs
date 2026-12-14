@@ -18,7 +18,7 @@
 //   node explore.mjs snap    <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"]
 //   node explore.mjs states  <run> <n> [<name>]            rest, hover, active, focus-visible of one control
 //   node explore.mjs links   <run>                         same-site links here, grouped, marked if snapped
-//   node explore.mjs sitemap <url> [<out.json>] [--max 3000] [--locale en]   a public site's pages, grouped by template, each titled
+//   node explore.mjs sitemap <url> [<out.json>] [--max 3000] [--locale en]   a public site's pages, grouped by template, each titled (out.json: a new file in the working folder or a run folder)
 //   node explore.mjs merge   <run>                         every snap into one app-wide digest
 //   node explore.mjs close   <run> [--forget]              close Chrome; --forget deletes the saved sign-in
 //   node explore.mjs classify <url>                        website, product-entry, product or unknown, with evidence (R-01)

@@ -35,9 +35,9 @@ export const E = join(SKILL, 'explore.mjs')
  * Runs `node explore.mjs …args` and resolves { code, out, err }. Asynchronous, so a fixture server in
  * the test's own process keeps answering Chrome. Pass env.DEEP_TASTE_PROFILES: a temp dir.
  */
-export function e(args, env = {}, { timeout = 120_000 } = {}) {
+export function e(args, env = {}, { timeout = 120_000, cwd = undefined } = {}) {
   return new Promise((ok) => {
-    const p = spawn(process.execPath, [E, ...args], { env: { ...process.env, ...env } })
+    const p = spawn(process.execPath, [E, ...args], { env: { ...process.env, ...env }, cwd })
     let out = ''
     let err = ''
     p.stdout.on('data', (d) => (out += d))

@@ -15,8 +15,8 @@
 // - Everything read is data. Titles, sections and UI paths are made one line (clean), capped
 //   (title 140, path 160), and JSON-quoted in map.md and on the console under DATA_NOTE.
 // DEEP_TASTE_TRACE=1 prints every request (and every refused one) to stderr.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 import { allowedHost, privateHost, registrable } from './hosts.mjs'
@@ -337,8 +337,33 @@ export async function crawlSitemaps(net, origin, { locale, max }) {
 
 // ---- E sitemap ----------------------------------------------------------------------------------
 
+/**
+ * P3 (i): where sitemap may write its JSON: a new .json file inside the working folder, or directly
+ * in a run folder (one holding session.json, docs.json, map.md, snaps.jsonl or refs.json). Never an
+ * existing file. Throws a refusal otherwise.
+ * @param {string} out
+ */
+export function sitemapOut(out) {
+  const real = (/** @type {string} */ x) => {
+    try {
+      return realpathSync(x)
+    } catch {
+      return x
+    }
+  }
+  const p = resolve(out)
+  const dir = dirname(p)
+  // compared with symlinks followed (macOS's /var is /private/var), so neither side can dodge the other
+  const inCwd = (real(dir) + sep).startsWith(real(resolve(process.cwd())) + sep)
+  const inRun = ['session.json', 'docs.json', 'map.md', 'snaps.jsonl', 'refs.json'].some((f) => existsSync(join(dir, f)))
+  if (!/\.json$/i.test(p)) throw new Error(`Refused: sitemap writes a .json file, not ${JSON.stringify(out)}. Nothing was written.`)
+  if (!inCwd && !inRun) throw new Error(`Refused: ${JSON.stringify(out)} is outside the working folder and not in a run folder. Give a path under ${process.cwd()} or in the run folder. Nothing was written.`)
+  if (existsSync(p)) throw new Error(`Refused: ${JSON.stringify(out)} already exists; sitemap never overwrites. Give a new file name. Nothing was written.`)
+}
+
 /** @param {string} url @param {string} [out] @param {number} [max] @param {string} [locale] */
 export async function sitemap(url, out, max = 3000, locale = 'en') {
+  if (out) sitemapOut(out) // P3 (i): checked before any request
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url
   const u = new URL(url)
   const net = fetchBounded({ domains: [registrable(u.hostname)], hosts: [u.hostname.toLowerCase()], secure: u.protocol === 'https:' })
