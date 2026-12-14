@@ -368,3 +368,13 @@ describe('T8 / P2-5: consent: decline only a real cookie banner, and never click
     assert.match(o.out, /^"CMP fixture · accepted 0 · rejected 0"$/m) // P2-5: nothing clicked
   })
 })
+
+test('S4 / P3 c: goCheck compares a ⚠ link without its hash, trailing slash or empty query, and knows the one-click write verbs', async () => {
+  const { goCheck } = await import(new URL('../skills/deep-taste/lib/urlguard.mjs', import.meta.url).href)
+  const refs = [{ href: 'https://app.acme.io/items/7/archive-view', writes: true, label: 'Archive' }, { href: 'https://app.acme.io/x/', writes: true, label: 'Remove' }]
+  for (const u of ['https://app.acme.io/items/7/archive-view#top', 'https://app.acme.io/items/7/archive-view/', 'https://app.acme.io/items/7/archive-view?', 'https://app.acme.io/x', 'https://app.acme.io/x#a'])
+    assert.equal(goCheck(u, refs).refuse, 'flagged', u) // P3 c: normalised before comparing
+  for (const [u, verb] of [['https://github.com/acme/repo/star', 'star'], ['https://app.acme.io/issues/new', 'new'], ['https://app.acme.io/u/ana/follow', 'follow'], ['https://app.acme.io/t/1?action=pin', 'pin'], ['https://app.acme.io/t/1/mark', 'mark'], ['https://app.acme.io/t/1/duplicate', 'duplicate'], ['https://app.acme.io/t/1/assign', 'assign'], ['https://app.acme.io/doc/create', 'create']])
+    assert.equal(goCheck(u, []).refuse, 'verb', u) // P3 c: extended WRITE_PATH
+  for (const u of ['https://github.com/acme/repo/stars', 'https://app.acme.io/items?tab=newest', 'https://app.acme.io/pinned']) assert.equal(goCheck(u, []).refuse, null, u) // P3 c: whole words only
+})

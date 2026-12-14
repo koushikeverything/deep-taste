@@ -9,7 +9,12 @@ import { clean, quote } from './digest-format.mjs'
 const lab = (s) => quote(s, 70)
 
 // S4: words in a URL path or query that say it writes (the strong ⚠ verbs, as URL words)
-const WRITE_PATH = /^(delete|remove|destroy|send|publish|invite|pay|buy|purchase|checkout|subscribe|unsubscribe|archive|submit|transfer|deploy|merge|revoke|leave|logout|signout|approve|reject|confirm|reset|restore|rotate|regenerate|disconnect|deactivate|cancel|destroy)$/i
+// P3 (c): plus the one-click writes (follow, star, pin, new, create, mark, duplicate, assign)
+export const WRITE_PATH = /^(delete|remove|destroy|send|publish|invite|pay|buy|purchase|checkout|subscribe|unsubscribe|archive|submit|transfer|deploy|merge|revoke|leave|logout|signout|approve|reject|confirm|reset|restore|rotate|regenerate|disconnect|deactivate|cancel|follow|unfollow|star|unstar|pin|unpin|new|create|mark|duplicate|assign)$/i
+/** P3 (c): a URL as compared with a ⚠ link: no hash, no trailing slash, no empty query. @param {URL} u */
+const same = (u) => `${u.origin}${u.pathname.replace(/\/+$/, '') || '/'}${u.search === '?' ? '' : u.search}`
+/** P3 (c, d): the write verb a URL's path or query says, if any. @param {URL} u */
+export const writeVerb = (u) => decodeURIComponentSafe(u.pathname + ' ' + u.search).toLowerCase().split(/[^a-z]+/).filter(Boolean).find((w) => WRITE_PATH.test(w))
 /**
  * S4: may go open this URL without --ok? Only http(s); never the href of a control the latest look
  * flagged ⚠; never a path or query with a strong write verb. Pure.
@@ -25,10 +30,16 @@ export function goCheck(url, refs) {
     return { refuse: 'scheme', why: `${clean(url, 300)} is not a URL.` }
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return { refuse: 'scheme', why: `go opens http(s) pages only, never ${clean(u.protocol, 20)} URLs.` }
-  const flagged = refs.find((r) => r.writes && r.href && r.href === u.href)
+  const flagged = refs.find((r) => {
+    if (!r.writes || !r.href) return false
+    try {
+      return same(new URL(r.href)) === same(u)
+    } catch {
+      return false
+    }
+  })
   if (flagged) return { refuse: 'flagged', why: `${clean(u.href, 300)} is the link of ${lab(flagged.label)}, which looks like it changes real data (⚠).` }
-  const words = decodeURIComponentSafe(u.pathname + ' ' + u.search).toLowerCase().split(/[^a-z]+/).filter(Boolean)
-  const verb = words.find((w) => WRITE_PATH.test(w))
+  const verb = writeVerb(u)
   if (verb) return { refuse: 'verb', why: `${clean(u.pathname + u.search, 300)} says "${verb}": opening it may change real data.` }
   return { refuse: null, why: '' }
 }
