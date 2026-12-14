@@ -8,6 +8,7 @@
 //   node measure.mjs pick  <file> x,y [x,y …]          exact colours at points
 //   node measure.mjs check <taste/slug/index.html> [out] [--run <R>]   the gate: problems to fix, then every piece alone;
 //                                                      held to <R>/app-digest.json (or one beside the canvas)
+//   node measure.mjs fonts <taste/slug>                open-licence fonts the canvas uses, from Fontsource, as local files with their licences
 //   node measure.mjs tokens <index.html>                tokens.json (DTCG), tailwind.theme.css, and dark files when the canvas has them
 //   node measure.mjs shot  <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]
 //
@@ -26,6 +27,7 @@ import { fileURLToPath } from 'node:url'
 import { evaluate, findChrome, screenshot, sleep, timeout, viewport } from './lib/chrome.mjs'
 import { check, shot } from './lib/check.mjs'
 import { digestMarkdown } from './lib/digest-format.mjs'
+import { fonts } from './lib/fonts.mjs'
 import { crop, gridImage, image, pick } from './lib/image.mjs'
 import { CONSENT, DIGEST, SETTLE } from './lib/page.mjs'
 import { site } from './lib/site.mjs'
@@ -60,10 +62,11 @@ try {
     const out = args.filter((x, i) => at < 0 || (i !== at && i !== at + 1))[0]
     await check(a, resolve(out ?? join(tmpdir(), 'taste-check')), { run })
   }
+  else if (cmd === 'fonts' && a) await fonts(resolve(a))
   else if (cmd === 'tokens' && a) tokens(resolve(a))
   else if (cmd === 'shot' && a && b) await shot(a, resolve(b), flag('w', 1440), flag('h', 900), rest.includes('--full'))
   else {
-    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <taste/slug/index.html> [out] [--run <R>] | tokens <index.html> | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
+    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <taste/slug/index.html> [out] [--run <R>] | fonts <taste/slug> | tokens <index.html> | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
     process.exit(cmd ? 1 : 0)
   }
 } catch (e) {

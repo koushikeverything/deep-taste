@@ -117,7 +117,7 @@ const stripComments = (html) => html.replace(/<!--[\s\S]*?-->/g, '')
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'))?.slice(1).find((x) => x !== undefined) ?? null
 
 /** Every style rule in the canvas: <style> blocks (head and pieces) and style="" attributes. @param {string} html */
-function canvasRules(html) {
+export function canvasRules(html) {
   const h = stripComments(html)
   const rules = [...h.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].flatMap((m) => cssRules(m[1]))
   for (const m of h.matchAll(/<[a-z][\w-]*\b[^>]*?\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) rules.push({ sel: '[style]', body: m[1] ?? m[2], media: [] })
@@ -125,7 +125,7 @@ function canvasRules(html) {
 }
 
 /** Resolves var(--x) and var(--x, fallback) from the light custom properties (later wins, as in CSS). @param {Rule[]} rules */
-function resolver(rules) {
+export function resolver(rules) {
   const vars = new Map()
   for (const r of rules) if (!r.media.some(isDark)) for (const [p, v] of decls(r.body)) if (p.startsWith('--')) vars.set(p, v)
   /** @param {string} v @param {number} [depth] @returns {string} */
