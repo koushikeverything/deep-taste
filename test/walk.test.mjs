@@ -275,7 +275,7 @@ describe('U9 / R-12: click reports no visible change', { skip: needsChrome }, ()
     const c = await explore(['click', run, 'Search'], env)
     assert.equal(c.code, 0, c.err)
     assert.match(c.out, /^Clicked \[\d+\] button "Search ⌘ K"\.$/m) // A-12: the dialog opened
-    assert.match(c.out, /^Open on top: dialog$/m)
+    assert.match(c.out, /^Open on top: listbox, dialog$/m) // the listbox is toolbar.html's P2-4 Assignee list, always shown
   })
 })
 
