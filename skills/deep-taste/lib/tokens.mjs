@@ -87,6 +87,58 @@ export function color(v) {
   return null
 }
 
+/**
+ * Splits a CSS list at top-level separators, leaving those inside parentheses alone
+ * ("0 1px rgb(0, 0, 0), 0 2px red" → two items). Items are trimmed; empty ones are dropped.
+ * @param {string} s @param {string} [sep]
+ */
+export function splitTop(s, sep = ',') {
+  const out = []
+  let depth = 0, from = 0
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '(') depth++
+    else if (s[i] === ')') depth = Math.max(0, depth - 1)
+    else if (depth === 0 && s[i] === sep) { out.push(s.slice(from, i)); from = i + 1 }
+  }
+  out.push(s.slice(from))
+  return out.map((x) => x.trim()).filter(Boolean)
+}
+
+/** @typedef {{ value: number, unit: 'px' | 'rem' }} Dim */
+/** @typedef {{ inset: boolean, x: Dim, y: Dim, blur: Dim, spread: Dim, color: string | null }} ShadowLayer */
+
+/**
+ * A box-shadow value as layers, in either order of colour and lengths (authored "0 1px 2px #000"
+ * or computed "rgba(0, 0, 0, 0.1) 0px 1px 2px 0px"). Lengths in px or rem (a bare 0 is px). Returns
+ * null when a layer can't be read (em, calc(), var(), a stray word); [] for "none".
+ * @param {string} v @returns {ShadowLayer[] | null}
+ */
+export function parseShadow(v) {
+  if (/^\s*none\s*$/i.test(v)) return []
+  const layers = []
+  for (const part of splitTop(v)) {
+    const toks = part.match(/[a-z-]+\((?:[^()]|\([^()]*\))*\)|[^\s()]+/gi) ?? []
+    let inset = false
+    let color = null
+    /** @type {Dim[]} */
+    const lens = []
+    for (const t of toks) {
+      const n = t.match(/^(-?(?:\d+\.?\d*|\.\d+))(px|rem)?$/i)
+      if (/^inset$/i.test(t)) inset = true
+      else if (n && (n[2] || +n[1] === 0)) lens.push({ value: +n[1], unit: /** @type {'px' | 'rem'} */ ((n[2] || 'px').toLowerCase()) })
+      else if (color === null && !/^(var|calc|env|min|max|clamp)\(/i.test(t) && !/^[-+.\d]/.test(t)) color = t
+      else return null
+    }
+    if (lens.length < 2 || lens.length > 4) return null
+    const zero = /** @type {Dim} */ ({ value: 0, unit: 'px' })
+    layers.push({ inset, x: lens[0], y: lens[1], blur: lens[2] ?? zero, spread: lens[3] ?? zero, color })
+  }
+  return layers
+}
+
+/** A layer that paints nothing: a transparent colour, or all four lengths 0. @param {ShadowLayer} l */
+export const blankLayer = (l) => /^transparent$/i.test(l.color ?? '') || color(l.color ?? '')?.alpha === 0 || [l.x, l.y, l.blur, l.spread].every((d) => d.value === 0)
+
 /** @param {number} r @param {number} g @param {number} b @param {number} a */
 function srgb(r, g, b, a) {
   const out = { colorSpace: 'srgb', components: [r, g, b].map((c) => round(c / 255)), hex: '#' + [r, g, b].map(hex2).join('') }

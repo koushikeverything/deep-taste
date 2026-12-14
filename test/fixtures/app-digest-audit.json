@@ -1,0 +1,493 @@
+{
+  "screens": [
+    {
+      "dir": "01-home",
+      "url": "http://127.0.0.1/01-home",
+      "title": "01-home",
+      "snap": {
+        "name": "01-home",
+        "index": 1,
+        "theme": null,
+        "open": [],
+        "note": null
+      }
+    },
+    {
+      "dir": "02-list",
+      "url": "http://127.0.0.1/02-list",
+      "title": "02-list",
+      "snap": {
+        "name": "02-list",
+        "index": 2,
+        "theme": null,
+        "open": [],
+        "note": null
+      }
+    },
+    {
+      "dir": "03-detail",
+      "url": "http://127.0.0.1/03-detail",
+      "title": "03-detail",
+      "snap": {
+        "name": "03-detail",
+        "index": 3,
+        "theme": null,
+        "open": [],
+        "note": null
+      }
+    },
+    {
+      "dir": "04-settings",
+      "url": "http://127.0.0.1/04-settings",
+      "title": "04-settings",
+      "snap": {
+        "name": "04-settings",
+        "index": 4,
+        "theme": null,
+        "open": [],
+        "note": null
+      }
+    },
+    {
+      "dir": "05-home-dark",
+      "url": "http://127.0.0.1/05-home-dark",
+      "title": "05-home-dark",
+      "snap": {
+        "name": "05-home-dark",
+        "index": 5,
+        "theme": "dark",
+        "open": [],
+        "note": null
+      }
+    },
+    {
+      "dir": "06-list-dark",
+      "url": "http://127.0.0.1/06-list-dark",
+      "title": "06-list-dark",
+      "snap": {
+        "name": "06-list-dark",
+        "index": 6,
+        "theme": "dark",
+        "open": [],
+        "note": null
+      }
+    }
+  ],
+  "fonts": [],
+  "vars": [],
+  "keyframes": [],
+  "type": [
+    {
+      "value": "system-ui · 32px/1.20 · 600 · ls 0 · h1",
+      "weight": 100,
+      "screens": 6,
+      "sample": "Plan the week"
+    },
+    {
+      "value": "system-ui · 15px/1.47 · 400 · ls 0 · p",
+      "weight": 100,
+      "screens": 6,
+      "sample": "Notes, owners and dates"
+    },
+    {
+      "value": "system-ui · 15px/1.00 · 500 · ls 0 · button",
+      "weight": 100,
+      "screens": 6,
+      "sample": "Continue"
+    },
+    {
+      "value": "system-ui · 13px/1.38 · 500 · ls 0 · span",
+      "weight": 100,
+      "screens": 3,
+      "sample": "Account"
+    },
+    {
+      "value": "system-ui · 12px/1.33 · 400 · ls 0 · span",
+      "weight": 100,
+      "screens": 3,
+      "sample": "Updated 2 hours ago"
+    },
+    {
+      "value": "system-ui · 13px/1.38 · 400 · ls 0 · span",
+      "weight": 100,
+      "screens": 1,
+      "sample": "caption"
+    }
+  ],
+  "ink": [
+    {
+      "value": "#111111",
+      "weight": 100,
+      "screens": 4
+    },
+    {
+      "value": "#57534e",
+      "weight": 100,
+      "screens": 4
+    },
+    {
+      "value": "#ededed",
+      "weight": 100,
+      "screens": 2
+    }
+  ],
+  "fill": [
+    {
+      "value": "#fafaf9",
+      "weight": 100,
+      "screens": 4
+    },
+    {
+      "value": "#111111",
+      "weight": 100,
+      "screens": 3
+    },
+    {
+      "value": "#0b0b0c",
+      "weight": 100,
+      "screens": 2
+    }
+  ],
+  "lines": [
+    {
+      "value": "1px #e7e5e4",
+      "weight": 100,
+      "screens": 4
+    },
+    {
+      "value": "1px #111111 @8%",
+      "weight": 100,
+      "screens": 1
+    },
+    {
+      "value": "1px #2a2a2a",
+      "weight": 100,
+      "screens": 2
+    }
+  ],
+  "radius": [
+    {
+      "value": "6px",
+      "weight": 100,
+      "screens": 6,
+      "sample": "button"
+    },
+    {
+      "value": "9999px",
+      "weight": 100,
+      "screens": 3,
+      "sample": "span"
+    },
+    {
+      "value": "10px",
+      "weight": 100,
+      "screens": 1,
+      "sample": "div"
+    }
+  ],
+  "shadow": [
+    {
+      "value": "rgba(0, 0, 0, 0.08) 0px 1px 2px 0px",
+      "weight": 100,
+      "screens": 4,
+      "sample": "button"
+    },
+    {
+      "value": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(231, 229, 228) 0px 0px 0px 1px",
+      "weight": 100,
+      "screens": 1,
+      "sample": "input"
+    },
+    {
+      "value": "rgba(0, 0, 0, 0.5) 0px 1px 2px 0px",
+      "weight": 100,
+      "screens": 2
+    }
+  ],
+  "gradients": [
+    {
+      "value": "linear-gradient(rgb(255, 79, 0), rgb(255, 138, 101))",
+      "weight": 100,
+      "screens": 2
+    },
+    {
+      "value": "radial-gradient(circle closest-side, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0) 100%)",
+      "weight": 100,
+      "screens": 3
+    }
+  ],
+  "transitions": [
+    {
+      "value": "background-color 0.16s cubic-bezier(0.2, 0.8, 0.2, 1)",
+      "weight": 100,
+      "screens": 6
+    },
+    {
+      "value": "opacity 0.6s ease",
+      "weight": 100,
+      "screens": 1
+    }
+  ],
+  "spacing": [],
+  "maxWidths": [],
+  "animations": [],
+  "filters": [],
+  "themes": {
+    "light": {
+      "type": [
+        {
+          "value": "system-ui · 32px/1.20 · 600 · ls 0 · h1",
+          "weight": 100,
+          "screens": 4,
+          "sample": "Plan the week"
+        },
+        {
+          "value": "system-ui · 15px/1.47 · 400 · ls 0 · p",
+          "weight": 100,
+          "screens": 4,
+          "sample": "Notes, owners and dates"
+        },
+        {
+          "value": "system-ui · 15px/1.00 · 500 · ls 0 · button",
+          "weight": 100,
+          "screens": 4,
+          "sample": "Continue"
+        },
+        {
+          "value": "system-ui · 13px/1.38 · 500 · ls 0 · span",
+          "weight": 100,
+          "screens": 3,
+          "sample": "Account"
+        },
+        {
+          "value": "system-ui · 12px/1.33 · 400 · ls 0 · span",
+          "weight": 100,
+          "screens": 3,
+          "sample": "Updated 2 hours ago"
+        },
+        {
+          "value": "system-ui · 13px/1.38 · 400 · ls 0 · span",
+          "weight": 100,
+          "screens": 1,
+          "sample": "caption"
+        }
+      ],
+      "ink": [
+        {
+          "value": "#111111",
+          "weight": 100,
+          "screens": 4
+        },
+        {
+          "value": "#57534e",
+          "weight": 100,
+          "screens": 4
+        }
+      ],
+      "fill": [
+        {
+          "value": "#fafaf9",
+          "weight": 100,
+          "screens": 4
+        },
+        {
+          "value": "#111111",
+          "weight": 100,
+          "screens": 3
+        }
+      ],
+      "lines": [
+        {
+          "value": "1px #e7e5e4",
+          "weight": 100,
+          "screens": 4
+        },
+        {
+          "value": "1px #111111 @8%",
+          "weight": 100,
+          "screens": 1
+        }
+      ],
+      "radius": [
+        {
+          "value": "6px",
+          "weight": 100,
+          "screens": 4,
+          "sample": "button"
+        },
+        {
+          "value": "9999px",
+          "weight": 100,
+          "screens": 3,
+          "sample": "span"
+        },
+        {
+          "value": "10px",
+          "weight": 100,
+          "screens": 1,
+          "sample": "div"
+        }
+      ],
+      "shadow": [
+        {
+          "value": "rgba(0, 0, 0, 0.08) 0px 1px 2px 0px",
+          "weight": 100,
+          "screens": 4,
+          "sample": "button"
+        },
+        {
+          "value": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(231, 229, 228) 0px 0px 0px 1px",
+          "weight": 100,
+          "screens": 1,
+          "sample": "input"
+        }
+      ],
+      "gradients": [
+        {
+          "value": "linear-gradient(rgb(255, 79, 0), rgb(255, 138, 101))",
+          "weight": 100,
+          "screens": 2
+        },
+        {
+          "value": "radial-gradient(circle closest-side, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0) 100%)",
+          "weight": 100,
+          "screens": 3
+        }
+      ],
+      "transitions": [
+        {
+          "value": "background-color 0.16s cubic-bezier(0.2, 0.8, 0.2, 1)",
+          "weight": 100,
+          "screens": 4
+        },
+        {
+          "value": "opacity 0.6s ease",
+          "weight": 100,
+          "screens": 1
+        }
+      ],
+      "screens": 4
+    },
+    "dark": {
+      "type": [
+        {
+          "value": "system-ui · 32px/1.20 · 600 · ls 0 · h1",
+          "weight": 100,
+          "screens": 2,
+          "sample": "Plan the week"
+        },
+        {
+          "value": "system-ui · 15px/1.47 · 400 · ls 0 · p",
+          "weight": 100,
+          "screens": 2,
+          "sample": "Notes, owners and dates"
+        },
+        {
+          "value": "system-ui · 15px/1.00 · 500 · ls 0 · button",
+          "weight": 100,
+          "screens": 2,
+          "sample": "Continue"
+        }
+      ],
+      "ink": [
+        {
+          "value": "#ededed",
+          "weight": 100,
+          "screens": 2
+        }
+      ],
+      "fill": [
+        {
+          "value": "#0b0b0c",
+          "weight": 100,
+          "screens": 2
+        }
+      ],
+      "lines": [
+        {
+          "value": "1px #2a2a2a",
+          "weight": 100,
+          "screens": 2
+        }
+      ],
+      "radius": [
+        {
+          "value": "6px",
+          "weight": 100,
+          "screens": 2
+        }
+      ],
+      "shadow": [
+        {
+          "value": "rgba(0, 0, 0, 0.5) 0px 1px 2px 0px",
+          "weight": 100,
+          "screens": 2
+        }
+      ],
+      "gradients": [],
+      "transitions": [
+        {
+          "value": "background-color 0.16s cubic-bezier(0.2, 0.8, 0.2, 1)",
+          "weight": 100,
+          "screens": 2
+        }
+      ],
+      "screens": 2
+    }
+  },
+  "themeOnly": {
+    "dark": {
+      "ink": [
+        {
+          "value": "#ededed",
+          "weight": 100,
+          "screens": 2
+        }
+      ],
+      "fill": [
+        {
+          "value": "#0b0b0c",
+          "weight": 100,
+          "screens": 2
+        }
+      ],
+      "lines": [
+        {
+          "value": "1px #2a2a2a",
+          "weight": 100,
+          "screens": 2
+        }
+      ],
+      "shadow": [
+        {
+          "value": "rgba(0, 0, 0, 0.5) 0px 1px 2px 0px",
+          "weight": 100,
+          "screens": 2
+        }
+      ]
+    }
+  },
+  "shell": [
+    {
+      "kind": "sidebar-footer",
+      "label": "Account",
+      "box": [
+        0,
+        852,
+        240,
+        48
+      ],
+      "screens": 4,
+      "N": 4
+    }
+  ],
+  "icons": {
+    "styles": [
+      {
+        "value": "stroke 1.5 · 16px",
+        "screens": 4
+      }
+    ],
+    "sets": []
+  }
+}

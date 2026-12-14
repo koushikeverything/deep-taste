@@ -1,4 +1,5 @@
 Taste · Fixture studio · 5 items
+Measured audit skipped: no app-digest.json beside the canvas. For a whole product, add --run <R> (the walk’s run folder) to hold the canvas to the app digest.
 
 Fix:
 - Rule without a number: - Text column set left, sections spaced generously
