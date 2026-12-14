@@ -10,5 +10,6 @@ Hover, before and after:
 <RUN>/snaps/01-home/hover-2-rest.png
 <RUN>/snaps/01-home/hover-2-hover.png  "Read the docs" · no transition
 Screens:
-<RUN>/snaps/01-home/screen.png
+<RUN>/snaps/01-home/desktop-1.png
+<RUN>/snaps/01-home/screen.png  (a copy of desktop-1.png)
 Digest: <RUN>/snaps/01-home/digest.md

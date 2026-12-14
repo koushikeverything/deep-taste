@@ -1,0 +1,14 @@
+Snap 1 · home
+<ORIGIN>/basic.html
+type: Inter · 15px/1.60 · 400 · ls -0.010em · p | Inter · 44px/1.05 · 500 · ls -0.025em · h1 | Inter · 15px/1.60 · 400 · ls -0.010em · a
+ink: #a1a1a1 | #ededed | #0b0b0c
+fills: #121214 | #ededed
+radii: 6px | 10px
+Hover, before and after:
+<RUN>/snaps/01-home/hover-1-rest.png
+<RUN>/snaps/01-home/hover-1-hover.png  "Get started" · background-color 0.12s ease-out
+<RUN>/snaps/01-home/hover-2-rest.png
+<RUN>/snaps/01-home/hover-2-hover.png  "Read the docs" · no transition
+Screens:
+<RUN>/snaps/01-home/screen.png
+Digest: <RUN>/snaps/01-home/digest.md

@@ -25,3 +25,16 @@ twice back to back on U10, `cf6d737a…` under load). This happened whichever co
 hover is reached every time (the button samples as white). Every other site PNG still matches byte
 for byte. The look of the hover state stays covered by `states.test.mjs` (A-04: rest, hover, focus
 and press all differ).
+
+## Regenerated in loop 2 U4 (R-10, D6, D7; 2026-12-14)
+
+`digest.json`, `digest.md`, `site.out`, `walk-digest.json` and `walk-snap.out` were recorded again on
+purpose. Loop 1's files are frozen in `v1/` (from 434f3a6), and `test/digest-v2.test.mjs` asserts that
+the new files differ from them only by:
+
+- a `stack` (the whole `font-family` list) on every `type` row (D7), and a "Font stacks" section in
+  `digest.md` and `site.out`;
+- `themeApplied` and `still` in an explore snap's `digest.snap`;
+- explore's snap writing `desktop-1.png`, with `screen.png` as its alias, so its output lists both.
+
+Every PNG hash is unchanged.
