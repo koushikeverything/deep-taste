@@ -50,9 +50,9 @@ test('A-03: coverage on a run with 3 of 5 modules snapped reports 60% and lists 
   assert.match(r.out, /^- "Inbox" \(snap 03\)$/m) // R-03: the Status cell names a snap
 })
 
-test('R-03: coverageSummary(run) returns { rows, visited, skipped, unvisited, pct, next } for E merge to reuse', () => {
+test('R-03: coverageSummary(run) returns { rows, visited, skipped, unvisited, pct, next, bareSkips } for E merge to reuse', () => {
   const c = coverageSummary(runWith(MAP))
-  assert.deepEqual(Object.keys(c), ['rows', 'visited', 'skipped', 'unvisited', 'pct', 'next']) // R-03
+  assert.deepEqual(Object.keys(c), ['rows', 'visited', 'skipped', 'unvisited', 'pct', 'next', 'bareSkips']) // R-03
   assert.equal(c.rows.length, 5)
   assert.deepEqual([c.visited, c.skipped, c.unvisited, c.pct], [3, 0, 2, 60]) // A-03
   assert.deepEqual(c.next.map((r) => r.area), ['Billing', 'Reports | exports']) // A-03: unquoted, \| unescaped
@@ -67,6 +67,28 @@ test('R-03: "same as snap N" counts as visited and "skipped: <reason>" as skippe
   const r = await explore(['coverage', run], env)
   assert.match(r.out, /^Skipped:\n- "Billing" \(skipped: paid plan only\)$/m) // R-03: skipped with its reason
   assert.match(r.out, /^Every module is visited or skipped\.$/m)
+})
+
+test('A-03: a bare "skipped" with no reason is not counted: the row stays unvisited and the output says why', async () => {
+  const map = MAP.replace('| "Billing" | "Settings → Billing" |  | docs: 2 articles (zendesk), e.g. "Plans" | unvisited |', '| "Billing" | "Settings → Billing" |  | docs | skipped |').replace('e.g. "Weekly" | unvisited |', 'e.g. "Weekly" | skipped:  |')
+  const run = runWith(map)
+  const c = coverageSummary(run)
+  assert.deepEqual([c.visited, c.skipped, c.unvisited, c.pct], [3, 0, 2, 60]) // A-03: neither counts as skipped
+  assert.deepEqual(c.bareSkips.map((r) => r.area), ['Billing', 'Reports | exports']) // A-03
+  const r = await explore(['coverage', run], env)
+  assert.match(r.out, /^Note: 2 row\(s\) say "skipped" with no reason and are not counted as skipped: "Billing", "Reports \| exports"\. Write `skipped: <reason>`/m) // A-03: the note
+  assert.doesNotMatch(r.out, /^Skipped:/m) // A-03
+})
+
+test('A-03: a snap matches a row on whole words only: Area "Time" is not visited by "timeline view"', () => {
+  const map = '| Area | Where | States to see | Source | Status |\n| --- | --- | --- | --- | --- |\n| Time |  |  | docs | unvisited |\n| Plan |  |  | docs | unvisited |\n| Goals |  |  | docs | unvisited |\n'
+  const snaps = [
+    { index: 1, name: 'timeline view', url: 'https://app.acme.test/timeline' },
+    { index: 2, name: 'planner · week', url: 'https://app.acme.test/planning' },
+    { index: 3, name: 'goals · list', url: 'https://app.acme.test/g/1' },
+  ]
+  const c = coverageSummary(runWith(map, snaps))
+  assert.deepEqual(c.rows.map((r) => [r.area, r.state]), [['Time', 'unvisited'], ['Plan', 'unvisited'], ['Goals', 'visited']]) // A-03: "timeline"/"planner"/"planning" are other words; "goals" is the word
 })
 
 test('F-12: coverage with no map.md exits 1 and says how to make one', async () => {
