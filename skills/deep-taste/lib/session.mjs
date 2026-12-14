@@ -33,7 +33,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
 import { CLASSIFY, decide } from './classify.mjs'
 import { sameSite } from './hosts.mjs'
-import { DATA_NOTE, clean, quote } from './digest-format.mjs'
+import { DATA_NOTE, clean, kind, quote } from './digest-format.mjs'
 import { consent as consentProbe, probe } from './page.mjs'
 import { goCheck, readRefs } from './urlguard.mjs'
 
@@ -222,7 +222,7 @@ export function describe(st, login, mode) {
   const lines = [DATA_NOTE, `${st.title ? quote(st.title, 100) : '(no title)'}\n${clean(st.url, 300)}`]
   if (login?.wall) lines.push(mode === 'headless' ? hiddenWall(login) : `LOGIN WALL (${login.signals.join(', ')}). Ask the user to sign in in the Chrome window themselves, then run: login <run>`)
   if (login?.challenge?.length) lines.push(`BOT CHECK (${login.challenge.join(', ')}). deep-taste never tries to pass one. Ask the user whether they want to complete it in a visible window themselves, or pick another page.`)
-  if (st.open?.length) lines.push(`Open on top: ${st.open.map((o) => clean(o, 30)).join(', ')}`)
+  if (st.open?.length) lines.push(`Open on top: ${st.open.map((o) => kind(o)).join(', ')}`) // P3 (a): a role is bare only when plain
   if (st.heads?.length) lines.push(`Headings: ${st.heads.map((h) => quote(h, 80)).join(' · ')}`)
   return lines.join('\n')
 }

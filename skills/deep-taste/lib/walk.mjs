@@ -9,7 +9,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluate, markRendered, screenshot, sleep, timeout } from './chrome.mjs'
-import { DATA_NOTE, clean, cssShow, digestMarkdown, quote } from './digest-format.mjs'
+import { DATA_NOTE, clean, cssShow, digestMarkdown, kind, quote } from './digest-format.mjs'
 import { DIGEST, SETTLE, load, probe } from './page.mjs'
 import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, saveSession, settle, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
@@ -115,7 +115,7 @@ export async function look(run, all) {
     console.log(`Viewport ${full.vw}×${full.vh} (screenshot at ${full.dpr}×) · scrolled ${full.scroll[0]} of ${full.scroll[1]}px`)
     console.log(`\nControls (⚠ = changes real data: ask the user before --ok; 🔒 = the user types it):`)
     for (const k of full.list)
-      console.log(`[${k.n}] ${clean(k.kind, CAP.role)} ${lab(k.label)}${k.href ? ' → ' + quote(k.href, CAP.href) : ''}${k.state.length ? ' (' + k.state.join(', ') + ')' : ''}${k.writes ? ' ⚠' : ''}${k.secret ? ' 🔒' : ''}`)
+      console.log(`[${k.n}] ${kind(k.kind)} ${lab(k.label)}${k.href ? ' → ' + quote(k.href, CAP.href) : ''}${k.state.length ? ' (' + k.state.join(', ') + ')' : ''}${k.writes ? ' ⚠' : ''}${k.secret ? ' 🔒' : ''}`)
     console.log(`\n${png}  (numbered to match the list)`)
     saveRefs(run, full.list, full.url)
   })
@@ -171,7 +171,7 @@ export async function click(run, target, ok) {
     await settle(c)
     const moved = await followNewTab(c, before)
     const same = !moved && (await evaluate(c.send, VIEW(k.n)).catch(() => '')) === was
-    const what = `[${k.n}] ${clean(k.kind, CAP.role)} ${lab(k.label)}`
+    const what = `[${k.n}] ${kind(k.kind)} ${lab(k.label)}`
     console.log(same ? `Clicked ${what}: no visible change (same address, open layers, page size and control state). The click may not have reached it: try key Enter after focusing it, or go to its link if look did not flag it ⚠.` : `Clicked ${what}.${moved}`)
   })
   if (!process.exitCode) await look(run, false)
@@ -372,18 +372,18 @@ async function shellChange(c, before) {
   for (const e of was) {
     const i = left.findIndex((x) => x.kind === e.kind && x.label === e.label)
     if (i < 0) {
-      changes.push(`${clean(e.kind, CAP.role)}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → gone`)
+      changes.push(`${kind(e.kind)}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → gone`)
       continue
     }
     const [m] = left.splice(i, 1)
-    if (m.box.some((v, j) => Math.abs(v - e.box[j]) > 2)) changes.push(`${clean(e.kind, CAP.role)}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → ${box(m.box)}`)
+    if (m.box.some((v, j) => Math.abs(v - e.box[j]) > 2)) changes.push(`${kind(e.kind)}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → ${box(m.box)}`)
   }
   if (!changes.length) return ''
   const fix = (await evaluate(c.send, RESTORERS))[0]
   return [
     `⚠ The phone pass left the product changed at 1440 (it remembers the narrow layout): ${changes.join('; ')}.`,
     fix
-      ? `The control that would restore it: ${clean(fix.kind, CAP.role)} ${quote(fix.label || '(no label)', 60)}. Ask the user before clicking it: deep-taste has not clicked it.`
+      ? `The control that would restore it: ${kind(fix.kind)} ${quote(fix.label || '(no label)', 60)}. Ask the user before clicking it: deep-taste has not clicked it.`
       : 'No control on screen says it restores it. Tell the user what changed, and ask before changing anything back.',
   ].join('\n')
 }
@@ -610,7 +610,7 @@ export async function states(run, n, name) {
       out.push(`${s}: ${f}\n   ${diff || (s === 'focus-visible' ? 'no change on the element or the :focus-within of its 3 nearest ancestors' : 'no change on the element, its 3 nearest ancestors or its nearest interactive ancestor')}`)
     }
     await force(me, [])
-    const md = `# ${clean(k.kind, CAP.role)} ${lab(k.label)}\n${clean(await evaluate(c.send, 'location.href'), CAP.url)}\n\n` + out.join('\n') + '\n'
+    const md = `# ${kind(k.kind)} ${lab(k.label)}\n${clean(await evaluate(c.send, 'location.href'), CAP.url)}\n\n` + out.join('\n') + '\n'
     writeFileSync(join(dir, 'states.md'), md)
     console.log(`${DATA_NOTE}\n${md}`)
   })

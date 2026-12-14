@@ -15,7 +15,7 @@
 import { shellPlaces } from './shellplace.mjs'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DATA_NOTE, clean, cssShow, quote } from './digest-format.mjs'
+import { DATA_NOTE, clean, cssShow, kind, quote } from './digest-format.mjs'
 
 /** T3: a number read from a snap's JSON, or 0: a page cannot smuggle text through a weight or a box. @param {unknown} x */
 const num = (x) => (x !== null && x !== '' && typeof x !== 'object' && Number.isFinite(+(/** @type {any} */ (x))) ? +(/** @type {any} */ (x)) : 0)
@@ -202,12 +202,12 @@ export async function merge(run) {
     DATA_NOTE,
     '● on half the screens or more: the system. ◐ on several. ○ on one screen only: a local choice, or a state.',
     `Colour schemes seen: ${schemes.join(', ')}`,
-    '\n## Screens\n' + snaps.map((s) => `- ${s.dir}: ${quote(s.title, 100)} · ${clean(s.url, 200)}${isDark(s) ? ' · dark' : ''}${s.snap?.open?.length ? ' · open: ' + s.snap.open.map((o) => clean(o, 30)).join(', ') : ''}${s.snap?.note ? ' · ' + quote(s.snap.note, 120) : ''}`).join('\n'),
+    '\n## Screens\n' + snaps.map((s) => `- ${s.dir}: ${quote(s.title, 100)} · ${clean(s.url, 200)}${isDark(s) ? ' · dark' : ''}${s.snap?.open?.length ? ' · open: ' + s.snap.open.map((o) => kind(o)).join(', ') : ''}${s.snap?.note ? ' · ' + quote(s.snap.note, 120) : ''}`).join('\n'),
     fonts.length ? '\n## Fonts loaded\n' + fonts.map(([v, k]) => `- ${css.loaded(v)} · ${k}/${N}`).join('\n') : '',
     themeSection('Light', themes.light, lightSnaps),
     themeSection('Dark', themes.dark, darkSnaps),
     Object.keys(darkOnly).length ? '\n## Dark only (on dark screens and on no light screen; listed in full)\n' + Object.entries(darkOnly).map(([c, vs]) => `\n### ${CATS[c]}\n` + vs.map((v) => `- ${c === 'type' ? css.typeRow(v) : clean(v, 300)}`).join('\n')).join('\n') + '\n' : '',
-    shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line citing its place, such as \"sidebar row 3\", and saying why not)\n` + shell.map((r, i) => `- ${places[i]} · ${clean(r.kind, 30)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
+    shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line citing its place, such as \"sidebar row 3\", and saying why not)\n` + shell.map((r, i) => `- ${places[i]} · ${kind(r.kind)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
     icons.styles.length ? '\n## Icons (size · paint · stroke · colour · context; coloured styles always listed)\n' + icons.styles.filter((r, n) => n < 16 || coloured(r.value)).slice(0, 40).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
     keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${css.keyframes(v)} · ${k}/${N}`).join('\n') : '',
     stateNotes.length ? '\n## Control states (forced through DevTools)\n' + stateNotes.join('\n\n') : '',
