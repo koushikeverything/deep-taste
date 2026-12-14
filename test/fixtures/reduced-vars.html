@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reduced-motion variables fixture</title>
+<style>
+  @import url("data:text/css,%3Aroot%7B--imported%3A0s%7D") (prefers-reduced-motion: reduce);
+  :root { --base: 0s; --plain: 4px; }
+  @media (prefers-reduced-motion: no-preference) { :root { --base: .1s; } }
+  @layer theme { @media (prefers-reduced-motion: reduce) { :root { --layered: 0s; } } }
+  @supports (display: grid) { @media (prefers-reduced-motion: reduce) { :root { --supported: 0s; } } }
+  :root { @media (prefers-reduced-motion: reduce) { --nested: 0s; } }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #111; background: #fff; }
+</style>
+<style media="(prefers-reduced-motion: reduce)">:root { --sheet: 0s; }</style>
+</head>
+<body>
+<!-- C7: every 0s here applies only under prefers-reduced-motion: reduce; --base's 0s is the default -->
+<main style="padding:48px"><h1>Reduced motion</h1><p>Variables only.</p></main>
+</body>
+</html>

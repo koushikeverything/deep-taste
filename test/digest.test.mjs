@@ -62,3 +62,15 @@ test('T8: an accept-only consent banner is hidden with CSS, never accepted, and 
   const dg = json(join(out, 'digest.json'))
   assert.match(dg.title, /accepted 0 · ok 0/) // T8: the accept click counter stays 0, and the stray OK was not clicked
 })
+
+test('C7: a reduced-motion variable keeps its @media however it is scoped, and a bare default is labelled', { skip: needsChrome }, () => {
+  const out = join(tmp(), 'site')
+  const r = m(['site', fileUrl(join(FIX, 'reduced-vars.html')), out, '--themes', 'light', '--states', '0'])
+  assert.equal(r.code, 0, r.err)
+  const vars = json(join(out, 'digest.json')).vars
+  const RM = '  [@media (prefers-reduced-motion: reduce)]'
+  for (const n of ['--layered', '--supported', '--nested', '--sheet', '--imported']) assert.ok(vars.includes(`${n}: 0s${RM}`), `C7: ${n}\n${vars.join('\n')}`) // C7: @layer, @supports, nesting, <style media>, @import media
+  assert.ok(vars.includes('--base: 0s  [default, no @media]'), vars.join('\n')) // C7: the bare default says so
+  assert.ok(vars.includes('--base: .1s  [@media (prefers-reduced-motion: no-preference)]'), vars.join('\n'))
+  assert.ok(vars.includes('--plain: 4px'), vars.join('\n')) // C7: a variable with no @media variant is unchanged
+})
