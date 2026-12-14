@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { SKILL, e as explore, tmp } from './helpers.mjs'
 import { serve } from './server.mjs'
 
-const { coverageSummary, parseMap } = await import(pathToFileURL(join(SKILL, 'lib', 'coverage.mjs')).href)
+const { coverageSummary, parseMap, pathMatch } = await import(pathToFileURL(join(SKILL, 'lib', 'coverage.mjs')).href)
 const { DATA_NOTE } = await import(pathToFileURL(join(SKILL, 'lib', 'digest-format.mjs')).href)
 const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
 
@@ -122,4 +122,35 @@ test('R-03: parseMap reads hand-written rows too (unquoted cells, extra spaces)'
   assert.equal(rows[0].area, 'Projects list')
   assert.deepEqual(rows[0].where, ['/projects', 'sidebar "Projects"'])
   assert.equal(rows[0].status, 'snap 07, 08')
+})
+
+test('B5: the Where cell splits on ·, commas and semicolons, and each part matches on whole words', () => {
+  const rows = parseMap('| Area | Where | States | Source | Status |\n| --- | --- | --- | --- | --- |\n| Pull requests | Repo tabs → Pull requests, /pulls; "Files changed" · Checks |  | docs | unvisited |\n| Notes | Notebook | | docs | unvisited |\n')
+  assert.deepEqual(rows[0].where, ['Repo tabs → Pull requests', '/pulls', 'Files changed', 'Checks']) // B5
+  const c = coverageSummary(runWith('| Area | Where | States | Source | Status |\n| --- | --- | --- | --- | --- |\n| PRs | Sidebar, files changed; diff |  | docs | unvisited |\n| Notes | note |  | docs | unvisited |\n', [
+    { index: 1, name: 'pull request · files changed', url: 'https://x.test/a' },
+    { index: 2, name: 'notebook list', url: 'https://x.test/notebooks' },
+  ]))
+  assert.deepEqual(c.rows.map((r) => [r.area, r.state]), [['PRs', 'visited'], ['Notes', 'unvisited']]) // B5: "files changed" matched as a part; "note" is not "notebook"
+})
+
+test('C5: a Where path matches a contiguous run of segments anywhere in the URL path', () => {
+  const segs = (u) => new URL(u).pathname.toLowerCase().split('/').filter(Boolean)
+  assert.equal(pathMatch('/v/g', segs('https://app.acme.io/9012345/v/g/abc')), true) // C5: anywhere
+  assert.equal(pathMatch('/v/g', segs('https://app.acme.io/v/x/g')), false) // C5: contiguous
+  assert.equal(pathMatch('/cli/…/changes', segs('https://github.com/cli/cli/pull/15335/changes')), true) // C5: … stands for segments in between
+  assert.equal(pathMatch('/settings', segs('https://x.test/settings/profile')), true) // the old prefix match still holds
+  assert.equal(pathMatch('/set', segs('https://x.test/settings')), false) // whole segments only
+  const c = coverageSummary(runWith('| Area | Where | States | Source | Status |\n| --- | --- | --- | --- | --- |\n| Lists | /v/l |  | docs | unvisited |\n| PR files | /cli/cli/pull/15335 · /…/changes |  | docs | unvisited |\n', [
+    { index: 1, name: 'one', url: 'https://app.acme.io/9012345/v/l/6-901' },
+    { index: 2, name: 'two', url: 'https://github.com/cli/cli/pull/15335/changes' },
+  ]))
+  assert.deepEqual(c.rows.map((r) => r.state), ['visited', 'visited']) // C5
+})
+
+test('C5: a skip reason with parentheses is shown whole', async () => {
+  const reason = 'skipped: paid plan (Business tier and up, not in this account; the docs show it under Settings (Admin) only) and it needs real customer data'
+  const run = runWith(MAP.replace('e.g. "Plans" | unvisited |', `e.g. "Plans" | ${reason} |`))
+  const r = await explore(['coverage', run], env)
+  assert.ok(r.out.includes(`- "Billing" (${reason})`), r.out) // C5: not cut at 120 characters or at a parenthesis
 })
