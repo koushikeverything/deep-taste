@@ -112,8 +112,10 @@ from the dark snaps and "Dark only": inks, fills, labels, cards, accent, borders
 literal colour or shadow gets its dark look too.
 
 **Write from the measurements, value by value.** Every ● border, radius, shadow and transition in
-the app digest lands in a piece, or goes on the header's `Dismissed:` line with a reason
-(`Dismissed:  9999px pill: avatar only`). Edges use the property the source uses: real `border`
+the app digest lands in a piece, or goes on the header's `Dismissed:` line with a reason. Each entry
+is `<value>: <reason>`, the value as the digest writes it, entries separated by `;`
+(`Dismissed:  9999px pill: avatar only; 1px #d0d7de: tables only`); `check` warns about an entry it
+cannot read. Edges use the property the source uses: real `border`
 where the digest shows borders, a `box-shadow` ring only where it shows rings.
 
 **Rules** go in the header of `index.html`, before any piece:

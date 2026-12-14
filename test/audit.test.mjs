@@ -159,3 +159,15 @@ test('B4: a shell element is covered by its label, not by its kind alone', async
   const w2 = shellWarn('- link Pull · skipped: in the repo header piece\n- Inbox: drawn in Side nav')
   assert.deepEqual(w2, []) // B4: the label, or the kind with a word of the label, covers it
 })
+
+test('C8: Dismissed: entries split on ; or ·, and an entry without a reason is reported', async () => {
+  const { parseHeader, canvasChecks } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const dot = parseHeader('<body><!--\nRules: - a 1\nDismissed:  9999px pill: avatar only · 1px #e7e5e4: the sidebar · only\n-->')
+  assert.deepEqual(dot.dismissed, [{ value: '9999px pill', reason: 'avatar only' }, { value: '1px #e7e5e4', reason: 'the sidebar · only' }]) // C8: · separates entries; a · inside a reason stays
+  const type = parseHeader('<body><!--\nRules: - a 1\nDismissed:  Inter · 15px/1.60 · 400: hero only\n-->')
+  assert.deepEqual(type.dismissed, [{ value: 'Inter · 15px/1.60 · 400', reason: 'hero only' }]) // C8: a value with · in it is one entry
+  const bad = '<html><head></head><body><!--\nRules: - a 1\nDismissed:  transform/rotate 0.2s; 9999px: avatar\n-->'
+  assert.deepEqual(parseHeader(bad).unread, ['transform/rotate 0.2s']) // C8
+  assert.ok(canvasChecks({ html: bad, dir: '.' }).warnings.some((w) => w.startsWith('Dismissed: entry “transform/rotate 0.2s” has no reason')), 'C8: check warns') // C8
+  assert.deepEqual(parseHeader('<body><!--\nRules: - a 1\nDismissed:  none\n-->').unread, [])
+})

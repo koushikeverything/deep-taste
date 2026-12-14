@@ -231,7 +231,8 @@ function typeOf(v) {
 
 /**
  * The header comment's fields (Feels, Rules, Swaps, Avoid, Dismissed, …), continuation lines
- * included. Dismissed is "value: reason; value: reason", or "none".
+ * included. Dismissed is "value: reason; value: reason", or "none"; `·` separates entries too when
+ * there is no `;` (C8). An entry without ": reason" is kept and listed in `unread`.
  * @param {string} html
  */
 export function parseHeader(html) {
@@ -248,11 +249,26 @@ export function parseHeader(html) {
   const rules = (fields.rules ?? '').split('\n').filter((l) => /^\s*-\s/.test(l)).map((l) => l.trim().slice(2).trim())
   const avoid = (fields.avoid ?? '').replace(/\s+/g, ' ').trim()
   const d = (fields.dismissed ?? '').replace(/\s+/g, ' ').trim()
-  const dismissed = /^(none\b|$)/i.test(d) ? [] : d.split(';').map((s) => s.trim()).filter(Boolean).map((s) => {
+  // C8: entries split on ';', or else on '·'; with '·', a piece without ': ' belongs to the entry it
+  // is in (a type value "Inter · 15px/1.60 · 400: hero only", or a reason with a '·' in it)
+  /** @type {string[]} */
+  let parts = []
+  if (/^(none\b|$)/i.test(d)) parts = []
+  else if (d.includes(';')) parts = d.split(';')
+  else {
+    let cur = ''
+    for (const piece of d.split('·')) {
+      const done = cur.includes(': ')
+      if (done && piece.includes(': ')) { parts.push(cur); cur = piece } else cur = cur ? cur + '·' + piece : piece
+    }
+    parts.push(cur)
+  }
+  const dismissed = parts.map((s) => s.trim()).filter(Boolean).map((s) => {
     const at = s.indexOf(': ')
     return { value: (at < 0 ? s : s.slice(0, at)).trim(), reason: at < 0 ? '' : s.slice(at + 2).trim() }
   })
-  return { text, fields, rules, avoid, dismissed }
+  const unread = dismissed.filter((x) => !x.reason || !x.value).map((x) => x.value)
+  return { text, fields, rules, avoid, dismissed, unread }
 }
 
 // ——— the audit ———
@@ -439,6 +455,8 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
  */
 export function canvasChecks({ html, dir }) {
   const warnings = []
+  // C8: a Dismissed: entry check cannot read is silently ignored otherwise
+  for (const v of parseHeader(html).unread) warnings.push(`Dismissed: entry “${cut(v, 60)}” has no reason, so it is not read: write \`<value>: <reason>\`, entries separated by \`;\`.`)
   const h = stripComments(html)
   const headHtml = h.split(/<\/head>/i)[0]
   const remote = []
