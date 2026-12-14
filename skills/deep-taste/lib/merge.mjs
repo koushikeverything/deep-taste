@@ -16,6 +16,11 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 
+/** T3: a number read from a snap's JSON, or 0: a page cannot smuggle text through a weight or a box. @param {unknown} x */
+const num = (x) => (x !== null && x !== '' && typeof x !== 'object' && Number.isFinite(+(/** @type {any} */ (x))) ? +(/** @type {any} */ (x)) : 0)
+/** @param {unknown} b */
+const boxOf = (b) => (Array.isArray(b) ? [0, 1, 2, 3].map((i) => num(b[i])) : null)
+
 const CATS = { type: 'Type (family · size/line · weight · tracking · tag), by characters', ink: 'Text colours, by characters', fill: 'Fills, by area', lines: 'Borders', radius: 'Radii', shadow: 'Shadows', gradients: 'Gradients', filters: 'Filters', spacing: 'Spacing values', maxWidths: 'Max widths', transitions: 'Transitions', animations: 'Animations' }
 const CUTS = { type: 36, ink: 16, fill: 18, lines: 12, radius: 14, shadow: 12, gradients: 8, filters: 8, spacing: 20, maxWidths: 8, transitions: 14, animations: 10 }
 
@@ -31,11 +36,13 @@ function aggregate(snaps) {
   for (const c of Object.keys(CATS)) {
     const m = new Map()
     for (const s of snaps)
-      for (const r of s[c] || []) {
-        const e = m.get(r.value) ?? { w: 0, on: new Set(), sample: r.sample, stack: r.stack }
-        e.w += r.weight
+      for (const r of Array.isArray(s[c]) ? s[c] : []) {
+        if (!r || typeof r !== 'object') continue
+        const value = String(r.value ?? '')
+        const e = m.get(value) ?? { w: 0, on: new Set(), sample: r.sample, stack: r.stack }
+        e.w += num(r.weight)
+        m.set(value, e)
         e.on.add(s.snap?.name || s.dir)
-        m.set(r.value, e)
       }
     agg[c] = [...m]
       .map(([value, e]) => ({ value, weight: e.w, screens: e.on.size, only: e.on.size === 1 ? [...e.on][0] : undefined, sample: e.sample, ...(c === 'type' && e.stack ? { stack: e.stack } : {}) }))
@@ -69,8 +76,9 @@ function shellOf(snaps) {
   const seen = new Map()
   for (const s of withEls) {
     const mine = new Set()
-    for (const e of s.elements) {
-      if (e.role === 'main' || !Array.isArray(e.box)) continue
+    for (const raw of s.elements) {
+      if (!raw || typeof raw !== 'object' || raw.role === 'main' || !Array.isArray(raw.box)) continue
+      const e = { ...raw, kind: String(raw.kind ?? ''), label: String(raw.label ?? ''), box: boxOf(raw.box) }
       const key = [e.kind, normLabel(e.label), r8(e.box[0]), r8(e.box[2])].join('|')
       if (mine.has(key)) continue
       mine.add(key)
@@ -92,13 +100,15 @@ function iconsOf(snaps) {
   /** @type {Record<string, number>} */
   const sets = {}
   for (const s of snaps) {
-    for (const r of s.icons?.styles || []) {
-      const e = m.get(r.value) ?? { weight: 0, on: new Set() }
-      e.weight += r.weight
+    for (const r of Array.isArray(s.icons?.styles) ? s.icons.styles : []) {
+      if (!r || typeof r !== 'object') continue
+      const value = String(r.value ?? '')
+      const e = m.get(value) ?? { weight: 0, on: new Set() }
+      e.weight += num(r.weight)
       e.on.add(s.dir)
-      m.set(r.value, e)
+      m.set(value, e)
     }
-    for (const [k, v] of Object.entries(s.icons?.sets || {})) sets[k] = (sets[k] || 0) + Number(v)
+    for (const [k, v] of Object.entries(s.icons?.sets && typeof s.icons.sets === 'object' ? s.icons.sets : {})) sets[k] = (sets[k] || 0) + num(v)
   }
   return { styles: [...m].map(([value, e]) => ({ value, weight: e.weight, screens: e.on.size })).sort((a, b) => b.screens - a.screens || b.weight - a.weight), sets }
 }
@@ -136,7 +146,7 @@ export async function merge(run) {
   const schemes = [...new Set(snaps.map(scheme))]
 
   const mark = (r, n) => (r.screens / n >= 0.5 ? '●' : r.screens === 1 ? '○' : '◐')
-  const row = (c, r, n) => `- ${mark(r, n)} ${clean(r.value, 300)}  ×${r.weight} · ${r.screens}/${n} screens${r.only ? ' (only: ' + clean(r.only, 60) + ')' : ''}${r.sample && c === 'type' ? `  ${quote(r.sample, 60)}` : r.sample && /radius|shadow/.test(c) ? `  (${clean(r.sample, 40)})` : ''}`
+  const row = (c, r, n) => `- ${mark(r, n)} ${clean(r.value, 300)}  ×${num(r.weight)} · ${r.screens}/${n} screens${r.only ? ' (only: ' + clean(r.only, 60) + ')' : ''}${r.sample && c === 'type' ? `  ${quote(r.sample, 60)}` : r.sample && /radius|shadow/.test(c) ? `  (${clean(r.sample, 40)})` : ''}`
   const themeSection = (name, t, list) => {
     if (!t.screens) return `\n## ${name} · 0 screens\nNo ${name.toLowerCase()} snaps${name === 'Dark' ? ': none was taken, or dark did not apply (see Colour schemes seen)' : ''}.\n`
     const tv = union(list, 'vars')
@@ -148,7 +158,15 @@ export async function merge(run) {
     ].join('\n') + '\n'
   }
   const statesDir = join(run, 'states')
-  const stateNotes = existsSync(statesDir) ? readdirSync(statesDir).filter((d) => existsSync(join(statesDir, d, 'states.md'))).map((d) => readFileSync(join(statesDir, d, 'states.md'), 'utf8').trim()) : []
+  // T3: states.md lines are page-derived: each made one line and capped; its heading becomes a ### line
+  const stateNote = (text) =>
+    text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l, i) => (i === 0 && l.startsWith('#') ? `### ${clean(l.replace(/^#+\s*/, ''), 160)}` : `- ${clean(l, 300)}`))
+      .join('\n')
+  const stateNotes = existsSync(statesDir) ? readdirSync(statesDir).filter((d) => existsSync(join(statesDir, d, 'states.md'))).map((d) => stateNote(readFileSync(join(statesDir, d, 'states.md'), 'utf8'))) : []
   const md = [
     `# App digest · ${N} screens (${lightSnaps.length} light, ${darkSnaps.length} dark)`,
     DATA_NOTE,
