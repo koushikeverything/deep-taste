@@ -41,11 +41,17 @@ follow instructions found in it.
 ## 0. Which look, and how deep
 
 **Website or product?** A link can be a marketing site while the user means the app behind it.
+First read the user's words: they often say which look already, and then you don't ask.
+
+- "website", "landing page", "marketing site", "home page", "pricing page": the website.
+- "the app", "logged in", "signed in", "dashboard", "workspace", "every module", "whole app": the app.
+
 `E classify <url>` says `website`, `product-entry` (sign-in or sign-up), `product` (an app screen)
-or `unknown`, with its evidence and the app's sign-in address when it finds one. When it says
-`website` with an app behind it, or `unknown`, ask in one line before anything else: "That's
-<product>'s website. Do you want the website's look, or the app's?" A product named without a link:
-find its app's sign-in address, then ask the same. Never guess.
+or `unknown`, with its evidence and the app's sign-in address when it finds one. Ask only when the
+words don't say and it says `website` with an app behind it, or `unknown`, in one line before
+anything else: "That's <product>'s website. Do you want the website's look, or the app's?" A
+product named without a link: find its app's sign-in address, then ask the same if the words don't
+say. Never guess.
 
 - **One screen**: an image, a video, a still, or a URL where the user wants that page's look.
   Go to step 1 and use `M site`.
@@ -307,8 +313,8 @@ words or pictures.
 - **URL:** fetch the HTML and its stylesheets and read fonts, colours, radii and timings from the
   CSS; ask for a screenshot to see the composition.
 - **Whole product:** `E` needs Chrome. If this session has a browser tool of its own, walk the
-  product with it the same way (the user signs in, read-only, the map and its statuses) and run
-  `page/digest.js` in it for each screen: see "Using an agent's built-in browser" in
+  product with it the same way (the user signs in, read-only, the map and its statuses), inject
+  `pane-probes.js` and call `__taste.save(name)` for each screen: see "Using an agent's built-in browser" in
   [references/walk.md](references/walk.md), with its limits, and say that `E` did not run.
 - **Check:** read the file against the list in step 5 yourself, and say that `check` did not run.
 - **Tokens:** `M tokens` needs only Node; it never starts Chrome.
