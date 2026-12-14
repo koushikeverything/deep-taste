@@ -9,8 +9,13 @@ const TWO_PART = new Set('co.uk org.uk ac.uk gov.uk me.uk ltd.uk plc.uk co.jp ne
 // customer is its own registrable domain (acme.vercel.app), never the whole platform (vercel.app),
 // so a link to attacker.vercel.app is another domain.
 export const SHARED_SUFFIXES = new Set(
-  'vercel.app github.io netlify.app pages.dev notion.site herokuapp.com web.app firebaseapp.com azurewebsites.net cloudfront.net workers.dev fly.dev onrender.com webflow.io framer.website zendesk.com helpscoutdocs.com gitbook.io readme.io readthedocs.io'.split(' '),
+  ('vercel.app github.io netlify.app pages.dev notion.site herokuapp.com web.app firebaseapp.com azurewebsites.net cloudfront.net workers.dev fly.dev onrender.com webflow.io framer.website zendesk.com helpscoutdocs.com gitbook.io readme.io readthedocs.io ' +
+    // P3 (g)
+    'myshopify.com appspot.com blogspot.com wixsite.com azurestaticapps.net glitch.me surge.sh gitlab.io bitbucket.io framer.app carrd.co').split(' '),
 )
+
+/** P3 (g): shared hosting suffixes of three labels. */
+export const THREE_PART = new Set(['s3.amazonaws.com'])
 
 /**
  * The registrable domain (eTLD+1) of a host, by a simple rule: the last two labels, or three under
@@ -23,6 +28,9 @@ export function registrable(host) {
   if (/^\d+(\.\d+){3}$/.test(h) || h.includes(':') || h.startsWith('[') || !h.includes('.')) return h
   const p = h.split('.')
   const two = p.slice(-2).join('.')
+  const three = p.slice(-3).join('.')
+  // P3 (g): a three-label shared suffix (s3.amazonaws.com): the customer is the fourth label from the end
+  if (THREE_PART.has(three)) return p.length > 3 ? p.slice(-4).join('.') : h
   return p.slice(TWO_PART.has(two) || SHARED_SUFFIXES.has(two) ? -3 : -2).join('.')
 }
 

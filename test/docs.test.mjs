@@ -59,7 +59,7 @@ describe('pure parts', () => {
     assert.ok(lib.allowedHost('http://help.clickup.com/hc', allow)) // P3 f: http still allowed when the user's URL was http
   })
 
-  const SHARED = ['vercel.app', 'github.io', 'netlify.app', 'pages.dev', 'notion.site', 'herokuapp.com', 'web.app', 'firebaseapp.com', 'azurewebsites.net', 'cloudfront.net', 'workers.dev', 'fly.dev', 'onrender.com', 'webflow.io', 'framer.website', 'zendesk.com', 'helpscoutdocs.com', 'gitbook.io', 'readme.io', 'readthedocs.io']
+  const SHARED = ['vercel.app', 'github.io', 'netlify.app', 'pages.dev', 'notion.site', 'herokuapp.com', 'web.app', 'firebaseapp.com', 'azurewebsites.net', 'cloudfront.net', 'workers.dev', 'fly.dev', 'onrender.com', 'webflow.io', 'framer.website', 'zendesk.com', 'helpscoutdocs.com', 'gitbook.io', 'readme.io', 'readthedocs.io', 'myshopify.com', 'appspot.com', 's3.amazonaws.com', 'blogspot.com', 'wixsite.com', 'azurestaticapps.net', 'glitch.me', 'surge.sh', 'gitlab.io', 'bitbucket.io', 'framer.app', 'carrd.co'] // P3 g: the added suffixes
 
   test('S11: under a shared hosting suffix the registrable domain is acme.<suffix>, never the whole platform', () => {
     for (const s of SHARED) {
