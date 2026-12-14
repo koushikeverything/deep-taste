@@ -52,11 +52,14 @@ test('D9 / U2: snap prints what the unsplit explore.mjs printed', { skip: needsC
   pin('walk-snap.out', norm(snap.out + snap.err))
 })
 
-test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on open and `status <run>`', () => {
+test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on open and `status <run>`, and U7\'s docs, coverage and sitemap --locale', () => {
   const r = spawnSync(process.execPath, [E], { encoding: 'utf8' })
   assert.equal(r.status, 0)
   const before = readFileSync(join(BASE, 'walk-usage.out'), 'utf8')
-  const expected = before.replace('open <url> <run> [--fresh] | login <run> [--timeout 600] | ', 'open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | ')
+  const expected = before
+    .replace('open <url> <run> [--fresh] | login <run> [--timeout 600] | ', 'open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | ')
+    .replace('sitemap <url> [out.json] [--max 3000] | ', 'sitemap <url> [out.json] [--max 3000] [--locale en] | ') // U7: --locale
+    .replace('close <run> [--forget]\n', 'close <run> [--forget] | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>\n') // U7: docs, coverage
   assert.notEqual(expected, before)
   assert.equal(r.stdout, expected)
 })

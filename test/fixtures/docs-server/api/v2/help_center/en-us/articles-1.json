@@ -1,0 +1,11 @@
+{
+  "articles": [
+    { "id": 201, "title": "Invite members", "section_id": 11, "draft": false, "locale": "en-us", "html_url": "{{ORIGIN}}/hc/en-us/articles/201-Invite-members" },
+    { "id": 202, "title": "Remove a member", "section_id": 11, "draft": false, "locale": "en-us", "html_url": "{{ORIGIN}}/hc/en-us/articles/202-Remove-a-member" },
+    { "id": 203, "title": "Change your plan", "section_id": 12, "draft": false, "locale": "en-us", "html_url": "{{ORIGIN}}/hc/en-us/articles/203-Change-your-plan" },
+    { "id": 204, "title": "Download invoices", "section_id": 12, "draft": false, "locale": "en-us", "html_url": "{{ORIGIN}}/hc/en-us/articles/204-Download-invoices" }
+  ],
+  "page": 1,
+  "page_count": 2,
+  "next_page": "{{ORIGIN}}/api/v2/help_center/en-us/articles.json?page=2&per_page=4"
+}
