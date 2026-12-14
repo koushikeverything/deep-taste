@@ -312,10 +312,13 @@ words or pictures.
   when ffmpeg exists. Mark eyed values `≈` in the header.
 - **URL:** fetch the HTML and its stylesheets and read fonts, colours, radii and timings from the
   CSS; ask for a screenshot to see the composition.
-- **Whole product:** `E` needs Chrome. If this session has a browser tool of its own, walk the
-  product with it the same way (the user signs in, read-only, the map and its statuses), inject
-  `pane-probes.js` and call `__taste.save(name)` for each screen: see "Using an agent's built-in browser" in
-  [references/walk.md](references/walk.md), with its limits, and say that `E` did not run.
+- **Whole product:** `E` needs Chrome. Tell the user it can't run and ask. Only if the user explicitly
+  asks for this session's own browser tool, use it for single screens only: inject `pane-probes.js`
+  and call `__taste.save(name)` per screen, and save its screenshots under `R` (see "Using an agent's
+  built-in browser" in [references/walk.md](references/walk.md), with its limits). The ground rules
+  still hold (read-only, the user signs in, never type credentials, never press a write control), but
+  nothing enforces them in that browser, so ask before any click that could change something. Say
+  that `E` did not run.
 - **Check:** read the file against the list in step 5 yourself, and say that `check` did not run.
 - **Tokens:** `M tokens` needs only Node; it never starts Chrome.
 

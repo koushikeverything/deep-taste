@@ -106,8 +106,9 @@ The loop, one map row at a time, in map order:
    page does.
 2. Act like a user: `E click R <n>` (or `"Label"`), `E type R <n> "text"`, `E key R Escape`,
    `E hover R <n>`, `E scroll R down` (`--in <n>` for a panel), `E go R <url|back>`.
-   - If `click` says "no visible change", nothing happened. Try another way in, such as the link's
-     URL with `E go`.
+   - If `click` says "no visible change", nothing happened. Try another way in, such as a link's
+     URL with `E go`. Never `go` to the URL of a control `E` refused: a refusal stands until the
+     user says yes, and then the command takes `--ok`.
 3. A new layout, component or state gets `E snap R "<area · state>"`. It writes:
    - `desktop-N.png`, always 1440×900 at 1×;
    - the style digest;
@@ -150,8 +151,13 @@ Then run `E close R`. Ask the user whether to keep the saved sign-in for next ti
 
 ## Using an agent's built-in browser instead (opt-in)
 
-Only when the user asks for it, or when `E` can't run. Some agents have their own browser pane
-with a tool that runs JavaScript in the page. Use it for single screens:
+Only when the user explicitly asks for it. When `E` can't run, tell the user why and ask; never
+switch on your own. Some agents have their own browser pane with a tool that runs JavaScript in the
+page. Use it for single screens only, never to walk the whole product.
+
+The ground rules still hold there: read-only, the user signs in, never type credentials, never
+press a write control. Nothing enforces them in that browser (no ⚠ guard, no refusal), so ask the
+user before any click that could change something.
 
 1. Open the page there; the user signs in in that pane.
 2. Inject `pane-probes.js` (in this folder) once per page load, through the tool's JavaScript call.
@@ -162,7 +168,8 @@ with a tool that runs JavaScript in the page. Use it for single screens:
    - `__taste.states("<css selector>")`: the hover, press, focus and disabled rules that apply to
      one element, from the page's CSS.
 3. Call `__taste.digest()` or `__taste.save("<name>")`, rather than pasting `page/digest.js`.
-4. Take the pane's screenshot as the reference.
+4. Take the pane's screenshot as the reference, and save it under `R` (for example
+   `R/snaps/NN-<name>/desktop-1.png`).
 
 Each screen's digest passes through this conversation's context, so it costs far more than `E`,
 which writes it to disk. Keep to the screens the map needs.

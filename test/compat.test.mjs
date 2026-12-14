@@ -143,3 +143,21 @@ test('F-10: run through a symlinked skill folder (how ~/.claude/skills links to 
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /node measure\.mjs site <url> <dir>/)
 })
+
+test('T5: the built-in-browser opt-in is strict: only on the user\'s explicit ask, single screens, ground rules restated, nothing enforces them', () => {
+  const walkMd = readFileSync(join(SKILL, 'references', 'walk.md'), 'utf8').replace(/\s+/g, ' ')
+  const sk = skillMd.replace(/\s+/g, ' ')
+  const pane = walkMd.slice(walkMd.indexOf("## Using an agent's built-in browser"))
+  assert.match(pane, /Only when the user explicitly asks for it\. When `E` can't run, tell the user why and ask; never switch on your own\./) // T5
+  assert.doesNotMatch(walkMd, /or when `E` can't run/) // T5: no automatic fallback
+  assert.match(pane, /single screens only, never to walk the whole product/) // T5
+  assert.match(pane, /read-only, the user signs in, never type credentials, never press a write control\. Nothing enforces them in that browser/) // T5: rules restated, and unenforced
+  assert.match(pane, /ask the user before any click that could change something/) // T5
+  assert.match(pane, /save it under `R`/) // T5: screenshots under R
+  const without = sk.slice(sk.indexOf('## Without Chrome'), sk.indexOf('## The canvas'))
+  assert.match(without, /Tell the user it can't run and ask\. Only if the user explicitly asks/) // T5
+  assert.match(without, /single screens only/) // T5
+  assert.match(without, /nothing enforces them in that browser, so ask before any click that could change something/) // T5
+  assert.doesNotMatch(without, /walk the product with it the same way/) // T5
+  assert.match(walkMd, /Never `go` to the URL of a control `E` refused/) // T5 / S8
+})
