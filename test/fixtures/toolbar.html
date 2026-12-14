@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Toolbar fixture</title>
+<style>
+  /* S14 / R-11 / R-12: write controls with popup attributes, view-only controls, formless buttons */
+  html, body { margin: 0; }
+  body { background: #ffffff; color: #1f2328; font: 400 14px/20px system-ui, sans-serif; }
+  [role=toolbar] { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; border-bottom: 1px solid #d0d7de; }
+  button { font: inherit; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: 4px 10px; }
+  dialog { border: 1px solid #d0d7de; border-radius: 12px; }
+</style>
+</head>
+<body>
+<div role="toolbar" aria-label="Actions">
+  <!-- strong write verbs: flagged even with popup attributes (S14) -->
+  <button aria-haspopup="menu">Delete</button>
+  <button aria-haspopup="dialog">Send</button>
+  <button aria-expanded="false" aria-keyshortcuts="Meta+Enter" title="Publish (⌘↵)">Publish</button>
+  <button role="tab">Pay</button>
+  <button aria-haspopup="true">Invite</button>
+  <!-- view only: not flagged (D10) -->
+  <button aria-keyshortcuts="Meta+K">Search ⌘ K</button>
+  <button aria-haspopup="menu">More</button>
+  <button aria-expanded="true">Open sidebar</button>
+  <button aria-haspopup="dialog">Share</button>
+  <button role="tab" aria-selected="true">Overview</button>
+  <button>Filter</button>
+  <!-- formless, type-less buttons: not a submit (D10) -->
+  <button>Planner</button>
+  <button>My Work</button>
+  <!-- still flagged: a write verb with no popup, and a submit inside a form -->
+  <button>Archive</button>
+</div>
+<form id="f" action="#saved"><input aria-label="Title" placeholder="Title"> <button>Save</button></form>
+<dialog id="search"><input aria-label="Search everything" placeholder="Search everything"></dialog>
+<script>
+  // every click, and every published write, is counted in the title, so a test reads them through look
+  const counts = { clicks: 0, published: 0 }
+  const show = () => { document.title = 'Toolbar fixture · clicks ' + counts.clicks + ' · published ' + counts.published }
+  document.addEventListener('click', () => { counts.clicks++; show() }, true)
+  document.getElementById('f').addEventListener('submit', (e) => e.preventDefault())
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('search').show() }
+    if (e.metaKey && e.key === 'Enter') { counts.published++; show() }
+  })
+  for (const b of document.querySelectorAll('[aria-label=Actions] button')) if (/Search/.test(b.textContent)) b.addEventListener('click', () => document.getElementById('search').show())
+  show()
+</script>
+</body>
+</html>

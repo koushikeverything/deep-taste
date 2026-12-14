@@ -6,12 +6,16 @@
 // explore.mjs opened: equality here is also A-02's "headless measures like a visible window" on
 // this fixture.
 // Record again (only when a change to the outputs is intended): DEEP_TASTE_RECORD_WALK=1.
+// U4 and U5 (D6) recorded walk-digest.json and walk-snap.out again on purpose: type rows gain `stack`, the
+// snap gains `themeApplied` and `still`, and the snap writes desktop-1.png with screen.png as its
+// alias; the digest gains `icons` and the output names elements.json and icons.json. digest-v2.test.mjs
+// proves those are the only differences from loop 1 (test/baseline/v1).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { after, before, test } from 'node:test'
-import { BASE, E, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
+import { after, before, describe, test } from 'node:test'
+import { BASE, E, FIX, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const record = !!process.env.DEEP_TASTE_RECORD_WALK
@@ -62,4 +66,210 @@ test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on o
     .replace('close <run> [--forget]\n', 'close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>\n') // U7: docs, coverage; U8: classify
   assert.notEqual(expected, before)
   assert.equal(r.stdout, expected)
+})
+
+/** PNG width × height, from the IHDR chunk. @param {string} f */
+const pngSize = (f) => { const b = readFileSync(f); return [b.readUInt32BE(16), b.readUInt32BE(20)] }
+const jsonl = (run) => readFileSync(join(run, 'snaps.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+
+describe('U4 / R-10: every snap is 1440×900 at 1×, named desktop-N, and recorded in full', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') } // its own profile root: the run above still holds 127.0.0.1's
+  let server
+  const run = join(tmp('dt-snaps-'), 'run')
+  const out = {}
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/dialog.html?closed', run], env)
+    assert.equal(o.code, 0, o.err)
+    out.tall = await explore(['snap', run, 'tall page'], env)
+    assert.equal((await explore(['go', run, server.url + '/dialog.html'], env)).code, 0)
+    out.dialog = await explore(['snap', run, 'dialog open'], env)
+    out.still = await explore(['snap', run, 'kept', '--still'], env)
+    assert.equal((await explore(['go', run, server.url + '/dark.html'], env)).code, 0)
+    out.dark = await explore(['snap', run, 'overview · dark', '--theme', 'dark'], env)
+    for (const [k, r] of Object.entries(out)) assert.equal(r.code, 0, k + ': ' + r.err)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+  const dir = (n) => join(run, 'snaps', n)
+
+  test('A-10: a tall page is sliced into desktop-1..N.png of 1440 px at 1×, with no screen.png', () => {
+    const files = readdirSync(dir('01-tall-page')).filter((f) => f.endsWith('.png') && !f.startsWith('hover'))
+    assert.deepEqual(files.sort(), ['desktop-1.png', 'desktop-2.png', 'desktop-3.png']) // R-10: one naming scheme
+    for (const f of files) assert.equal(pngSize(join(dir('01-tall-page'), f))[0], 1440) // A-10: 1×, 1440 wide
+    assert.deepEqual(pngSize(join(dir('01-tall-page'), 'desktop-1.png')), [1440, 900]) // A-10
+  })
+
+  test('A-10: a snap with a dialog open is still and 1440×900 at 1×; screen.png aliases desktop-1.png', () => {
+    assert.match(out.dialog.out, /Snap 2 · dialog open \(still: as it is, no scroll or hover\)/) // R-10: an open layer means still
+    assert.deepEqual(pngSize(join(dir('02-dialog-open'), 'desktop-1.png')), [1440, 900]) // A-10: the viewport, 1×
+    assert.ok(readFileSync(join(dir('02-dialog-open'), 'screen.png')).equals(readFileSync(join(dir('02-dialog-open'), 'desktop-1.png')))) // R-10: the alias is a copy
+    assert.ok(!existsSync(join(dir('02-dialog-open'), 'hover-1-rest.png'))) // R-10: still means no hover pass
+  })
+
+  test('A-10: --still is 1440×900 at 1×, desktop-1.png plus the screen.png alias', () => {
+    assert.deepEqual(pngSize(join(dir('03-kept'), 'desktop-1.png')), [1440, 900]) // A-10
+    assert.deepEqual(pngSize(join(dir('03-kept'), 'screen.png')), [1440, 900]) // A-10
+  })
+
+  test('A-10: snaps.jsonl records viewport, dpr, still, themeRequested and themeApplied', () => {
+    const rows = jsonl(run)
+    assert.equal(rows.length, 4)
+    for (const r of rows) {
+      assert.deepEqual(r.viewport, [1440, 900]) // A-10: viewport on every snap
+      assert.equal(r.dpr, 1) // A-10: device pixel ratio
+    }
+    assert.deepEqual(rows.map((r) => r.still), [false, true, true, false]) // A-10: still flag
+    assert.deepEqual(rows.map((r) => r.themeRequested), [null, null, null, 'dark']) // A-10: theme requested
+    assert.equal(rows[3].themeApplied, 'dark') // A-10: dark.html follows prefers-color-scheme, so dark applied
+    assert.equal(json(join(dir('04-overview-dark'), 'digest.json')).snap.themeApplied, 'dark') // A-10: the digest says so too
+  })
+
+  test('R-12: --theme does not double the snap name when the name already says it (Vercel #2)', () => {
+    assert.match(out.dark.out, /^Snap 4 · overview · dark\n/) // R-12
+    assert.doesNotMatch(out.dark.out, /dark · dark/) // R-12
+  })
+})
+
+describe('U5 / R-06: elements.json on the states fixture (A-06)', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  let els
+  const run = join(tmp('dt-elements-'), 'run')
+  before(async () => {
+    // states.html without its password field: a password field is a login wall, and a headless run
+    // would open the sign-in window for it (S9). Everything measured here is unchanged.
+    const page = readFileSync(join(FIX, 'states.html'), 'utf8').replace(/\s*<input id="pw" type="password"[^>]*>/, '')
+    server = await serve({ routes: { '/states.html': () => ({ body: page }) } })
+    const o = await explore(['open', server.url + '/states.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    const s = await explore(['snap', run, 'states', '--still'], env)
+    assert.equal(s.code, 0, s.err)
+    els = json(join(run, 'snaps', '01-states', 'elements.json'))
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('A-06: the primary control\'s box, font and padding are exactly as computed', () => {
+    const b = els.find((x) => x.label === 'Save changes')
+    assert.ok(b, JSON.stringify(els))
+    assert.deepEqual([b.role, b.kind], ['button', 'button']) // R-06: role and kind
+    assert.deepEqual([b.box[0], b.box[1], b.box[3]], [48, 48, 44]) // A-06: main's 48px padding; 24px line + 10px padding each side
+    assert.ok(Number.isInteger(b.box[2]) && b.box[2] > 36) // A-06: its width (text plus 18px a side)
+    assert.deepEqual(b.font, { size: 15, weight: 400, lineHeight: 24, family: 'system-ui', stack: 'system-ui, sans-serif' }) // A-06: font
+    assert.deepEqual(b.padding, [10, 18, 10, 18]) // A-06: padding [t, r, b, l]
+    assert.deepEqual([b.radius, b.border, b.fill, b.ink, b.shadow], ['6px', null, '#2563eb', '#ffffff', null]) // R-06: radius, border, fill, ink, shadow
+  })
+
+  test('R-06: landmarks come first, then controls; at most 40; the field border is measured', () => {
+    assert.equal(els[0].kind, 'main') // R-06: the landmark first
+    assert.ok(els.length <= 40)
+    const field = els.find((x) => x.label === 'Name')
+    assert.deepEqual([field.kind, field.border, field.radius, field.padding], ['input:text', '1px solid #d6d3d1', '6px', [8, 10, 8, 10]]) // R-06
+  })
+})
+
+describe('U9 / R-11, S15: the phone pass reports a collapsed shell and never clicks the restoring control', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  let snap
+  let after1
+  const run = join(tmp('dt-phone-'), 'run')
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/collapse.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    snap = await explore(['snap', run, 'home', '--phone'], env)
+    assert.equal(snap.code, 0, snap.err)
+    after1 = await explore(['look', run], env)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('A-11: the snap says what the phone pass changed at 1440 and names the control that restores it', () => {
+    assert.match(snap.out, /^⚠ The phone pass left the product changed at 1440 \(it remembers the narrow layout\): aside "Sidebar" 0,0 240×900 → gone\.$/m) // A-11: what changed
+    assert.match(snap.out, /^The control that would restore it: button "Open sidebar"\. Ask the user before clicking it: deep-taste has not clicked it\.$/m) // A-11: names it, asks first
+  })
+
+  test('S15: the restoring control was never clicked (its counter is 0, the sidebar is still folded)', () => {
+    assert.match(after1.out, /^Collapse fixture · clicks 0$/m) // S15: click counter stays 0
+    assert.match(after1.out, /^\[1\] button "Open sidebar"$/m) // S15: still collapsed, so nothing restored it behind the user's back
+  })
+})
+
+describe('U9 / R-12: states survive no transition, re-renders and a hover on the parent', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-states-'), 'run')
+  const r = {}
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/parent-hover.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    r.look = await explore(['look', run], env)
+    const n = (label) => r.look.out.match(new RegExp(`^\\[(\\d+)\\] \\S+ "${label}"`, 'm'))[1]
+    r.plain = await explore(['states', run, n('Plain'), 'plain'], env)
+    r.one = await explore(['states', run, n('Live one'), 'live one'], env)
+    r.two = await explore(['states', run, n('Live two'), 'live two'], env)
+    r.docs = await explore(['states', run, n('Docs'), 'docs'], env)
+    r.end = await explore(['look', run], env)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('A-12: states on an element with no transition succeeds and says so', () => {
+    assert.equal(r.plain.code, 0, r.plain.err) // A-12: no "Cannot read properties of null (reading 'transition')"
+    assert.match(r.plain.out, /^rest: .*rest\.png\n {3}transition: none$/m) // A-12
+    assert.match(r.plain.out, /^hover: .*\n {3}backgroundColor: rgb\(246, 248, 250\) → rgb\(234, 238, 242\)$/m)
+  })
+
+  test('A-12: look\'s numbering survives two states calls on controls the page re-renders', () => {
+    assert.equal(r.one.code, 0, r.one.err) // A-12: first states call
+    assert.equal(r.two.code, 0, r.two.err) // A-12: second, numbers from the same look
+    assert.match(r.one.out, /^# button "Live one"$/m) // A-12: the right control each time
+    assert.match(r.two.out, /^# button "Live two"$/m)
+    for (const x of [r.one, r.two]) assert.match(x.out, /^hover: .*\n {3}backgroundColor: rgb\(221, 244, 255\) → rgb\(182, 227, 255\)$/m) // measured, not "gone"
+    assert.ok(+r.end.out.match(/renders (\d+)/)[1] > 2, 'the page really re-rendered the controls in between') // the fixture replaced them
+  })
+
+  test('A-12: a hover that sits on the parent is reported on the parent', () => {
+    assert.equal(r.docs.code, 0, r.docs.err)
+    assert.match(r.docs.out, /^hover: .*\n {3}on the parent div\.row: backgroundColor: rgba\(0, 0, 0, 0\) → rgb\(234, 238, 242\); the parent div\.row's :hover changes this control: color: rgb\(31, 35, 40\) → rgb\(9, 105, 218\)/m) // A-12
+  })
+})
+
+describe('U9 / R-12: click reports no visible change', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-click-'), 'run')
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/toolbar.html', run], env)
+    assert.equal(o.code, 0, o.err)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('A-12: a click on a control that does nothing says "no visible change", not success', async () => {
+    const c = await explore(['click', run, 'Planner'], env)
+    assert.equal(c.code, 0, c.err)
+    assert.match(c.out, /^Clicked \[\d+\] button "Planner": no visible change \(same address, open layers, page size and control state\)\./m) // A-12
+  })
+
+  test('A-12: a click that opens a layer is reported as done', async () => {
+    const c = await explore(['click', run, 'Search'], env)
+    assert.equal(c.code, 0, c.err)
+    assert.match(c.out, /^Clicked \[\d+\] button "Search ⌘ K"\.$/m) // A-12: the dialog opened
+    assert.match(c.out, /^Open on top: dialog$/m)
+  })
 })

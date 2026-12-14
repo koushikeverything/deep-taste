@@ -23,6 +23,7 @@ export function digestMarkdown(d) {
     list('Fonts loaded', d.fontsLoaded.map((v) => ({ value: v })), (r) => clean(r.value)),
     list('@font-face files', d.fontFaces.map((v) => ({ value: v })), (r) => clean(r.value, 300)),
     list('Type (family · size/line-height · weight · tracking · tag), weighted by characters', d.type, (r) => `${clean(r.value)}  ×${r.weight}  ${quote(r.sample, 60)}`),
+    list('Font stacks (the whole font-family list behind the type rows)', [...new Set((d.type || []).map((r) => r.stack).filter(Boolean))].map((v) => ({ value: v })), (r) => clean(r.value, 300)),
     list('Text colours, by characters', d.ink),
     list('Fills, by area', d.fill),
     list('Borders', d.lines),
@@ -37,5 +38,7 @@ export function digestMarkdown(d) {
     list('Keyframes used on this page', d.keyframes.map((v) => ({ value: v })), (r) => clean(r.value)),
     d.unusedKeyframes?.length ? `\n## Keyframes in the CSS but on no element of this page\nNot evidence of motion here: build motion only from what is used above or seen in the shots.\n${d.unusedKeyframes.map((k) => clean(k, 60)).join(', ')}\n` : '',
     list('Root variables', d.vars.map((v) => ({ value: v })), (r) => clean(r.value)),
-  ].join('\n')
+  ].join('\n') +
+    // only on explore snaps, which measure icons (R-07); appended so other digests keep their bytes
+    (d.icons?.styles?.length ? `\n## Icons (size · paint · stroke · colour), by count\n${d.icons.styles.map((r) => `- ${clean(r.value)}  ×${r.weight}`).join('\n')}\nSets: ${Object.entries(d.icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: icons.json says vendorable)\n` : '')
 }

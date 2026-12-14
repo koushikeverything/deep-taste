@@ -22,7 +22,7 @@ test('A-03: dark.html — digest.json stays light, digest.dark.json holds the da
   assert.equal(dark.page.background, '#0b0b0c')
   assert.equal(light.ink[0].value, '#111111')
   assert.equal(dark.ink[0].value, '#ededed')
-  assert.ok(dark.vars.includes('--accent: #3b82f6'))
+  assert.ok(dark.vars.includes('--accent: #3b82f6  [@media (prefers-color-scheme: dark)]')) // R-10 (U4): a root var from @media carries its media text
 })
 
 test('A-03: dark.html — digest.diff.md lists the variables and colours that change', { skip: needsChrome }, () => {

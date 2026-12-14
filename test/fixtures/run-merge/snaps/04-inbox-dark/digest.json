@@ -1,0 +1,199 @@
+{
+  "title": "Fixture app · inbox · dark",
+  "url": "https://app.example/inbox",
+  "viewport": 1440,
+  "height": 900,
+  "colorScheme": "normal",
+  "page": {
+    "background": "#0d1117",
+    "textChars": 1200
+  },
+  "fontsLoaded": [
+    "Inter 400",
+    "Inter 600"
+  ],
+  "fontFaces": [],
+  "type": [
+    {
+      "value": "Inter · 14px/1.43 · 400 · ls 0 · span",
+      "weight": 900,
+      "sample": "Assigned to you",
+      "stack": "Inter, system-ui, sans-serif"
+    },
+    {
+      "value": "Inter · 20px/1.40 · 600 · h1",
+      "weight": 40,
+      "sample": "Inbox",
+      "stack": "Inter, system-ui, sans-serif"
+    }
+  ],
+  "ink": [
+    {
+      "value": "#f0f6fc",
+      "weight": 900
+    },
+    {
+      "value": "#9198a1",
+      "weight": 300
+    }
+  ],
+  "fill": [
+    {
+      "value": "#0d1117",
+      "weight": 1200
+    },
+    {
+      "value": "#161b22",
+      "weight": 300
+    },
+    {
+      "value": "#101820 @15%",
+      "weight": 20
+    },
+    {
+      "value": "#111a23 @15%",
+      "weight": 19
+    },
+    {
+      "value": "#121c26 @15%",
+      "weight": 18
+    },
+    {
+      "value": "#131e29 @15%",
+      "weight": 17
+    },
+    {
+      "value": "#14202c @15%",
+      "weight": 16
+    },
+    {
+      "value": "#15222f @15%",
+      "weight": 15
+    },
+    {
+      "value": "#162432 @15%",
+      "weight": 14
+    },
+    {
+      "value": "#172635 @15%",
+      "weight": 13
+    },
+    {
+      "value": "#182838 @15%",
+      "weight": 12
+    },
+    {
+      "value": "#192a3b @15%",
+      "weight": 11
+    },
+    {
+      "value": "#1a2c3e @15%",
+      "weight": 10
+    },
+    {
+      "value": "#1b2e41 @15%",
+      "weight": 9
+    },
+    {
+      "value": "#1c3044 @15%",
+      "weight": 8
+    },
+    {
+      "value": "#1d3247 @15%",
+      "weight": 7
+    },
+    {
+      "value": "#1e344a @15%",
+      "weight": 6
+    },
+    {
+      "value": "#1f364d @15%",
+      "weight": 5
+    },
+    {
+      "value": "#203850 @15%",
+      "weight": 4
+    },
+    {
+      "value": "#213a53 @15%",
+      "weight": 3
+    },
+    {
+      "value": "#223c56 @15%",
+      "weight": 2
+    },
+    {
+      "value": "#233e59 @15%",
+      "weight": 1
+    }
+  ],
+  "lines": [
+    {
+      "value": "1px #3d444d",
+      "weight": 40
+    }
+  ],
+  "radius": [
+    {
+      "value": "6px",
+      "weight": 30,
+      "sample": "button"
+    }
+  ],
+  "shadow": [
+    {
+      "value": "rgba(1, 4, 9, 0.8) 0px 8px 24px 0px",
+      "weight": 2,
+      "sample": "div"
+    }
+  ],
+  "gradients": [],
+  "filters": [],
+  "spacing": [
+    {
+      "value": "8px",
+      "weight": 50
+    }
+  ],
+  "maxWidths": [],
+  "transitions": [
+    {
+      "value": "background-color 0.08s ease",
+      "weight": 10
+    }
+  ],
+  "animations": [],
+  "keyframes": [],
+  "unusedKeyframes": [],
+  "vars": [
+    "--bg: #ffffff",
+    "--bg: #0d1117  [@media (prefers-color-scheme: dark)]"
+  ],
+  "drawn": 0,
+  "media": {
+    "img": 0,
+    "svg": 12,
+    "video": 0,
+    "canvas": 0
+  },
+  "icons": {
+    "styles": [
+      {
+        "value": "16px stroke 1.5 #9198a1",
+        "weight": 12
+      }
+    ],
+    "sets": {
+      "lucide": 12
+    }
+  },
+  "snap": {
+    "name": "inbox · dark",
+    "index": 4,
+    "theme": "dark",
+    "themeApplied": "dark",
+    "still": false,
+    "open": [],
+    "note": null
+  }
+}

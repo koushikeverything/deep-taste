@@ -14,22 +14,26 @@
     {
       "value": "Inter · 15px/1.60 · 400 · ls -0.010em · p",
       "weight": 156,
-      "sample": "A fixture page with known values: dark ground, s"
+      "sample": "A fixture page with known values: dark ground, s",
+      "stack": "Inter, system-ui, sans-serif"
     },
     {
       "value": "Inter · 44px/1.05 · 500 · ls -0.025em · h1",
       "weight": 21,
-      "sample": "Measured, not guessed"
+      "sample": "Measured, not guessed",
+      "stack": "Inter, system-ui, sans-serif"
     },
     {
       "value": "Inter · 15px/1.60 · 400 · ls -0.010em · a",
       "weight": 13,
-      "sample": "Read the docs"
+      "sample": "Read the docs",
+      "stack": "Inter, system-ui, sans-serif"
     },
     {
       "value": "Inter · 15px/1.60 · 400 · ls 0 · button",
       "weight": 11,
-      "sample": "Get started"
+      "sample": "Get started",
+      "stack": "Inter, system-ui, sans-serif"
     }
   ],
   "ink": [
