@@ -178,7 +178,10 @@ async function pickControl(c, target) {
 // R-12: what a click could visibly change: the address, the open layers, the page's size and text, and
 // the clicked control's own state
 /** @param {number} n */
-const VIEW = (n) => `(() => { const el = document.querySelector('[data-taste-ref="${n}"]'); return JSON.stringify({ url: location.href, nodes: document.getElementsByTagName('*').length, text: document.body ? document.body.innerText.length : 0, open: [...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [role=tooltip], [popover]:popover-open')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 }).length, el: el ? [el.className, ...['aria-pressed', 'aria-selected', 'aria-expanded', 'aria-checked', 'aria-current'].map((a) => el.getAttribute(a)), !!el.checked] : null }) })()`
+// C4: an open layer a person sees: a real size, on screen, not [hidden], and neither it nor an
+// ancestor display:none or opacity 0, nor visibility:hidden
+const LAYER_SHOWN = `((e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth || e.hidden || getComputedStyle(e).visibility === 'hidden') return false; for (let p = e; p && p !== document.documentElement; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === 'none' || +cs.opacity === 0) return false } return true })`
+const VIEW = (n) => `(() => { const el = document.querySelector('[data-taste-ref="${n}"]'); return JSON.stringify({ url: location.href, nodes: document.getElementsByTagName('*').length, text: document.body ? document.body.innerText.length : 0, open: [...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [role=tooltip], [popover]:popover-open')].filter(${LAYER_SHOWN}).length, el: el ? [el.className, ...['aria-pressed', 'aria-selected', 'aria-expanded', 'aria-checked', 'aria-current'].map((a) => el.getAttribute(a)), !!el.checked] : null }) })()`
 
 export async function click(run, target, ok) {
   await withTab(run, async (c) => {
@@ -355,7 +358,7 @@ export async function go(run, where, ok) {
 }
 
 // The open layers as controls() reports them, read without touching look's numbers
-const OPEN_LAYERS = `[...new Set([...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [role=tooltip], [popover]:popover-open')].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width >= 2 && r.height >= 2 && cs.visibility !== 'hidden' && +cs.opacity !== 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth }).map((e) => e.getAttribute('role') || e.tagName.toLowerCase()))]`
+const OPEN_LAYERS = `[...new Set([...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [role=tooltip], [popover]:popover-open')].filter(${LAYER_SHOWN}).map((e) => e.getAttribute('role') || e.tagName.toLowerCase()))]`
 // R-11: buttons and links that would bring a collapsed shell back (open, expand or show the sidebar…)
 const RESTORERS = `[...document.querySelectorAll('button, a[href], [role=button], summary')].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && +cs.opacity !== 0 }).map((e) => ({ kind: e.getAttribute('role') || (e.tagName === 'A' ? 'link' : e.tagName.toLowerCase()), label: (e.getAttribute('aria-label') || e.innerText || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 60), expanded: e.getAttribute('aria-expanded'), controls: e.getAttribute('aria-controls') })).filter((k) => /\\b(open|expand|show|toggle|dock|pin|restore)\\b[^]*\\b(side ?bar|sidebar|menu|nav|navigation|panel|drawer)\\b|^(side ?bar|menu|navigation)$/i.test(k.label) || (k.expanded === 'false' && k.controls))`
 

@@ -237,8 +237,15 @@
       el.setAttribute('data-taste-ref', String(n))
       list.push(describe(el, r, n))
     }
+    // C4: a layer counts as open only when a person sees it (size, on screen, not hidden or transparent)
+    const layerShown = (e) => {
+      const r = e.getBoundingClientRect()
+      if (r.width < 2 || r.height < 2 || !inView(r) || e.hidden || getComputedStyle(e).visibility === 'hidden') return false
+      for (let p = e; p && p !== document.documentElement; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === 'none' || +cs.opacity === 0) return false }
+      return true
+    }
     const open = [...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [role=tooltip], [popover]:popover-open')]
-      .filter((e) => shown(e))
+      .filter(layerShown)
       .map((e) => one(e.getAttribute('role')).slice(0, 30) || e.tagName.toLowerCase())
     const heads = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('h1, h2, h3, [role=heading]'))]
       .filter((e) => shown(e))

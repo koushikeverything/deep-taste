@@ -168,9 +168,9 @@ describe('U5 / R-06: elements.json on the states fixture (A-06)', { skip: needsC
     assert.deepEqual([b.radius, b.border, b.fill, b.ink, b.shadow], ['6px', null, '#2563eb', '#ffffff', null]) // R-06: radius, border, fill, ink, shadow
   })
 
-  test('R-06: landmarks come first, then controls; at most 40; the field border is measured', () => {
+  test('R-06: the content landmark comes first, then controls; at most 120 (C1); the field border is measured', () => {
     assert.equal(els[0].kind, 'main') // R-06: the landmark first
-    assert.ok(els.length <= 40)
+    assert.ok(els.length <= 120) // C1: the cap rose from 40
     const field = els.find((x) => x.label === 'Name')
     assert.deepEqual([field.kind, field.border, field.radius, field.padding], ['input:text', '1px solid #d6d3d1', '6px', [8, 10, 8, 10]]) // R-06
   })
@@ -307,4 +307,60 @@ describe('B1 / B2: icon-only controls: labels by precedence, and states right af
       assert.doesNotMatch(s.err + s.out, /is gone/) // B1
       assert.match(s.out, /^hover: .*\n {3}backgroundColor: rgb\(246, 248, 250\) → rgb\(234, 238, 242\)$/m) // B1: measured on the right control
     })
+})
+
+describe('C1 / C2 / C4 / C6: what elements.json records', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-els-'), 'run')
+  const els = {}
+  const outs = {}
+  before(async () => {
+    server = await serve()
+    let i = 0
+    for (const [name, page] of [['cap', '/elements-cap.html'], ['dialog', '/dialog.html'], ['invisible', '/invisible.html']]) {
+      const o = await explore(['open', server.url + page, run], env)
+      assert.equal(o.code, 0, o.err)
+      const s = await explore(['snap', run, name, '--still'], env)
+      assert.equal(s.code, 0, s.err)
+      outs[name] = s.out
+      els[name] = json(join(run, 'snaps', `${String(++i).padStart(2, '0')}-${name}`, 'elements.json'))
+    }
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('C1: content first, every table row recorded; the rail is capped at 30 shell entries; at most 120', () => {
+    const e = els.cap
+    assert.ok(e.length <= 120) // C1
+    assert.equal(e[0].kind, 'main') // C1: content first
+    for (let i = 1; i <= 20; i++) assert.ok(e.some((x) => x.label === `Row ${i} Open` || x.label === `Row ${i}\tOpen` || (x.kind === 'tr' && x.label.startsWith(`Row ${i} `))), `C1: row ${i}\n${e.map((x) => x.kind + ' ' + x.label).join('\n')}`) // C1: the table rows are recorded
+    const shell = e.slice(e.findIndex((x) => x.kind === 'nav'))
+    assert.ok(shell.length <= 30, `C1: ${shell.length} shell entries`) // C1: at most 30 shell entries
+    assert.ok(e.findIndex((x) => x.kind === 'nav') > e.findIndex((x) => x.kind === 'tr')) // C1: shell after content
+  })
+
+  test('C2: an open dialog\'s elements come first, marked layer: true', () => {
+    const e = els.dialog
+    assert.equal(e[0].kind, 'dialog') // C2
+    assert.equal(e[0].layer, true) // C2
+    const close = e.find((x) => x.label === 'Close')
+    assert.equal(close?.layer, true) // C2: the dialog's control too
+    assert.ok(e.indexOf(close) < e.findIndex((x) => x.kind === 'main')) // C2: before the page's content
+    assert.ok(!e.find((x) => x.label === 'Show details')?.layer) // C2: the page's own controls are not layer
+  })
+
+  test('C4: hidden, zero-size, off-screen, visibility:hidden and transparent layers are not open', () => {
+    assert.doesNotMatch(outs.invisible, /open: /) // C4: the snap names no open layer
+    assert.deepEqual(json(join(run, 'snaps', '03-invisible', 'digest.json')).snap.open, []) // C4
+    assert.ok(!els.invisible.some((x) => x.layer), JSON.stringify(els.invisible.map((x) => x.kind))) // C4
+  })
+
+  test('C6: zero-size, hidden, transparent, clipped and covered elements are left out', () => {
+    const labels = els.invisible.map((x) => x.label)
+    assert.ok(labels.includes('Seen'), labels.join('\n')) // C6
+    for (const l of ['Zero size', 'Hidden away', 'Transparent', 'Inside transparent', 'Clipped off', 'Covered up']) assert.ok(!labels.includes(l), `C6: ${l} recorded`) // C6
+  })
 })
