@@ -22,7 +22,7 @@ test('A-06 / S6: the shipped skill has no package.json and imports only node: bu
 
 test('A-06: every original command keeps its usage, unchanged apart from new optional flags', () => {
   const r = spawnSync(process.execPath, [M], { encoding: 'utf8' })
-  for (const u of ['image <file> <dir>', 'grid <file> <out.png>', 'crop <file> x,y,w,h <out.png> [--zoom 4]', 'pick <file> x,y [x,y …]', 'check <index.html> [<dir>]', 'shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]']) assert.ok(r.stdout.includes(u), u)
+  for (const u of ['image <file> <dir>', 'grid <file> <out.png>', 'crop <file> x,y,w,h <out.png> [--zoom 4]', 'pick <file> x,y [x,y …]', 'check <taste/slug/index.html> [out]', 'shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]']) assert.ok(r.stdout.includes(u), u)
   assert.match(r.stdout, /site <url> <dir>/)
 })
 

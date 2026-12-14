@@ -40,7 +40,7 @@
   const ctx = new OffscreenCanvas(8, 8).getContext('2d')
   const width = (f) => { ctx.font = '40px ' + f; return ctx.measureText('mmmmmmmmmmlli WQ@#gy 0123').width }
   const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|-apple-system|blinkmacsystemfont|math|emoji|inherit|initial)$/i
-  const missing = new Set()
+  const missing = []
   const items = []
   const grounds = []
   const big = {}
@@ -48,12 +48,17 @@
   for (const sec of document.querySelectorAll('.tc-item')) {
     const id = sec.dataset.id, tpl = document.getElementById(id), host = sec.querySelector('.tc-preview'), root = host.shadowRoot
     const src = tpl.innerHTML
-    const fams = new Set()
+    const fams = new Set(), pairs = new Set()
     for (const el of root.querySelectorAll('*')) {
       const cs = getComputedStyle(el)
       if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) fams.add(cs.fontFamily.split(',')[0].replace(/["']/g, '').trim())
-      const urls = [el.getAttribute('src'), el.getAttribute('href'), cs.backgroundImage, cs.maskImage].join(' ').match(/https?:[^"')\s]+/g)
+      // what the element fetches: src/href and url() in its images; a data: URI fetches nothing, and
+      // the SVG namespace inside one (xmlns="http://www.w3.org/2000/svg") is a name, not a load
+      const refs = [el.getAttribute('src'), el.getAttribute('href'), el.getAttribute('xlink:href')]
+      for (const v of [cs.backgroundImage, cs.maskImage]) for (const u of (v || '').matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/g)) refs.push(u[2])
+      const urls = refs.filter((v) => v && !/^\s*data:/i.test(v)).join(' ').match(/https?:[^"')\s]+/g)?.filter((u) => !/^https?:\/\/www\.w3\.org\//.test(u))
       if (urls) urls.forEach((u) => warnings.push(id + ': loads ' + u.slice(0, 90) + ' — never the source’s own images or files.'))
+      if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && el.getBoundingClientRect().width > 0) pairs.add(parseFloat(cs.fontSize) + '|' + cs.fontWeight)
     }
     const hb = host.getBoundingClientRect()
     // the text itself, not its box: a centred line in a full-width block is fine
@@ -63,9 +68,29 @@
       return r.width > 0 && (r.left - hb.left < 2 || hb.right - r.right < 2)
     }))
     if (edge) warnings.push(id + ': text touches the frame edge ("' + edge.textContent.trim().slice(0, 30) + '"); keep the source’s side margin inside the piece.')
-    for (const f of fams) if (!generic.test(f) && ['monospace', 'serif'].every((b) => width('"' + f + '", ' + b) === width(b))) missing.add(f + ' (in ' + id + ')')
-    const frame = sec.querySelector('.tc-frame')
-    if (tpl.dataset.h && (host.scrollHeight > frame.clientHeight + 1 || [...root.children].some((c) => c.scrollHeight > c.clientHeight + 1 && getComputedStyle(c).overflow === 'visible'))) warnings.push(id + ': content is taller than data-h=' + tpl.dataset.h + ' and is cut off.')
+    // Node drops the system faces (lib/fonts.mjs) before calling these unloaded
+    for (const f of fams) if (!generic.test(f) && ['monospace', 'serif'].every((b) => width('"' + f + '", ' + b) === width(b))) missing.push({ family: f, id })
+    const frame = /** @type {HTMLElement} */ (sec.querySelector('.tc-frame'))
+    // Cut off = something painted (text, a picture, a fill, a border, a shadow) reaches past the
+    // frame's bottom. Overflow that an inner box clips, or empty padding past the frame, is not
+    // content (bench Figma #13: children outside their own box but inside the frame; ClickUp #14:
+    // a padded body taller than the frame with nothing painted in the padding). A hairline (≤ 2px) past
+    // the edge is not content either.
+    if (tpl.dataset.h) {
+      const fr = frame.getBoundingClientRect(), scale = fr.height / (frame.offsetHeight || 1)
+      const clipped = (el, self) => { let b = Infinity; for (let p = self ? el : el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p); if (o.overflowX !== 'visible' || o.overflowY !== 'visible') b = Math.min(b, p.getBoundingClientRect().bottom) } return b }
+      const paints = (el, cs) => ['img', 'svg', 'canvas', 'video', 'input', 'textarea', 'select', 'iframe', 'progress', 'meter', 'hr'].includes(el.localName) || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || ['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none')
+      let bottom = -Infinity
+      const reach = (r, el, self) => { if (r.width <= 0 || r.height <= 0) return; const b = Math.min(r.bottom, clipped(el, self)); if (b > r.top) bottom = Math.max(bottom, b) }
+      for (const el of root.querySelectorAll('*')) {
+        if (el.parentElement?.closest('svg')) continue
+        const cs = getComputedStyle(el)
+        if (cs.visibility === 'hidden') continue
+        if (paints(el, cs)) reach(el.getBoundingClientRect(), el)
+        for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(n); reach(range.getBoundingClientRect(), el, true) }
+      }
+      if (bottom > fr.bottom + 2 * scale) warnings.push(id + ': content is taller than data-h=' + tpl.dataset.h + ' and is cut off.')
+    }
     if (/transition|animation|@keyframes/.test(src) && !/prefers-reduced-motion/.test(src)) problems.push(id + ': has motion but no prefers-reduced-motion rule.')
     if (/<(button|a |input|select|textarea)/.test(src) && !/:focus-visible/.test(src)) problems.push(id + ': interactive but no :focus-visible style.')
     if (!/:host\s*\{[^}]*background/.test(src)) warnings.push(id + ': :host has no background; the source’s ground is part of the taste.')
@@ -85,9 +110,8 @@
       return mx - mn < 14
     })
     if (grey) warnings.push(id + ': a flat grey box stands in for a picture (.' + String(grey.className).split(' ')[0] + '); draw it in the source’s colours and light.')
-    items.push({ id, w: +tpl.dataset.w || 640 })
+    items.push({ id, w: +tpl.dataset.w || 640, name: tpl.dataset.name, pairs: [...pairs].map((p) => p.split('|').map(Number)) })
   }
   for (const [line, ids] of Object.entries(big)) if (ids.size > 1) problems.push('“' + line + '” is a large line in ' + [...ids].join(', ') + ': each piece gets its own copy, so the canvas shows more of the taste.')
-  missing.forEach((f) => problems.push('Font not loaded, falling back: ' + f + '. Add its <link> in <head> or swap it.'))
-  return { problems, warnings, items, title: document.title, app }
+  return { problems, warnings, items, title: document.title, app, missing }
 })()
