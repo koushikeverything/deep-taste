@@ -9,7 +9,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluate, markRendered, screenshot, sleep, timeout } from './chrome.mjs'
-import { DATA_NOTE, clean, digestMarkdown, quote } from './digest-format.mjs'
+import { DATA_NOTE, clean, cssShow, digestMarkdown, quote } from './digest-format.mjs'
 import { DIGEST, SETTLE, load, probe } from './page.mjs'
 import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, saveSession, settle, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
@@ -488,7 +488,8 @@ export async function snap(run, name, o) {
     const themeNote = themeRequested && !slug(name).split('-').includes(themeRequested) ? ' · ' + themeRequested : ''
     console.log(`${DATA_NOTE}\nSnap ${index} · ${clean(name, 100)}${still ? ' (still: as it is, no scroll or hover)' : ''}${themeNote}\n${clean(digest.url, CAP.url)}`)
     if (themeWarning) console.log(themeWarning)
-    console.log(`type: ${top(digest.type, 3)}\nink: ${top(digest.ink)}\nfills: ${top(digest.fill)}\nradii: ${top(digest.radius)}` + (digest.icons.styles.length ? `\nicons: ${top(digest.icons.styles, 3)}` : ''))
+    const css = cssShow() // P3 (b): a family is free text, bare only when it is one identifier
+    console.log(`type: ${(digest.type || []).slice(0, 3).map((r) => css.typeRow(clean(r.value, 120))).join(' | ')}\nink: ${top(digest.ink)}\nfills: ${top(digest.fill)}\nradii: ${top(digest.radius)}` + (digest.icons.styles.length ? `\nicons: ${top(digest.icons.styles, 3)}` : ''))
     if (digest.drawn >= 15) console.log(`⚠ ${digest.drawn}% of the screen is canvas, video or iframe: measure those parts from the screenshots.`)
     if (hovers.length) console.log('Hover, before and after:\n' + hovers.join('\n'))
     if (phoneNote) console.log(phoneNote)

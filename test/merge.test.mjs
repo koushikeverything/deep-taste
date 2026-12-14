@@ -187,5 +187,5 @@ test('F1: merge ranks each type row with the face that rendered it, and prints i
   for (const t of ['light', 'dark']) for (const row of app.themes[t].type) assert.deepEqual([row.rendered, row.webFont], ['.SF NS', false]) // F1: carried into the app digest
   const md = readFileSync(join(run, 'app-digest.md'), 'utf8')
   const fam = app.themes.light.type[0].value.split(' · ')[0]
-  assert.ok(md.includes(`${fam} → rendered .SF NS · `), md) // F1: printed beside the family
+  assert.ok(md.includes(`${JSON.stringify(fam)} → rendered ".SF NS" · `) || md.includes(`${fam} → rendered ".SF NS" · `), md) // F1: printed beside the family (P3 b: free text quoted)
 })

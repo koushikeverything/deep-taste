@@ -15,7 +15,7 @@
 import { shellPlaces } from './shellplace.mjs'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DATA_NOTE, clean, quote } from './digest-format.mjs'
+import { DATA_NOTE, clean, cssShow, quote } from './digest-format.mjs'
 
 /** T3: a number read from a snap's JSON, or 0: a page cannot smuggle text through a weight or a box. @param {unknown} x */
 const num = (x) => (x !== null && x !== '' && typeof x !== 'object' && Number.isFinite(+(/** @type {any} */ (x))) ? +(/** @type {any} */ (x)) : 0)
@@ -165,13 +165,15 @@ export async function merge(run) {
   }
   const schemes = [...new Set(snaps.map(scheme))]
 
+  // P3 (b): families, variable values and keyframes are printed bare only when they read as CSS
+  const css = cssShow()
   // F1: "Family → rendered Face" where the face that drew the style is not the stack's first
   const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
   const typeValue = (r) => {
     const fam = String(r.value).split(' · ')[0]
     const n = norm(r.rendered), f = norm(fam)
-    if (!r.rendered || n === f || (r.webFont && (f.includes(n) || n.includes(f)))) return clean(r.value, 300)
-    return clean(fam + ' → rendered ' + r.rendered + String(r.value).slice(fam.length), 300)
+    if (!r.rendered || n === f || (r.webFont && (f.includes(n) || n.includes(f)))) return css.typeRow(r.value)
+    return css.family(fam) + ' → rendered ' + css.family(r.rendered) + ' ' + clean(String(r.value).slice(fam.length), 300)
   }
   const mark = (r, n) => (r.screens / n >= 0.5 ? '●' : r.screens === 1 ? '○' : '◐')
   const row = (c, r, n) => `- ${mark(r, n)} ${c === 'type' ? typeValue(r) : clean(r.value, 300)}  ×${num(r.weight)} · ${r.screens}/${n} screens${r.only ? ' (only: ' + clean(r.only, 60) + ')' : ''}${r.sample && c === 'type' ? `  ${quote(r.sample, 60)}` : r.sample && /radius|shadow/.test(c) ? `  (${clean(r.sample, 40)})` : ''}`
@@ -182,7 +184,7 @@ export async function merge(run) {
       `\n## ${name} · ${t.screens} screens`,
       `Ranked within this theme: ● on half its screens or more, ◐ on several, ○ on one.`,
       ...Object.keys(CATS).filter((c) => t[c].length).map((c) => `\n### ${CATS[c]}\n` + t[c].slice(0, CUTS[c]).map((r) => row(c, r, t.screens)).join('\n')),
-      tv.length ? `\n### Root variables (as these screens declare them; a var() value shows what it resolves to)\n` + tv.slice(0, 160).map(([v, k]) => `- ${clean(v, 300)} · ${k}/${t.screens}`).join('\n') : '',
+      tv.length ? `\n### Root variables (as these screens declare them; a var() value shows what it resolves to)\n` + tv.slice(0, 160).map(([v, k]) => `- ${css.variable(v)} · ${k}/${t.screens}`).join('\n') : '',
     ].join('\n') + '\n'
   }
   const statesDir = join(run, 'states')
@@ -201,13 +203,13 @@ export async function merge(run) {
     '● on half the screens or more: the system. ◐ on several. ○ on one screen only: a local choice, or a state.',
     `Colour schemes seen: ${schemes.join(', ')}`,
     '\n## Screens\n' + snaps.map((s) => `- ${s.dir}: ${quote(s.title, 100)} · ${clean(s.url, 200)}${isDark(s) ? ' · dark' : ''}${s.snap?.open?.length ? ' · open: ' + s.snap.open.map((o) => clean(o, 30)).join(', ') : ''}${s.snap?.note ? ' · ' + quote(s.snap.note, 120) : ''}`).join('\n'),
-    fonts.length ? '\n## Fonts loaded\n' + fonts.map(([v, k]) => `- ${clean(v)} · ${k}/${N}`).join('\n') : '',
+    fonts.length ? '\n## Fonts loaded\n' + fonts.map(([v, k]) => `- ${css.loaded(v)} · ${k}/${N}`).join('\n') : '',
     themeSection('Light', themes.light, lightSnaps),
     themeSection('Dark', themes.dark, darkSnaps),
-    Object.keys(darkOnly).length ? '\n## Dark only (on dark screens and on no light screen; listed in full)\n' + Object.entries(darkOnly).map(([c, vs]) => `\n### ${CATS[c]}\n` + vs.map((v) => `- ${clean(v, 300)}`).join('\n')).join('\n') + '\n' : '',
+    Object.keys(darkOnly).length ? '\n## Dark only (on dark screens and on no light screen; listed in full)\n' + Object.entries(darkOnly).map(([c, vs]) => `\n### ${CATS[c]}\n` + vs.map((v) => `- ${c === 'type' ? css.typeRow(v) : clean(v, 300)}`).join('\n')).join('\n') + '\n' : '',
     shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line citing its place, such as \"sidebar row 3\", and saying why not)\n` + shell.map((r, i) => `- ${places[i]} · ${clean(r.kind, 30)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
     icons.styles.length ? '\n## Icons (size · paint · stroke · colour · context; coloured styles always listed)\n' + icons.styles.filter((r, n) => n < 16 || coloured(r.value)).slice(0, 40).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
-    keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${clean(v, 300)} · ${k}/${N}`).join('\n') : '',
+    keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${css.keyframes(v)} · ${k}/${N}`).join('\n') : '',
     stateNotes.length ? '\n## Control states (forced through DevTools)\n' + stateNotes.join('\n\n') : '',
   ].join('\n')
   writeFileSync(join(run, 'app-digest.md'), md)
