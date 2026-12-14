@@ -19,13 +19,21 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
-import { allowedHost, registrable } from './hosts.mjs'
+import { allowedHost, privateHost, registrable } from './hosts.mjs'
 import { pattern } from './walk.mjs'
 
 export const LIMITS = { pages: 60, bodies: 40, bytes: 2 * 1024 * 1024, ms: 15_000, title: 140, path: 160 }
 const UA = 'Mozilla/5.0 (compatible; deep-taste)'
 
-export { SHARED_SUFFIXES, allowedHost, registrable } from './hosts.mjs'
+export { SHARED_SUFFIXES, allowedHost, privateHost, registrable } from './hosts.mjs'
+/** @param {string} u @returns {string} */
+const hostOf = (u) => {
+  try {
+    return new URL(u).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
 /** @typedef {import('./hosts.mjs').Allow} Allow */
 
 /**
@@ -80,14 +88,21 @@ export function fetchBounded(allow, { trace = !!process.env.DEEP_TASTE_TRACE } =
     let at = url
     let prev = ''
     for (let hop = 0; hop < 5; hop++) {
+      // S6: never downgrade: no http when the user's URL was https, and no redirect from https to http
+      // (checked first: a downgrade on the product's own domain is not "another domain")
+      if (/^http:/i.test(at) && (allow.secure || /^https:/i.test(prev))) {
+        log(`refused ${at} (https to http)`)
+        return null
+      }
       if (!allowedHost(at, allow)) {
         refused.add(at)
         log(`refused ${at} (another domain)`)
         return null
       }
-      // S6: never downgrade: no http when the user's URL was https, and no redirect from https to http
-      if (/^http:/i.test(at) && (allow.secure || /^https:/i.test(prev))) {
-        log(`refused ${at} (https to http)`)
+      // P3 (e): a private, loopback or link-local host only when the user typed that host
+      const hn = hostOf(at)
+      if (privateHost(hn) && !allow.hosts.includes(hn)) {
+        log(`refused ${at} (a private or local address the user did not type)`)
         return null
       }
       prev = at
@@ -579,8 +594,11 @@ export async function docs(target, run, { locale = 'en', max = LIMITS.bodies } =
   writeFileSync(join(run, 'docs.json'), JSON.stringify({ product, locale, sources, articles }, null, 2))
   const other = leftOut.size + net.refused.size
   const otherLine = other ? `${other} link(s) to other domains left out, never fetched.` : ''
-  // F-11 / S11: a help centre on another domain is the user's call: name it as a ready command
-  const offers = [...elsewhere].slice(0, 5).map((u) => `Found a help link on another domain (not fetched): ${clean(u, 300)}\nRun: docs ${clean(u, 300)} <run>`)
+  // F-11 / S11: a help centre on another domain is the user's call: name it, quoted, and ask first
+  // P3 (e): quoted and never as a ready command; a private or local address is not offered at all
+  const local = [...elsewhere].filter((u) => privateHost(hostOf(u)))
+  const offers = [...elsewhere].filter((u) => !privateHost(hostOf(u))).slice(0, 5).map((u) => `Found a help link on another domain (not fetched): ${quote(u, 300)}. It is not the product's site: ask the user first, and run docs on it only with their yes.`)
+  if (local.length) offers.push(`${local.length} help link(s) to a private or local address left out, never fetched or offered.`)
   if (!articles.length) {
     console.log(
       `No docs found for ${product} (no llms.txt, no Zendesk help centre, no sitemap with articles at ${bases.map((b) => b.base).join(', ')}). ` +

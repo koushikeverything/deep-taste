@@ -72,3 +72,21 @@ export function sameSite(requested, href) {
   return registrable(h.hostname) === registrable(r.hostname)
 }
 
+
+/**
+ * P3 (e): a private, loopback or link-local host (localhost, 127/8, 10/8, 172.16/12, 192.168/16,
+ * 169.254/16, 0.0.0.0, ::1, fc00::/7, fe80::/10, .local, .internal). Such a host is fetched only when
+ * the user typed it. Pure.
+ * @param {string} host a URL's hostname
+ */
+export function privateHost(host) {
+  const h = String(host).toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h === '0.0.0.0') return true
+  const v4 = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+  if (v4) {
+    const [a, b] = [+v4[1], +v4[2]]
+    return a === 127 || a === 10 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)
+  }
+  if (h.includes(':')) return h === '::1' || h === '::' || /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h) || /^::ffff:(127|10|192\.168|169\.254)\./.test(h)
+  return false
+}

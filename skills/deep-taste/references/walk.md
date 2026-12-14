@@ -48,8 +48,9 @@ English. With no docs at all, build the map from the app's navigation once signe
 - A large help centre takes a while: run `E docs` with a tool timeout of at least 10 minutes, or in
   the background. If it is cut off, run it again: an existing `R/map.md` is kept, and the new rows
   go to `R/map.seed.md`.
-- A help centre on another domain is never fetched by itself. `E docs` prints it with the command
-  to run (`docs <help-url> <run>`); run that when it is the product's own help centre.
+- A help centre on another domain is never fetched by itself. `E docs` names it, quoted. Ask the
+  user whether it is the product's own help centre; only with their yes, run `E docs <help-url> R`.
+  A private or local address is never offered.
 
 ```
 | Area | Where | States to see | Source | Status |
