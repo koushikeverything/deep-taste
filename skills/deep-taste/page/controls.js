@@ -302,13 +302,18 @@
   function focusContext() {
     const el = /** @type {HTMLInputElement | null} */ (document.activeElement)
     if (!el || el === document.body) return { editable: false, inForm: false, search: false, label: '', secret: false, wall: loginState().wall }
-    const label = (el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60)
+    const label = (labelOf(el) || el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60)
     const search = isSearch(el)
-    const editable = el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName)
+    // P1-2: a field takes text (a checkbox, radio, range or select does not: a key changes its value)
+    const editable = el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|image|file|color)$/i.test(el.type))
+    const name = one(labelOf(el)).slice(0, 70)
+    // P1-2: Space, Enter or an arrow on a toggle, select, slider, option or radio group changes its
+    // value: a click on it, guarded like one, whether or not it is a form field
+    const keyed = isToggle(el) || /^(slider|option|spinbutton|radiogroup|listbox)$/.test(el.getAttribute('role') || '') || (el.tagName === 'INPUT' && el.type === 'range') || !!el.closest('[role=radiogroup]')
     // Enter or Space on a focused control is a click on it: the same guard as clicking it (R-11)
-    const writes = !editable && writesOf(el, labelOf(el).replace(/\s+/g, ' ').trim().slice(0, 70))
+    const writes = keyed ? !inViewScope(el) || writesOf(el, name) : !editable && writesOf(el, name)
     // S1: a focused 🔒 field takes no characters from a key either; S9: nor any field behind a login wall
-    return { editable, inForm: !!el.closest('form'), search, label, tag: el.tagName.toLowerCase(), type: el.type || '', writes, secret: secret(el), wall: loginState().wall }
+    return { editable, keyed, inForm: !!el.closest('form'), search, label, tag: el.tagName.toLowerCase(), type: el.type || '', writes, secret: secret(el), wall: loginState().wall }
   }
 
   function styleOf(n) {

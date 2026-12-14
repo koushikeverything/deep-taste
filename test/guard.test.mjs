@@ -184,3 +184,46 @@ describe('S3 / S4 / T4: inject.html, page text posing as instructions, and a wri
     assert.equal(ok.code, 0, ok.err) // S4: a plain page still opens
   })
 })
+
+describe('P1-2 / P2-3: keys.html, keyboard toggles and single-key shortcuts', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-guard-'), 'run')
+  before(async () => {
+    server = await serve()
+    assert.equal((await explore(['open', server.url + '/keys.html', run], env)).code, 0)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('S1 / P1-2: Space on a focused formless checkbox is refused without --ok, and it stays unchecked', async () => {
+    assert.equal((await explore(['key', run, 'Tab'], env)).code, 0) // focus the checkbox (Tab is never a write)
+    for (const k of ['Space', 'Enter']) {
+      const r = await explore(['key', run, k], env)
+      assert.equal(r.code, 1, k) // P1-2: a key on a toggle is a click on it
+      assert.match(r.err, /on "Email me updates" changes its value .*Ask the user first/, k) // P1-2
+    }
+    const after = await explore(['look', run], env)
+    assert.match(titleOf(after.out), /email off · plan a/) // P1-2: still unchecked
+  })
+
+  test('S1 / P1-2: ArrowDown in a focused radio group is refused, and the choice stays', async () => {
+    assert.equal((await explore(['key', run, 'Tab'], env)).code, 0) // focus the checked radio
+    for (const k of ['ArrowDown', 'ArrowRight', 'Shift+ArrowDown']) {
+      const r = await explore(['key', run, k], env)
+      assert.equal(r.code, 1, k) // P1-2: an arrow on a radio group changes the choice
+      assert.match(r.err, /changes its value \(a toggle, select, slider, option or radio group\)/, k) // P1-2
+    }
+    const after = await explore(['look', run], env)
+    assert.match(titleOf(after.out), /plan a/) // P1-2: Plan A is still the one chosen
+  })
+
+  test('S1 / P1-2: Space on a checkbox in a filter group is a view change and goes through', async () => {
+    assert.equal((await explore(['key', run, 'Tab'], env)).code, 0)
+    const r = await explore(['key', run, 'Space'], env)
+    assert.equal(r.code, 0, r.err) // P1-2: a filter scope is not a write
+    assert.match(titleOf(r.out), /done on/) // P1-2
+  })
+})

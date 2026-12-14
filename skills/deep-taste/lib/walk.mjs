@@ -238,10 +238,11 @@ export async function type(run, n, text, enter, ok) {
 }
 
 const KEYS = {
-  Enter: [13, 'Enter', '\r'], Escape: [27, 'Escape'], Esc: [27, 'Escape'], Tab: [9, 'Tab'], Space: [32, 'Space', ' '], Backspace: [8, 'Backspace'], Delete: [46, 'Delete'],
+  Enter: [13, 'Enter', '\r'], Escape: [27, 'Escape'], Esc: [27, 'Escape'], Tab: [9, 'Tab'], Space: [32, ' ', ' ', 'Space'], Backspace: [8, 'Backspace'], Delete: [46, 'Delete'],
   ArrowUp: [38, 'ArrowUp'], ArrowDown: [40, 'ArrowDown'], ArrowLeft: [37, 'ArrowLeft'], ArrowRight: [39, 'ArrowRight'], Up: [38, 'ArrowUp'], Down: [40, 'ArrowDown'], Left: [37, 'ArrowLeft'], Right: [39, 'ArrowRight'],
   PageUp: [33, 'PageUp'], PageDown: [34, 'PageDown'], Home: [36, 'Home'], End: [35, 'End'],
 }
+const ARROW = /^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Up|Down|Left|Right)$/
 const CHAR_CODES = { '/': ['Slash', 191], '?': ['Slash', 191, 8], '.': ['Period', 190], ',': ['Comma', 188], ';': ['Semicolon', 186], '[': ['BracketLeft', 219], ']': ['BracketRight', 221], '-': ['Minus', 189], '=': ['Equal', 187], '`': ['Backquote', 192], "'": ['Quote', 222] }
 
 async function pressKey(c, combo) {
@@ -256,7 +257,7 @@ async function pressKey(c, combo) {
     else if (m === 'mod') mods |= process.platform === 'darwin' ? 4 : 2
   }
   let key, code, vk, text
-  if (KEYS[name]) [vk, key, text] = [KEYS[name][0], KEYS[name][1], KEYS[name][2]]
+  if (KEYS[name]) [vk, key, text, code] = [KEYS[name][0], KEYS[name][1], KEYS[name][2], KEYS[name][3]] // Space: key " ", code Space, as a keyboard sends it
   else if (name.length === 1) {
     key = name
     if (/[a-z]/i.test(name)) [code, vk] = ['Key' + name.toUpperCase(), name.toUpperCase().charCodeAt(0)]
@@ -302,6 +303,10 @@ export async function key(run, combo, ok) {
     // S2: Enter in any editable element but search may send (a chat composer outside any form too)
     if (name === 'Enter' && !ok && (((f.inForm || f.editable) && !f.search) || /\b(delete|remove|send|post|publish|pay|buy|submit|confirm|save|invite)\b/i.test(f.label)))
       throw new Error(`Enter here may submit, send or confirm (${lab(f.label || f.tag)}). Ask the user first; with their yes, run again with --ok.`)
+    // P1-2: Space, Enter or an arrow (with a modifier too) on a focused toggle, select, slider, option
+    // or radio group changes its value: refused like a click on it, unless it sits in a view or filter scope
+    if (f.keyed && f.writes && !ok && (/^(Enter|Space)$/.test(name) || ARROW.test(name)))
+      throw new Error(`${combo} on ${lab(f.label || f.tag)} changes its value (a toggle, select, slider, option or radio group), like clicking it. Ask the user first; with their yes to this exact action, run again with --ok.`)
     if ((name === 'Enter' || name === 'Space') && f.writes && !ok && !/\+/.test(combo))
       throw new Error(`${name} on ${lab(f.label || f.tag)} clicks it, and it looks like it changes real data. Ask the user first; with their yes to this exact action, run again with --ok.`)
     const want = canonKey(combo)
