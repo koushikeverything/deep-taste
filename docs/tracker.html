@@ -41,8 +41,8 @@
   <h2>Stage</h2>
   <div class="rail">
     <div class="st done">1<b>Idea</b></div>
-    <div class="st done now">2<b>Defined</b></div>
-    <div class="st">3<b>Designed</b></div>
+    <div class="st done">2<b>Defined</b></div>
+    <div class="st done now">3<b>Designed</b></div>
     <div class="st">4<b>Built</b></div>
     <div class="st">5<b>Checked</b></div>
     <div class="st">6<b>Shipped</b></div>
@@ -57,6 +57,13 @@
     <p><b>Tested for real before planning:</b> a hidden Chrome kept your saved sign-in on all five products. A background window still grabs focus once when it opens, so the hidden mode is the default and a visible window appears only for signing in. Help docs list their articles by title on all five (four publish an index for agents; ClickUp's and Figma's help centres have a public article list). Fontsource confirms Inter, Geist and Mona Sans are open-licence and serves the files.</p>
     <p>Decided with you: sign in visible, then walk hidden with identical measurements; download only open-licence fonts. Websites are a later loop.</p>
     <p class="muted">Produced: SPEC.md (13 requirements, 14 acceptance checks, 10 edge cases), docs/leverage/2026-12-14-manifest.md. Loop 1's spec is archived in docs/specs/.</p>
+  </div>
+  <div class="card">
+    <h3>🗂 Designed: every change laid out before any code</h3>
+    <p>Each of the 13 requirements is mapped to a command, a file and a test. The skill's description now mentions icons, font files, mapping every module from the help docs, and the hidden walk, in 1013 of the 1024 characters allowed. It gets tested against 11 sample requests, 3 of which belong to other tools and 3 that need no skill.</p>
+    <p><b>Found while reading the code:</b> the bench's "this might change data" warnings on harmless buttons (Search, More, Share) come from one line. A button with no type counts as "submit" even outside any form. The fix is one condition, with a test that real write buttons (Delete, Send, Publish, Pay) stay flagged.</p>
+    <p><b>Safety built into the code:</b> the walk never brings a window to the front; no tricks to hide that it's automated; docs fetching only on the product's own help sites, capped at 40 articles; fonts only open-licence, from two named hosts; copied icons cleaned of anything that could run.</p>
+    <p class="muted">Produced: docs/design/2026-12-14-loop2.md (14 build steps). Riskiest assumption: hidden-mode snaps measure the same as visible ones. Tested at check on GitHub and ClickUp.</p>
   </div>
   <div class="card">
     <h3>Loop 1 (complete)</h3>
@@ -84,10 +91,10 @@
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>Design (running now, no action needed): the file plan, commands and tests for all 13 requirements.</p></div>
+  <div class="card"><p>Build (running now, no action needed): 14 steps, each tested before the next.</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>About 2 of 8 stages done for loop 2. Ahead: design, a large build (roughly 12–15 steps), checks including a re-run of the benchmark on GitHub and ClickUp, then a pull request for you to merge.</p></div>
+  <div class="card"><p>About 3 of 8 stages done for loop 2. Ahead: design, a large build (roughly 12–15 steps), checks including a re-run of the benchmark on GitHub and ClickUp, then a pull request for you to merge.</p></div>
 
   <h2>Command guide</h2>
   <table>
