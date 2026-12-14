@@ -11,7 +11,10 @@ export const load = (name) =>
 
 export const SETTLE = load('settle')
 export const DIGEST = load('digest')
-export const CONSENT = load('consent')
+const CONSENT_FN = load('consent')
+/** P2-5: the consent probe; hideOnly (a signed-in session) hides banners and never clicks. @param {boolean} [hideOnly] */
+export const consent = (hideOnly = false) => `(${CONSENT_FN})(${hideOnly ? 'true' : 'false'})`
+export const CONSENT = consent(false)
 export const CHECK = load('check')
 export const GRID = load('grid')
 export const TARGETS = load('targets')

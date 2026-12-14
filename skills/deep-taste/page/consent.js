@@ -2,10 +2,16 @@
 // Runs in the page, not in Node: a consent banner covers the page in every screenshot. T8: decline it
 // when the banner has a decline button; otherwise hide it with CSS. Never accept, and never click
 // anything outside the banner.
-// Plain JS, no Node APIs. Loaded by lib/page.mjs and passed to Runtime.evaluate as one expression.
+// P2-5: a click goes only to a real cookie banner: its container's id, class or aria-label names
+// cookie, consent or GDPR, or a known consent platform (OneTrust, Cookiebot, Didomi, Usercentrics,
+// TrustArc, Quantcast), and its text says "cookie" or "consent". Anything else (a sticky "Time
+// tracking" bar with Approve and Reject) is only hidden. With hideOnly (a session already signed
+// in), nothing is ever clicked: banners are hidden.
+// Plain JS, no Node APIs. Loaded by lib/page.mjs and called as (CONSENT)(hideOnly) through Runtime.evaluate.
 // Returns '' (no banner), 'declined: <button text>' or 'hid a consent banner'.
-(() => {
-  const WORDS = /cookie|consent|gdpr|rgpd|privacy|datenschutz|confidentialit|tracking/i
+((hideOnly) => {
+  // P2-5: not "tracking" alone: time tracking is a product feature, not a banner
+  const WORDS = /cookie|consent|gdpr|rgpd|privacy|datenschutz|confidentialit/i
   const reject = /^(reject|reject all|decline|deny|refuse|necessary only|only necessary|essential only|refuser|tout refuser|ablehnen|alle ablehnen|rechazar|rifiuta|rejeitar|weigeren)\b/i
   const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' }
   const layered = (el) => {
@@ -30,7 +36,17 @@
   // the outermost of nested matches
   const banners = candidates.filter((el) => !candidates.some((o) => o !== el && o.contains(el)))
   if (!banners.length) return ''
-  for (const b of banners) {
+  // P2-5: a known consent platform's container, or one named for cookies or consent
+  const CMP = /^(onetrust|CybotCookiebot|didomi|usercentrics|uc-|truste|trustarc|qc-cmp|quantcast|cmp|sp_message|cookie|consent|gdpr)/i
+  const cmpNamed = (el) => {
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      if (/cookie|consent|gdpr/i.test(`${e.id} ${typeof e.className === 'string' ? e.className : ''} ${e.getAttribute('aria-label') || ''}`)) return true
+      if (CMP.test(e.id || '') || [...e.classList].some((c) => CMP.test(c))) return true
+    }
+    return false
+  }
+  const real = (b) => cmpNamed(b) && /cookie|consent/i.test(b.textContent || '')
+  for (const b of hideOnly ? [] : banners.filter(real)) {
     const btns = [...b.querySelectorAll('button, a[role=button], [role=button], input[type=button], input[type=submit]')]
       .filter(shown)
       .map((el) => ({ el, t: (el.textContent || /** @type {HTMLInputElement} */ (el).value || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ') }))
@@ -48,4 +64,4 @@
   document.head.appendChild(style)
   banners.forEach((el) => el.setAttribute('data-taste-hidden-consent', ''))
   return 'hid a consent banner'
-})()
+})

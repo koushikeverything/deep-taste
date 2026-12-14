@@ -59,7 +59,7 @@ test('T8: an accept-only consent banner is hidden with CSS, never accepted, and 
   const out = join(tmp(), 'site')
   const r = m(['site', fileUrl(join(FIX, 'consent-accept-only.html')), out, '--themes', 'light', '--states', '0'])
   assert.equal(r.code, 0, r.err)
-  assert.match(r.out, /Hid a consent banner with CSS before capturing \(it had no decline button; nothing was accepted\)\./) // T8: said
+  assert.match(r.out, /Hid a consent banner with CSS before capturing \(no decline button on a recognised cookie banner; nothing was clicked or accepted\)\./) // T8: said
   const dg = json(join(out, 'digest.json'))
   assert.match(dg.title, /accepted 0 · ok 0/) // T8: the accept click counter stays 0, and the stray OK was not clicked
 })

@@ -34,7 +34,7 @@ import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
 import { CLASSIFY, decide } from './classify.mjs'
 import { sameSite } from './hosts.mjs'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
-import { CONSENT, probe } from './page.mjs'
+import { consent as consentProbe, probe } from './page.mjs'
 import { goCheck, readRefs } from './urlguard.mjs'
 
 /** @typedef {import('./chrome.mjs').Send} Send */
@@ -338,14 +338,18 @@ async function fitWindow(s) {
   } catch {}
 }
 
-/** Settles the page the run just launched on, clears a consent banner, and reads it. @param {string} run */
-const arrive = (run) =>
+/**
+ * Settles the page the run just launched on, clears a consent banner, and reads it.
+ * @param {string} run @param {boolean} hideOnly a signed-in session: hide banners, never click (P2-5)
+ */
+const arrive = (run, hideOnly) =>
   withTab(
     run,
     async (c) => {
       await settle(c, 15_000)
-      // a consent banner covers every screen: decline it, else hide it with CSS; never accept (T8)
-      const consent = await evaluate(c.send, CONSENT).catch(() => '')
+      // a consent banner covers every screen: decline a real cookie banner, else hide it with CSS;
+      // never accept (T8), and never click anything on a signed-in session (P2-5)
+      const consent = await evaluate(c.send, consentProbe(hideOnly)).catch(() => '')
       return { ...(await pageState(c)), consent }
     },
     { pin: readSession(run).mode !== 'visible-signin' },
@@ -358,7 +362,7 @@ const arrive = (run) =>
 async function relaunch(run, s, mode, url) {
   await shutdown(s)
   await launch(run, { url, profile: s.profile, host: s.host, startUrl: s.startUrl, mode, show: s.show, signedIn: s.signedIn })
-  return arrive(run)
+  return arrive(run, !!s.signedIn || hasSavedSession(s.profile))
 }
 
 const SIGNIN_NOTE = `Opened a small sign-in window (520×760, top left) with the same profile. ${FOCUS_ONCE} Ask the user to sign in there themselves, then run: login <run>. Once signed in, the walk goes back to a hidden window.`
@@ -434,7 +438,7 @@ export async function open(url, run, fresh, { show = false, ok = false } = {}) {
   const saved = hasSavedSession(profile)
   const mode = show ? 'visible' : 'headless'
   await launch(run, { url, profile, host, startUrl: url, mode, show })
-  let { st, login, consent } = await arrive(run)
+  let { st, login, consent } = await arrive(run, saved) // P2-5: a profile with a saved session hides banners only
   let tried = ''
   let at = url
   if (saved && !login.wall && !login.challenge.length) {
@@ -453,7 +457,7 @@ export async function open(url, run, fresh, { show = false, ok = false } = {}) {
     note = fallbackNote(why)
   }
   // T4: the tool's line first, then describe() (which starts with DATA_NOTE), then page-derived notes
-  console.log(`Chrome is open at ${clean(url, 300)} (profile: ${profile}, mode: ${now}). ${note}\n` + describe(st, login, now) + (tried ? '\n' + tried : '') + (consent ? `\nConsent banner: ${consent.startsWith('declined: ') ? 'declined, clicked ' + quote(consent.slice(10), 40) : 'hidden with CSS (no decline button; nothing accepted)'}.` : ''))
+  console.log(`Chrome is open at ${clean(url, 300)} (profile: ${profile}, mode: ${now}). ${note}\n` + describe(st, login, now) + (tried ? '\n' + tried : '') + (consent ? `\nConsent banner: ${consent.startsWith('declined: ') ? 'declined, clicked ' + quote(consent.slice(10), 40) : saved ? 'hidden with CSS (a signed-in session: nothing clicked, nothing accepted)' : 'hidden with CSS (no decline button on a recognised cookie banner; nothing clicked, nothing accepted)'}.` : ''))
   if (!login.wall)
     console.log(now === 'headless' ? 'No login wall seen. If the app still needs a sign-in, open its sign-in page instead (open <sign-in-url> <run>): a small window appears for the user.' : 'No login wall seen. If the app needs one anyway, ask the user to sign in in the window, then run: login <run>')
 }

@@ -4,6 +4,7 @@
 // - S3 / T4: page text is printed one line, quoted and capped, under the data line;
 // - S4: go opens http(s) only, and never a ⚠ link or a write path without --ok.
 import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { closeRun, e as explore, needsChrome, tmp } from './helpers.mjs'
@@ -318,5 +319,51 @@ describe('P2-1: 🔒 through shadow roots and frames from another origin', { ski
     const yes = await explore(['key', run, '4', '--ok'], env)
     assert.equal(yes.code, 0, yes.err) // P2-1: with the user's yes it goes through (so focus really was in the frame)
     assert.match(titleOf(yes.out), /typed 1$/) // P2-1
+  })
+})
+
+describe('T8 / P2-5: consent: decline only a real cookie banner, and never click on a signed-in session', { skip: needsChrome }, () => {
+  let server
+  const runs = []
+  const fresh = () => { const r = join(tmp('dt-guard-'), 'run'); runs.push(r); return r }
+  before(async () => {
+    server = await serve()
+  })
+  after(async () => {
+    for (const r of runs) await closeRun(r, envs.get(r))
+    await server?.close()
+  })
+  /** @type {Map<string, Record<string, string>>} */
+  const envs = new Map()
+  const openOn = async (page, saved) => {
+    const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+    if (saved) {
+      // a non-empty cookie store: the profile counts as signed in before (its contents are never read)
+      mkdirSync(join(env.DEEP_TASTE_PROFILES, '127.0.0.1', 'Default'), { recursive: true })
+      writeFileSync(join(env.DEEP_TASTE_PROFILES, '127.0.0.1', 'Default', 'Cookies'), 'not a real cookie store')
+    }
+    const run = fresh()
+    envs.set(run, env)
+    const o = await explore(['open', server.url + page, run], env)
+    assert.equal(o.code, 0, o.err)
+    return o
+  }
+
+  test('T8 / P2-5: a sticky "Time tracking" bar with Approve and Reject is not a consent banner: nothing is clicked', async () => {
+    const o = await openOn('/consent-tracker.html', false)
+    assert.match(o.out, /^"Tracker fixture · approved 0 · rejected 0"$/m) // P2-5: neither button clicked
+    assert.doesNotMatch(o.out, /declined, clicked/) // P2-5
+  })
+
+  test('T8 / P2-5: a known consent platform\'s cookie banner is declined on a first visit', async () => {
+    const o = await openOn('/consent-cmp.html', false)
+    assert.match(o.out, /^Consent banner: declined, clicked "Reject all"\.$/m) // P2-5: a real cookie banner
+    assert.match(o.out, /^"CMP fixture · accepted 0 · rejected 1"$/m) // P2-5 / T8: declined, never accepted
+  })
+
+  test('T8 / P2-5: on a session already signed in, the same banner is hidden and nothing is clicked', async () => {
+    const o = await openOn('/consent-cmp.html', true)
+    assert.match(o.out, /^Consent banner: hidden with CSS \(a signed-in session: nothing clicked, nothing accepted\)\.$/m) // P2-5
+    assert.match(o.out, /^"CMP fixture · accepted 0 · rejected 0"$/m) // P2-5: nothing clicked
   })
 })
