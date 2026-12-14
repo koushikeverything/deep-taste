@@ -276,3 +276,35 @@ describe('U9 / R-12: click reports no visible change', { skip: needsChrome }, ()
     assert.match(c.out, /^Open on top: dialog$/m)
   })
 })
+
+describe('B1 / B2: icon-only controls: labels by precedence, and states right after look', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-icons-'), 'run')
+  let look
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/icon-buttons.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    look = await explore(['look', run], env)
+    assert.equal(look.code, 0, look.err)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('B2: aria-label, aria-labelledby, title, sr-only text, data-tooltip, then the testid hint', () => {
+    for (const l of ['Open menu', 'Board view', 'Zoom in', 'Notifications', 'Help center', 'Show shortcuts', '(icon: gear-btn)']) assert.match(look.out, new RegExp(`^\\[\\d+\\] button "${l.replace(/[()]/g, '\\$&')}"`, 'm'), `B2: ${l}\n${look.out}`) // B2
+    assert.doesNotMatch(look.out, /"Get help"/) // B2: title comes before sr-only text
+  })
+
+  for (const [what, label] of [['an svg icon button with aria-label', 'Open menu'], ['an icon button with no name', '(icon: gear-btn)']])
+    test(`B1: states works on ${what} right after look`, async () => {
+      const n = look.out.match(new RegExp(`^\\[(\\d+)\\] button "${label.replace(/[()]/g, '\\$&')}"`, 'm'))[1]
+      const s = await explore(['states', run, n, label.replace(/\W+/g, '-')], env)
+      assert.equal(s.code, 0, s.err) // B1: no "Control N is gone"
+      assert.doesNotMatch(s.err + s.out, /is gone/) // B1
+      assert.match(s.out, /^hover: .*\n {3}backgroundColor: rgb\(246, 248, 250\) → rgb\(234, 238, 242\)$/m) // B1: measured on the right control
+    })
+})

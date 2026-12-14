@@ -66,11 +66,48 @@
   }
   /** One line: every run of whitespace (newlines included) becomes one space (S3). */
   const one = (s) => String(s || '').replace(/\s+/g, ' ').trim()
+  // visually hidden (sr-only): a 1×1 box, a clip of nothing, or clip-path inset(50%+)
+  const srOnly = (e) => {
+    const r = e.getBoundingClientRect()
+    const cs = getComputedStyle(e)
+    return r.width <= 1 || r.height <= 1 || /inset\(\s*(50|[5-9]\d|100)%/.test(cs.clipPath) || /^rect\(\s*0(px)?[\s,]+0(px)?[\s,]+0(px)?[\s,]+0(px)?\s*\)$/.test(cs.clip)
+  }
+  // B2: an element's text split into what is seen and what only a screen reader reads
+  const texts = (el) => {
+    let seen = '', sr = ''
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      if (!t.nodeValue || !t.nodeValue.trim()) continue
+      let hidden = false, gone = false
+      for (let p = t.parentElement; p && p !== el.parentElement; p = p.parentElement) {
+        const cs = getComputedStyle(p)
+        if (cs.display === 'none' || cs.visibility === 'hidden' || p.closest('svg, [aria-hidden=true]')) { gone = true; break }
+        if (srOnly(p)) hidden = true
+      }
+      if (gone) continue
+      if (hidden) sr += ' ' + t.nodeValue
+      else seen += ' ' + t.nodeValue
+    }
+    return { seen: seen.trim(), sr: sr.trim() }
+  }
+  // B2: aria-label, aria-labelledby, the seen text (or a button input's value, an img alt, an svg
+  // title), title, sr-only text, then data-tooltip / data-content / data-tip; class or testid last
+  // (the "(icon: …)" hint in describe)
   const labelOf = (el) => {
     const tag = el.tagName.toLowerCase()
     if ((tag === 'input' && !/^(button|submit|reset)$/i.test(el.type)) || tag === 'textarea' || tag === 'select')
       return el.labels?.[0]?.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.name || ''
-    return el.getAttribute('aria-label') || el.innerText || el.value || el.title || el.querySelector('img[alt]')?.alt || el.querySelector('svg title')?.textContent || el.getAttribute('data-tooltip') || ''
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ').trim()
+    const t = texts(el)
+    return el.getAttribute('aria-label') || by || t.seen || (tag === 'input' ? el.value : '') || el.querySelector('img[alt]')?.alt || el.querySelector('svg title')?.textContent || el.title || t.sr || el.getAttribute('data-tooltip') || el.getAttribute('data-content') || el.getAttribute('data-tip') || ''
+  }
+  // the label look prints: the name, else "(icon: <testid, id or class>)" for an unnamed icon control
+  const shownLabel = (el) => {
+    const name = one(labelOf(el))
+    if (name) return name.slice(0, 70)
+    if (!el.querySelector('svg, img, i, [class*=icon]')) return ''
+    const hint = el.getAttribute('data-testid') || (el.getAttribute('aria-describedby') && document.getElementById(el.getAttribute('aria-describedby'))?.innerText) || el.id || String(el.className && el.className.baseVal === undefined ? el.className : '').split(' ')[0]
+    return `(icon${hint ? ': ' + one(hint).slice(0, 30) : ''})`.slice(0, 70)
   }
   // a selector that finds the control again after a re-render (id when unique, else an nth-of-type path)
   const selOf = (el) => {
@@ -143,8 +180,7 @@
     }
     const describe = (el, r, n) => {
       const tag = el.tagName.toLowerCase()
-      const hint = el.getAttribute('data-testid') || el.getAttribute('aria-describedby') && document.getElementById(el.getAttribute('aria-describedby'))?.innerText || el.id || String(el.className && el.className.baseVal === undefined ? el.className : '').split(' ')[0]
-      const label = labelOf(el).replace(/\s+/g, ' ').trim() || (el.querySelector('svg') ? `(icon${hint ? ': ' + String(hint).slice(0, 30) : ''})` : '')
+      const label = shownLabel(el)
       const st = []
       if (el.disabled || el.getAttribute('aria-disabled') === 'true') st.push('disabled')
       if (el.getAttribute('aria-selected') === 'true' || (el.getAttribute('aria-current') && el.getAttribute('aria-current') !== 'false')) st.push('selected')
@@ -165,13 +201,17 @@
     }
     if (only != null) {
       let el = document.querySelector(`[data-taste-ref="${only}"]`)
-      const same = (e) => !ref || !ref.label || labelOf(e).replace(/\s+/g, ' ').trim().slice(0, 70) === ref.label
+      // B1: an icon-only control's stored label is a placeholder ("(icon: …)") or empty: its selector
+      // alone finds it; otherwise the label shown now must match the stored one
+      const nameless = !ref || !ref.label || /^\(icon\b/.test(ref.label)
+      const same = (e) => nameless || shownLabel(e) === ref.label
       // re-rendered since the last look (or numbered over by another command): find it again by its
-      // selector, then by its label, and mark it with its old number
+      // selector first, then by its label, and mark it with its old number
       if (ref && (!el || !same(el))) {
         let found = null
         try { found = ref.sel ? document.querySelector(ref.sel) : null } catch {}
-        if (!found || !same(found)) found = [...document.querySelectorAll(sel)].find((e) => ref.label && same(e)) || null
+        if (found && !nameless && !same(found)) found = null
+        if (!found && !nameless) found = [...document.querySelectorAll(sel)].find(same) || null
         if (found) {
           if (el) el.removeAttribute('data-taste-ref')
           for (const e of document.querySelectorAll(`[data-taste-ref="${only}"]`)) e.removeAttribute('data-taste-ref')
