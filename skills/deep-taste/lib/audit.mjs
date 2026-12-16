@@ -49,6 +49,15 @@ const cut = (s, n = 90) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
 const NAMED = { white: [255, 255, 255, 1], black: [0, 0, 0, 1], transparent: [0, 0, 0, 0] }
 
+/** OKLab to sRGB, 0–255 per channel, clamped to the gamut. @param {number} L @param {number} a @param {number} b */
+function oklabToRgb(L, a, b) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const lin = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+  return lin.map((v) => Math.min(255, Math.max(0, (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055) * 255)))
+}
+
 /** A colour as [r, g, b, a] (0–255, alpha 0–1), or null. Reads the digest's "#ffffff @40%" too. @param {string | null | undefined} v @returns {RGBA | null} */
 export function rgba(v) {
   if (!v) return null
@@ -61,6 +70,12 @@ export function rgba(v) {
   m = s.match(/^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*([\d.]+)(%?))?\s*\)$/)
   if (m) return [+m[1] * 255, +m[2] * 255, +m[3] * 255, m[4] === undefined ? 1 : m[5] ? +m[4] / 100 : +m[4]]
   if (NAMED[s]) return /** @type {RGBA} */ (NAMED[s])
+  m = s.match(/^(oklab|oklch)\(\s*(-?[\d.]+)(%?)\s+(-?[\d.]+(?:e-?\d+)?)(%?)\s+(-?[\d.]+(?:e-?\d+)?)(?:deg)?\s*(?:\/\s*([\d.]+)(%?))?\s*\)$/)
+  if (m) {
+    const L = m[3] ? +m[2] / 100 : +m[2], x = m[5] ? (+m[4] / 100) * 0.4 : +m[4], y = +m[6]
+    const [A, B] = m[1] === 'oklab' ? [x, y] : [x * Math.cos((y * Math.PI) / 180), x * Math.sin((y * Math.PI) / 180)]
+    return [...oklabToRgb(L, A, B), m[7] === undefined ? 1 : m[8] ? +m[7] / 100 : +m[7]]
+  }
   const c = color(s)
   if (!c || c.colorSpace !== 'srgb') return null
   return /** @type {RGBA} */ ([...c.components.map((x) => x * 255), c.alpha ?? 1])
