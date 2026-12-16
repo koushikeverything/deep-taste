@@ -3,7 +3,7 @@
 // against one hostile fixture, test/fixtures/allowlist.html, served on 127.0.0.1. Every write on that
 // page counts in its title ("w N"); a view change counts as "v N". Each check-pass-4 repro is a row.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { approved, closeRun, e as explore, needsChrome, SKILL, tmp } from './helpers.mjs'
@@ -231,26 +231,55 @@ describe('S17 / S18: allowlist.html through explore.mjs, one row per action', { 
     assert.ok(!server.hits.some((h) => h.startsWith('/trash')), server.hits.join(' ')) // S18
   })
 
-  test('S18: an expired code exits 1 (clock moved through DEEP_TASTE_TEST_NOW, honoured only under node --test)', async () => {
+  test('S18 / U15b P2-5: two runs with the same code at once: exactly one passes', async () => {
     const look = await explore(['look', run], env)
+    const was = counts(look.out).w
     const n = num(look.out, 'Save draft')
-    const t0 = Date.now()
-    const r = await explore(['click', run, n], { ...env, DEEP_TASTE_TEST_NOW: String(t0) })
+    const r = await explore(['click', run, n], env)
     const code = (r.err.match(/^approve: ([a-z0-9]{6})$/m) || [])[1]
     assert.ok(code, r.err)
-    const late = await explore(['click', run, n, '--ok', code], { ...env, DEEP_TASTE_TEST_NOW: String(t0 + 10 * 60 * 1000 + 1) })
-    assert.equal(late.code, 1) // S18: 10 minutes and 1 ms later the code is stale
+    const both = await Promise.all([explore(['click', run, n, '--ok', code], env), explore(['click', run, n, '--ok', code], env)])
+    assert.deepEqual(both.map((x) => x.code).sort(), [0, 1]) // U15b P2-5: the spend is atomic
+    assert.equal(counts((await explore(['look', run], env)).out).w, was + 1) // U15b P2-5: one click
+  })
+
+  test('S18 / U15b P3-2: approvals.json as a symbolic link is refused', async () => {
+    const look = await explore(['look', run], env)
+    const n = num(look.out, 'Save draft')
+    const r = await explore(['click', run, n], env)
+    const code = (r.err.match(/^approve: ([a-z0-9]{6})$/m) || [])[1]
+    const f = join(run, 'approvals.json')
+    const elsewhere = join(tmp('dt-elsewhere-'), 'a.json')
+    writeFileSync(elsewhere, readFileSync(f))
+    const { rmSync } = await import('node:fs')
+    rmSync(f)
+    symlinkSync(elsewhere, f)
+    const p = await explore(['click', run, n, '--ok', code], env)
+    assert.equal(p.code, 1) // U15b P3-2: never read through a link
+    assert.match(p.err, /is a symbolic link: approvals are refused/) // U15b P3-2
+    rmSync(f)
+  })
+
+  test('S18 / U15b P3-1: an expired code exits 1 (the test ages it in the run\'s approvals.json; there is no clock override)', async () => {
+    const look = await explore(['look', run], env)
+    const n = num(look.out, 'Save draft')
+    const r = await explore(['click', run, n], env)
+    const code = (r.err.match(/^approve: ([a-z0-9]{6})$/m) || [])[1]
+    assert.ok(code, r.err)
+    const f = join(run, 'approvals.json')
+    const all = JSON.parse(readFileSync(f, 'utf8'))
+    all[code].expires = Date.now() - 1 // S18: 10 minutes have passed
+    writeFileSync(f, JSON.stringify(all))
+    const late = await explore(['click', run, n, '--ok', code], env)
+    assert.equal(late.code, 1) // S18: the code is stale
     assert.match(late.err, /is not an approval for this action/) // S18
     assert.equal(counts((await explore(['look', run], env)).out).w, 1) // S18: not clicked
   })
+
 })
 
-test('S18: DEEP_TASTE_TEST_NOW is ignored outside node --test', () => {
-  const src = `import(${JSON.stringify(join(SKILL, 'lib', 'approve.mjs'))}).then((m) => console.log(m.now()))`
-  const base = { ...process.env, DEEP_TASTE_TEST_NOW: '1000' }
-  const inTest = spawnSync(process.execPath, ['--input-type=module', '-e', src], { encoding: 'utf8', env: base })
-  assert.equal(inTest.stdout.trim(), '1000') // S18: honoured under node --test (NODE_TEST_CONTEXT is inherited)
-  delete base.NODE_TEST_CONTEXT
-  const outside = spawnSync(process.execPath, ['--input-type=module', '-e', src], { encoding: 'utf8', env: base })
-  assert.ok(+outside.stdout.trim() > 1e12, outside.stdout + outside.stderr) // S18: the real clock anywhere else
+test('U15b P3-1: there is no clock override: approve.mjs reads no environment variable', () => {
+  const src = readFileSync(join(SKILL, 'lib', 'approve.mjs'), 'utf8')
+  assert.doesNotMatch(src, /process\.env/) // U15b P3-1
+  assert.doesNotMatch(src, /DEEP_TASTE_TEST_NOW/) // U15b P3-1
 })
