@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { BASE, E, FIX, closeRun, e as explore, json, needsChrome, tmp, unrendered } from './helpers.mjs'
+import { BASE, E, FIX, approved, closeRun, e as explore, json, needsChrome, tmp, unrendered } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const record = !!process.env.DEEP_TASTE_RECORD_WALK
@@ -69,6 +69,7 @@ test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on o
     .replace('sitemap <url> [out.json] [--max 3000] | ', 'sitemap <url> [out.json] [--max 3000] [--locale en] | ') // U7: --locale
     .replace('go <run> <url|back|forward|reload> | ', 'go <run> <url|back|forward|reload> [--ok] | ') // S4: a ⚠ link or a write path needs --ok
     .replace('close <run> [--forget]\n', 'close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>\n') // U7: docs, coverage; U8: classify
+    .replaceAll('[--ok]', '[--ok <code>]') // S18: --ok takes the approval code a refusal printed
   assert.notEqual(expected, before)
   assert.equal(r.stdout, expected)
 })
@@ -204,7 +205,7 @@ describe('U9 / R-11, S15: the phone pass reports a collapsed shell and never cli
 
   test('S15: the restoring control was never clicked (its counter is 0, the sidebar is still folded)', () => {
     assert.match(after1.out, /^"Collapse fixture · clicks 0"$/m) // S15: click counter stays 0 (S3: the title is quoted)
-    assert.match(after1.out, /^\[1\] button "Open sidebar"$/m) // S15: still collapsed, so nothing restored it behind the user's back
+    assert.match(after1.out, /^\[1\] button "Open sidebar" ⚠$/m) // S15: still collapsed, so nothing restored it behind the user's back; S17: a plain button is ⚠
   })
 })
 
@@ -266,13 +267,13 @@ describe('U9 / R-12: click reports no visible change', { skip: needsChrome }, ()
   })
 
   test('A-12: a click on a control that does nothing says "no visible change", not success', async () => {
-    const c = await explore(['click', run, 'Planner'], env)
+    const c = await approved(['click', run, 'Planner'], env) // S17: a plain button needs the user's code
     assert.equal(c.code, 0, c.err)
     assert.match(c.out, /^Clicked \[\d+\] button "Planner": no visible change \(same address, open layers, page size and control state\)\./m) // A-12
   })
 
   test('A-12: a click that opens a layer is reported as done', async () => {
-    const c = await explore(['click', run, 'Search'], env)
+    const c = await approved(['click', run, 'Search'], env) // S17: a plain button needs the user's code
     assert.equal(c.code, 0, c.err)
     assert.match(c.out, /^Clicked \[\d+\] button "Search ⌘ K"\.$/m) // A-12: the dialog opened
     assert.match(c.out, /^Open on top: listbox, dialog$/m) // the listbox is toolbar.html's P2-4 Assignee list, always shown

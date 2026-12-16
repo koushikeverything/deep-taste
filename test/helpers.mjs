@@ -74,3 +74,14 @@ export function unrendered(s) {
     return s.replace(/ → rendered [^·\n]+?(?= · )/g, '')
   }
 }
+/**
+ * S18: the approval code flow, as the agent follows it after the user's yes: run the command once,
+ * read `approve: <code>` from the refusal, and run it again with `--ok <code>`. Resolves the second run's
+ * { code, out, err }, plus `first` (the refusal) and `approval` (the code, '' if the first run printed none).
+ */
+export async function approved(args, env = {}, opts = {}) {
+  const first = await e(args, env, opts)
+  const approval = (first.err.match(/^approve: ([a-z0-9]{6})$/m) || [])[1] ?? ''
+  const second = approval ? await e([...args, '--ok', approval], env, opts) : first
+  return { first, approval, ...second }
+}
