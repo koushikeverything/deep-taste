@@ -46,8 +46,8 @@
     <div class="st done">4<b>Built</b></div>
     <div class="st done">5<b>Checked</b></div>
     <div class="st done">6<b>Shipped</b></div>
-    <div class="st done now">7<b>Published</b></div>
-    <div class="st">8<b>Learned</b></div>
+    <div class="st done">7<b>Published</b></div>
+    <div class="st done now">8<b>Learned</b></div>
   </div>
 
   <h2>What happened so far</h2>
@@ -107,14 +107,15 @@
   <h2>What the system learned</h2>
   <div class="card">
     <p>🧠 Loop 1: routing tests must isolate the skill, allow enough steps, and block real tools. Enforced by <code>test/triggering/guard.mjs</code>.</p>
+    <p>🧠 Loop 2: the public repo takes only a release branch, never the working one. Enforced by a pre-push check that refuses any push carrying the private notes or names (proven on the exact push that slipped). Note: docs/solutions/ship/public-repo-curated-release.md.</p>
     <p>🧠 Loop 2: a safety guard that decides from words gets beaten by words. After two failed rounds, switch to allow-only with approvals tied to one action, and check navigation where it happens. Enforced by <code>test/allowlist.test.mjs</code> (71 hostile cases through the real command line).</p>
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>Save the lessons (compound, a few minutes, no action needed). Optional: re-run the GitHub and ClickUp benchmark (about 30 minutes each) to measure the font and icon fixes and how often the new guard asks you. Later: loop 3, websites.</p></div>
+  <div class="card"><p>Running now: the GitHub and ClickUp benchmark re-run on 1.2.0, to measure the font and icon fixes and how often the new guard would ask you. Next loop: websites (<code>/koushik-jr:define</code>).</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>7 of 8 stages done for loop 2. Published at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>. Ahead: saving the lessons.</p></div>
+  <div class="card"><p>Loop 2 complete: 8 of 8 stages. Published at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
 
   <h2>Command guide</h2>
   <table>

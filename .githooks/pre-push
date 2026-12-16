@@ -1,0 +1,24 @@
+#!/bin/sh
+# Refuse to push anything but the public tree to the public deep-taste repo.
+# Why and how: docs/solutions/ship/public-repo-curated-release.md (2026-12-16 incident).
+# Release recipe: docs/ship/2026-12-10-loop1.md and docs/ship/2026-12-16-loop2.md.
+url="$2"
+case "$url" in
+  *github.com*koushikeverything/deep-taste*) ;;
+  *) exit 0 ;;
+esac
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r lref lsha rref rsha; do
+  [ "$lsha" = "$zero" ] && continue # deleting a remote branch is always allowed
+  files=$(git ls-tree -r --name-only "$lsha" | grep -E '^(docs/|SPEC\.md$|CONCEPTS\.md$|\.koushik-jr/|\.githooks/|\.claude/)' | head -5)
+  names=$(git grep -l -i -E 'nexus|momentum91' "$lsha" -- . 2>/dev/null | sed "s/^$lsha://" | head -5)
+  if [ -n "$files$names" ]; then
+    echo "pre-push: refused $lref -> $rref. The public repo takes only the public tree." >&2
+    [ -n "$files" ] && echo "  process files in it: $(echo $files)" >&2
+    [ -n "$names" ] && echo "  private names in: $(echo $names)" >&2
+    echo "  Build a release branch from origin/main with the public paths only (docs/ship/2026-12-16-loop2.md)." >&2
+    status=1
+  fi
+done
+exit $status

@@ -8,3 +8,6 @@ The shared vocabulary for this project: one name per idea, so sessions don't inv
 - **Turn-capped run.** A headless run that ended on `--max-turns` before any skill call. A fire or misfire may be hidden, so it's counted, never read as "didn't fire".
 - **Drawn press.** A pressed state shown by forcing `:active` through DevTools, with no input event sent. It's the opposite of a real press with a click blocker (S2).
 - **Public tree.** The `public` branch: `main` minus `SPEC.md`, `docs/` and `.koushik-jr/`, with private names neutralised. It's built fresh for each release, and it's what GitHub's `main` holds.
+- **Release branch.** `release-<version>`: one commit on top of GitHub's `main`, holding the public tree for that version. It is the only thing ever pushed to the public repo; `.githooks/pre-push` refuses anything else.
+- **Deny-by-default walk (S17).** Without an approval code, `explore.mjs` only does view-only things: same-site links, tabs, openers, search typing and navigation keys. Everything else is refused.
+- **Approval code (S18).** A one-use code printed with a refusal, bound to that command, control, item and URL for 10 minutes. `--ok <code>` relays the user's yes for that one action.
