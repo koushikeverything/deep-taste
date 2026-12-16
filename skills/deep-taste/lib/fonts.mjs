@@ -1,0 +1,427 @@
+// @ts-check
+// Ships the canvas's fonts with it (R-09): `node measure.mjs fonts <taste/slug>`.
+//
+// For each family the canvas uses, the licence is looked up on Fontsource. An open licence
+// (OFL-1.1, Apache-2.0, MIT) gets its woff2 downloaded into <taste>/fonts/ with a licence note,
+// and a local @font-face in the canvas <head>; a Google Fonts <link> for it goes. A proprietary or
+// unknown family is never downloaded: an open substitute is named for the header's Swaps: line.
+// System faces (-apple-system, Segoe UI, SFMono-Regular…) need nothing.
+//
+// Fontsource, verified live 2026-12-14 (api.fontsource.org, cdn.jsdelivr.net):
+// - GET https://api.fontsource.org/v1/fonts/<id> → { id, family, license: "OFL-1.1", variable: true,
+//   weights: [100…900], npmVersion, source, variants: { "400": { normal: { latin: { url: { woff2 } } } } } };
+//   an unknown id → 404 { status: 404, error: "Not Found. Font does not exist." }.
+// - The variable file: https://cdn.jsdelivr.net/fontsource/fonts/<id>:vf@<npmVersion>/latin-wght-normal.woff2.
+//
+// S12, in code (allowedUrl, get, fontsDir, writeInside): only https://api.fontsource.org/ and
+// https://cdn.jsdelivr.net/fontsource/ are fetched; a redirect is never followed to another host;
+// files are written only inside <taste>/fonts/, never through a symlink; 10 MB a file at most.
+// DEEP_TASTE_FONTSOURCE_BASE (tests only) points both at http://127.0.0.1:<port> and nothing else.
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve, sep } from 'node:path'
+import { canvasRules, decls, resolver } from './audit.mjs'
+import { readTasteVars } from './tokens.mjs'
+
+// CSS generic families and keywords, then platform UI and core faces. Lowercase, quotes removed.
+const SYSTEM = new Set([
+  'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'math', 'emoji', 'fangsong', 'system-ui',
+  'ui-sans-serif', 'ui-serif', 'ui-monospace', 'ui-rounded', 'inherit', 'initial', 'unset', 'revert',
+  '-apple-system', 'blinkmacsystemfont', 'sf pro', 'sf pro text', 'sf pro display', 'sf pro rounded', 'sf mono',
+  'sfmono-regular', 'sf compact', 'sf compact text', 'sf compact display', 'new york', '.applesystemuifont',
+  'segoe ui', 'segoe ui variable', 'segoe ui variable text', 'segoe ui variable display', 'segoe ui variable small',
+  'segoe ui semibold', 'segoe ui light', 'segoe ui emoji', 'segoe ui symbol', 'segoe ui historic',
+  'helvetica', 'helvetica neue', 'arial', 'menlo', 'monaco', 'consolas', 'courier', 'courier new',
+  'lucida grande', 'lucida console', 'lucida sans unicode', 'liberation sans', 'liberation serif', 'liberation mono',
+  'dejavu sans', 'dejavu serif', 'dejavu sans mono', 'ubuntu', 'ubuntu mono', 'cantarell', 'oxygen', 'oxygen sans',
+  'noto color emoji', 'apple color emoji', 'twemoji mozilla', 'android emoji', 'times', 'times new roman', 'georgia',
+  'verdana', 'tahoma', 'trebuchet ms', 'geneva', 'droid sans', 'droid sans mono', 'pingfang sc', 'pingfang tc',
+  'hiragino sans', 'hiragino kaku gothic pro', 'yu gothic', 'meiryo', 'microsoft yahei', 'malgun gothic',
+])
+
+/** A family name without quotes. @param {string} f */
+export const bare = (f) => f.trim().replace(/^["']|["']$/g, '').trim()
+
+/** True for a generic family or a face the operating system ships. @param {string} family */
+export const isSystemFont = (family) => SYSTEM.has(bare(family).toLowerCase())
+
+/** The families of a font-family value, in order, quotes removed. @param {string} v */
+export const stack = (v) => v.split(',').map(bare).filter(Boolean)
+
+// Names products ship that Fontsource lists under another (bench Vercel #11, GitHub #2)
+const ALIAS = new Map([['geistsans', 'Geist'], ['geistmono', 'Geist Mono'], ['mona sans vf', 'Mona Sans'], ['inter variable', 'Inter'], ['intervariable', 'Inter']])
+
+/**
+ * Names to try on Fontsource, best first: the alias, the name itself, then without a trailing
+ * VF / Variable / Text / Display, then a CamelCase "Sans" suffix that only repeats the family
+ * ("GeistSans" → "Geist"). The first that Fontsource knows wins, so "Playfair Display" stays itself.
+ * @param {string} family
+ */
+export function candidates(family) {
+  const name = bare(family)
+  const out = []
+  const add = (n) => { n = n.replace(/\s+/g, ' ').trim(); if (n && !out.includes(n)) out.push(n) }
+  if (ALIAS.has(name.toLowerCase())) add(ALIAS.get(name.toLowerCase()))
+  add(name)
+  const spaced = name.replace(/([a-z])([A-Z])/g, '$1 $2')
+  let n = spaced
+  while (/\s(VF|Variable|Var|Text|Display)$/i.test(n)) { n = n.replace(/\s(VF|Variable|Var|Text|Display)$/i, ''); add(n) }
+  if (spaced !== name && /\sSans$/.test(n)) add(n.replace(/\sSans$/, ''))
+  return out
+}
+
+/** A Fontsource id: kebab-case ASCII ("Söhne" → "sohne"), or null. @param {string} name */
+export const fontId = (name) => {
+  const id = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return /^[a-z0-9-]{1,80}$/.test(id) ? id : null
+}
+
+// Open substitutes for faces that are not open (named in Swaps:, never downloaded)
+const SUBSTITUTE = {
+  sohne: 'Inter Tight', 'sohne mono': 'JetBrains Mono', circular: 'DM Sans', 'circular std': 'DM Sans', 'gt walsheim': 'DM Sans',
+  graphik: 'Inter', 'helvetica now': 'Inter', 'neue haas grotesk': 'Inter', 'neue haas unica': 'Inter', 'figma sans': 'Inter',
+  'figma mono': 'Source Code Pro', 'gt america': 'Inter', aeonik: 'Manrope', 'founders grotesk': 'Inter Tight', calibre: 'Inter',
+  akkurat: 'Inter', apercu: 'DM Sans', 'untitled sans': 'Inter', 'suisse intl': 'Inter', 'abc diatype': 'Inter', 'abc favorit': 'Space Grotesk',
+  tiempos: 'Source Serif 4', 'tiempos text': 'Source Serif 4', 'tiempos headline': 'Source Serif 4', 'gt sectra': 'Source Serif 4',
+  canela: 'Playfair Display', freight: 'Source Serif 4', 'berkeley mono': 'JetBrains Mono', 'operator mono': 'JetBrains Mono',
+  'cerebri sans': 'Inter', 'proxima nova': 'Montserrat', avenir: 'Nunito Sans', 'avenir next': 'Nunito Sans', futura: 'Jost',
+  gotham: 'Montserrat', 'sf pro': 'Inter', 'segoe ui': 'Inter', 'ubuntu sans': 'Ubuntu Sans',
+}
+
+/** An open substitute for a family that can't be shipped, and whether it came from the generic family. @param {string} family @param {string[]} rest */
+export function substitute(family, rest) {
+  const k = bare(family).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  if (SUBSTITUTE[k]) return { name: SUBSTITUTE[k], guessed: false }
+  const generic = rest.map((f) => f.toLowerCase()).find((f) => SYSTEM.has(f) && /mono|serif|sans/.test(f)) ?? ''
+  return { name: /mono/.test(generic) ? 'JetBrains Mono' : /^(ui-)?serif$/.test(generic) ? 'Source Serif 4' : 'Inter', guessed: true }
+}
+
+const OPEN = [/^OFL-1\.1(-(RFN|no-RFN))?$/i, /^Apache-2\.0$/i, /^MIT$/i]
+/** The licence as one of OFL-1.1, Apache-2.0 or MIT, or null. @param {unknown} l */
+export const openLicence = (l) => {
+  const s = String(l ?? '').trim()
+  if (OPEN[0].test(s) || /^SIL Open Font License,? (Version )?1\.1$/i.test(s)) return 'OFL-1.1'
+  if (OPEN[1].test(s) || /^Apache License,? Version 2\.0$/i.test(s)) return 'Apache-2.0'
+  if (OPEN[2].test(s)) return 'MIT'
+  return null
+}
+
+const MAX = 10 * 1024 * 1024
+
+/** The two bases, or the test fixture's. Throws when the override is anything but http://127.0.0.1:<port>. */
+export function bases() {
+  const o = process.env.DEEP_TASTE_FONTSOURCE_BASE
+  if (o === undefined || o === '') return { api: 'https://api.fontsource.org/', cdn: 'https://cdn.jsdelivr.net/fontsource/' }
+  let u = null
+  try { u = new URL(o) } catch {}
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/?$/.test(o) || !u || u.hostname !== '127.0.0.1' || u.username || u.password) throw new Error(`DEEP_TASTE_FONTSOURCE_BASE=${o} refused: it is for tests only and must be http://127.0.0.1:<port>. Unset it to use Fontsource.`)
+  const b = o.replace(/\/$/, '')
+  return { api: b + '/api/', cdn: b + '/fontsource/' }
+}
+
+/** S12: a URL under one of the two bases (same origin, path inside the base, no credentials). @param {string | URL} url @param {{ api: string, cdn: string }} b */
+export function allowedUrl(url, b) {
+  let u
+  try { u = new URL(String(url)) } catch { return false }
+  if (u.username || u.password) return false
+  return [b.api, b.cdn].some((base) => { const x = new URL(base); return u.origin === x.origin && u.pathname.startsWith(x.pathname) })
+}
+
+/**
+ * GET within the bounds: allowed URL, redirects followed only to allowed URLs (at most 3), 10 MB.
+ * @param {string} url @param {{ api: string, cdn: string }} b
+ * @returns {Promise<{ status: number, body: Buffer, type: string }>}
+ */
+export async function get(url, b) {
+  let at = url
+  for (let hop = 0; hop < 4; hop++) {
+    if (!allowedUrl(at, b)) throw new Error(`Refused ${at}: fonts come only from ${b.api} and ${b.cdn}.`)
+    const res = await fetch(at, { redirect: 'manual', signal: AbortSignal.timeout(30_000), headers: { accept: '*/*' } })
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location')
+      const next = loc ? new URL(loc, at).href : ''
+      if (!next || !allowedUrl(next, b)) throw new Error(`Refused a redirect from ${at} to ${next || '(nowhere)'}: fonts come only from ${b.api} and ${b.cdn}.`)
+      at = next
+      continue
+    }
+    if (+(res.headers.get('content-length') ?? 0) > MAX) throw new Error(`${at} is larger than 10 MB; not downloaded.`)
+    const chunks = []
+    let size = 0
+    if (res.body) {
+      const reader = res.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        size += value.byteLength
+        if (size > MAX) { await reader.cancel(); throw new Error(`${at} is larger than 10 MB; not downloaded.`) }
+        chunks.push(Buffer.from(value))
+      }
+    }
+    return { status: res.status, body: Buffer.concat(chunks), type: res.headers.get('content-type') ?? '' }
+  }
+  throw new Error(`Too many redirects from ${url}.`)
+}
+
+/** S12: <taste>/fonts, created if missing, refused if it is a symlink or leads outside the folder. @param {string} taste */
+export function fontsDir(taste) {
+  const dir = join(taste, 'fonts')
+  const st = lstatSync(dir, { throwIfNoEntry: false })
+  if (st?.isSymbolicLink()) throw new Error(`${dir} is a symbolic link; refusing to write fonts through it. Make it a plain folder.`)
+  if (st && !st.isDirectory()) throw new Error(`${dir} exists and is not a folder; refusing to write fonts there.`)
+  if (!st) mkdirSync(dir)
+  if (realpathSync(dir) !== join(realpathSync(taste), 'fonts')) throw new Error(`${dir} leads outside ${taste}; refusing to write fonts there.`)
+  return dir
+}
+
+/** S12: writes name inside dir only, never through a symlink. @param {string} dir @param {string} name @param {Buffer | string} data */
+export function writeInside(dir, name, data) {
+  const p = resolve(dir, name)
+  if (dirname(p) !== resolve(dir) || basename(p) !== name || name.startsWith('.')) throw new Error(`Refused to write ${name}: fonts go straight into ${dir}.`)
+  if (lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${p} is a symbolic link; refusing to write through it.`)
+  if (Buffer.byteLength(data) > MAX) throw new Error(`${name} is larger than 10 MB; not written.`)
+  writeFileSync(p, data)
+  return p
+}
+
+/** Font stacks the canvas uses: --taste-* font values, font-family and font declarations. @param {string} html */
+export function usedStacks(html) {
+  const rules = canvasRules(html)
+  const res = resolver(rules)
+  const stacks = []
+  const { light, dark } = readTasteVars(html)
+  // a --taste-* value named like a font, or a list with a generic family in it (not a colour, size or function)
+  for (const [k, v] of [...light, ...dark]) if ((/font|sans|serif|mono|display|heading|body|family/.test(k) || stack(v).some(isSystemFont)) && !/^[-\d.#]|\(/.test(v.trim()) || /^-apple-system/.test(v.trim())) stacks.push(res(v))
+  for (const r of rules) for (const [p, v] of decls(r.body)) {
+    if (p === 'font-family') stacks.push(res(v))
+    else if (p === 'font') { const m = res(v).match(/(?:^|\s)[\d.]+(?:px|rem|em|%|pt)(?:\s*\/\s*[\w.%-]+)?\s+(.+)$/); if (m) stacks.push(m[1]) }
+  }
+  return [...new Set(stacks.map((s) => s.trim()).filter((s) => s && !/var\(/.test(s)))]
+}
+
+/** The families to ship: each stack's leading families, up to the first system face. @param {string[]} stacks */
+export function families(stacks) {
+  /** @type {Map<string, { names: Set<string>, rest: string[] }>} */
+  const out = new Map()
+  const system = new Set()
+  for (const s of stacks) {
+    const fams = stack(s)
+    if (!fams.length) continue
+    if (isSystemFont(fams[0])) { system.add(fams[0]); continue }
+    const cut = fams.findIndex(isSystemFont)
+    const lead = cut < 0 ? fams : fams.slice(0, cut)
+    for (const f of lead) {
+      const key = candidates(f)[0].toLowerCase()
+      const e = out.get(key) ?? { names: new Set(), rest: fams.slice(cut < 0 ? fams.length : cut) }
+      e.names.add(f)
+      out.set(key, e)
+    }
+  }
+  return { ship: out, system: [...system] }
+}
+
+/** Google Fonts family names in a css2 / css href. @param {string} href */
+const googleFamilies = (href) => [...href.matchAll(/[?&]family=([^&:]+)/g)].map((m) => decodeURIComponent(m[1].replace(/\+/g, ' ')).trim())
+
+/**
+ * The canvas with its local @font-face block (replacing an earlier one), before the <style> that
+ * holds its :root values, and Google Fonts <link>s for the shipped families removed.
+ * @param {string} html @param {string[]} faces @param {string[]} shipped lowercase names
+ */
+export function wire(html, faces, shipped) {
+  const [head, ...restParts] = html.split(/(?=<\/head>)/i)
+  let h = head.replace(/\n?<style data-taste-fonts>[\s\S]*?<\/style>/, '')
+  const removed = []
+  h = h.replace(/<link\b[^>]*>\n?/gi, (tag) => {
+    const href = (tag.match(/\shref\s*=\s*["']([^"']+)["']/i) ?? [])[1] ?? ''
+    if (!/^https:\/\/fonts\.googleapis\.com\/css2?\?/i.test(href)) return tag
+    const fams = googleFamilies(href)
+    const keep = fams.filter((f) => !shipped.includes(f.toLowerCase()))
+    if (keep.length === fams.length) return tag
+    removed.push(...fams.filter((f) => !keep.includes(f)))
+    if (!keep.length) return ''
+    const u = new URL(href.replace(/&amp;/g, '&'))
+    const params = [...u.searchParams].filter(([k, v]) => k !== 'family' || keep.includes(v.split(':')[0].trim()))
+    return tag.replace(href, u.origin + u.pathname + '?' + params.map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%20/g, '+').replace(/%3A/gi, ':').replace(/%40/g, '@').replace(/%3B/gi, ';').replace(/%2C/gi, ',')}`).join('&'))
+  })
+  if (!/fonts\.googleapis\.com\/css/i.test(h)) h = h.replace(/<link\b[^>]*rel\s*=\s*["']preconnect["'][^>]*fonts\.(googleapis|gstatic)\.com[^>]*>\n?/gi, '').replace(/<link\b[^>]*fonts\.(googleapis|gstatic)\.com[^>]*rel\s*=\s*["']preconnect["'][^>]*>\n?/gi, '')
+  if (faces.length) {
+    const block = `<style data-taste-fonts>\n  /* Open-licence fonts shipped beside the canvas by \`M fonts\`; licences in fonts/. */\n${faces.map((f) => '  ' + f).join('\n')}\n</style>\n`
+    const styles = [...h.matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/gi)]
+    const at = styles.find((m) => /--taste-|:root/.test(m[0]))?.index ?? h.length
+    h = h.slice(0, at) + block + h.slice(at)
+  }
+  return { html: h + restParts.join(''), removed }
+}
+
+/**
+ * Adds "<family> → <substitute>: …" to the header's Swaps: line unless the family is named there.
+ * Only when there is exactly one header with one Swaps: line; otherwise null (the agent edits it).
+ * @param {string} html @param {string} family @param {string} entry
+ * @returns {{ html: string, changed: boolean } | null}
+ */
+export function addSwap(html, family, entry) {
+  const at = html.search(/<body\b/i)
+  if (at < 0) return null
+  const body = html.slice(at)
+  const c = [...body.matchAll(/<!--([\s\S]*?)-->/g)].filter((m) => /Rules:/.test(m[1]))
+  if (c.length !== 1) return null
+  const text = c[0][1]
+  const lines = [...text.matchAll(/^([ \t]*Swaps:[ \t]*)(.*)$/gm)]
+  if (lines.length !== 1) return null
+  const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const field = text.slice(lines[0].index).split(/\n[ \t]*[A-Z][A-Za-z]+:/)[0]
+  if (fold(field).includes(fold(family))) return { html, changed: false }
+  const [whole, label, value] = lines[0]
+  const next = label + (/^none\.?$/i.test(value.trim()) || !value.trim() ? entry : value.replace(/\s+$/, '') + '; ' + entry)
+  const newText = text.slice(0, lines[0].index) + next + text.slice(lines[0].index + whole.length)
+  const start = at + c[0].index + 4
+  return { html: html.slice(0, start) + newText + html.slice(start + text.length), changed: true }
+}
+
+const css = (s) => '"' + s.replace(/["\\]/g, '') + '"'
+const kb = (n) => (n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(1) + ' MB')
+
+/**
+ * The CLI: `node measure.mjs fonts <taste/slug>` (or its index.html).
+ * @param {string} target
+ */
+/**
+ * F1: the families an app digest shows were never drawn: every type row naming the family has a
+ * `rendered` face, and none of those is the family itself (or a web font of that name). Digests from
+ * before `rendered` existed say nothing, so nothing is skipped for them.
+ * @param {string | null} file app-digest.json @returns {(family: string) => string | null} the faces that drew it instead, or null
+ */
+export function neverRendered(file) {
+  if (!file || !existsSync(file)) return () => null
+  let d
+  try {
+    d = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return () => null
+  }
+  const rows = [d?.type, d?.themes?.light?.type, d?.themes?.dark?.type].flatMap((x) => (Array.isArray(x) ? x : [])).filter((r) => r && typeof r.value === 'string')
+  const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const key = (f) => norm(candidates(f)[0])
+  return (family) => {
+    const k = key(family)
+    const mine = rows.filter((r) => key(r.value.split(' · ')[0]) === k)
+    if (!mine.length || mine.some((r) => typeof r.rendered !== 'string' || !r.rendered)) return null
+    const drew = (r) => key(r.rendered) === k || (r.webFont && (norm(r.rendered).includes(k) || k.includes(norm(r.rendered))))
+    if (mine.some(drew)) return null
+    return [...new Set(mine.map((r) => String(r.rendered).slice(0, 40)))].slice(0, 3).join(', ')
+  }
+}
+
+/** @param {string} target the canvas folder or its index.html @param {{ run?: string }} [opts] */
+export async function fonts(target, opts = {}) {
+  const taste = existsSync(target) && lstatSync(target).isFile() ? dirname(target) : target
+  const file = join(taste, 'index.html')
+  if (!existsSync(file)) throw new Error(`No index.html in ${taste}: pass the canvas folder, taste/<slug>.`)
+  // F1: with --run, or an app digest beside the canvas, a family that never rendered is not shipped
+  const digestFile = opts.run ? (existsSync(opts.run) && lstatSync(opts.run).isFile() ? opts.run : join(opts.run, 'app-digest.json')) : join(taste, 'app-digest.json')
+  if (opts.run && !existsSync(digestFile)) throw new Error(`No app-digest.json in ${opts.run}. Run \`merge ${opts.run}\` first, or leave out --run.`)
+  const unrendered = neverRendered(existsSync(digestFile) ? digestFile : null)
+  const b = bases()
+  let html = readFileSync(file, 'utf8')
+  const { ship, system } = families(usedStacks(html))
+  const lines = [], faces = [], shippedNames = [], swaps = []
+  let dir = null, failed = false
+  if (system.length) lines.push(`System faces (${system.join(', ')}): installed with the OS, nothing to ship.`)
+  for (const [, { names, rest }] of ship) {
+    const used = [...names]
+    const label = used.join(' / ')
+    const instead = unrendered(used[0])
+    if (instead) {
+      lines.push(`${label}: the app digest shows it never rendered (the text drew in ${instead}); skipped, nothing downloaded. Use the system stack for it.`)
+      continue
+    }
+    let found = null
+    try {
+      for (const name of candidates(used[0])) {
+        const id = fontId(name)
+        if (!id) continue
+        const r = await get(`${b.api}v1/fonts/${id}`, b)
+        if (r.status === 404) continue
+        if (r.status !== 200) throw new Error(`Fontsource answered ${r.status} for ${id}`)
+        found = { id, meta: JSON.parse(r.body.toString('utf8')) }
+        break
+      }
+    } catch (e) {
+      if (/^Refused|DEEP_TASTE/.test(e.message)) throw e
+      lines.push(`${label}: Fontsource lookup failed (${e.message}); nothing downloaded. Run again later.`)
+      failed = true
+      continue
+    }
+    const licence = found ? openLicence(found.meta.license) : null
+    if (!found || !licence) {
+      const sub = substitute(used[0], rest)
+      const why = found ? `licence ${String(found.meta.license ?? 'unknown').slice(0, 40)} is not OFL, Apache or MIT` : 'not on Fontsource: proprietary or unknown'
+      const entry = `${used[0]} → ${sub.name}: ${used[0]} is not open-licensed, so it is not shipped`
+      swaps.push({ family: used[0], entry })
+      lines.push(`${label}: ${why}; not downloaded. Open substitute: ${sub.name}${sub.guessed ? ' (by its generic family)' : ''}.`)
+      continue
+    }
+    dir ??= fontsDir(taste)
+    const { id, meta } = found
+    const ver = /^[\w.-]{1,40}$/.test(String(meta.npmVersion ?? '')) ? String(meta.npmVersion) : 'latest'
+    const weights = (Array.isArray(meta.weights) ? meta.weights : []).map(Number).filter((w) => Number.isFinite(w) && w >= 1 && w <= 1000)
+    /** @type {{ name: string, url: string, weight: string }[]} */
+    const want = []
+    if (meta.variable) want.push({ name: `${id}-latin-wght-normal.woff2`, url: `${b.cdn}fonts/${id}:vf@${ver}/latin-wght-normal.woff2`, weight: weights.length ? `${Math.min(...weights)} ${Math.max(...weights)}` : '100 900' })
+    const statics = () => {
+      const usedW = [...new Set([...html.matchAll(/font-weight\s*:\s*(\d{3})|font\s*:\s*(?:italic\s+)?(\d{3})\s/g)].map((m) => +(m[1] ?? m[2])))].filter((w) => weights.includes(w))
+      return (usedW.length ? usedW : [weights.includes(400) ? 400 : weights[0] ?? 400]).map((w) => ({ name: `${id}-latin-${w}-normal.woff2`, url: meta.variants?.[w]?.normal?.latin?.url?.woff2 ?? `${b.cdn}fonts/${id}@${ver}/latin-${w}-normal.woff2`, weight: String(w) }))
+    }
+    if (!want.length) want.push(...statics())
+    const got = []
+    try {
+      for (let i = 0; i < want.length; i++) {
+        const w = want[i]
+        const p = join(dir, w.name)
+        if (existsSync(p) && readFileSync(p).subarray(0, 4).toString('latin1') === 'wOF2') { got.push({ ...w, size: readFileSync(p).length, kept: true }); continue }
+        const r = await get(w.url, b)
+        if (r.status === 404 && meta.variable && i === 0 && want.length === 1) { want.push(...statics()); continue }
+        if (r.status !== 200) throw new Error(`${w.url} answered ${r.status}`)
+        if (r.body.subarray(0, 4).toString('latin1') !== 'wOF2') throw new Error(`${w.url} is not a woff2 file`)
+        writeInside(dir, w.name, r.body)
+        got.push({ ...w, size: r.body.length, kept: false })
+      }
+    } catch (e) {
+      if (/^Refused|symbolic link|leads outside/.test(e.message)) throw e
+      lines.push(`${label}: download failed (${e.message}); not wired.`)
+      failed = true
+      continue
+    }
+    if (!got.length) continue
+    const source = /^https:\/\/[^\s]+$/.test(String(meta.source ?? '')) ? String(meta.source) : 'unknown'
+    const family = String(meta.family ?? used[0]).replace(/[^\w .-]/g, '')
+    writeInside(dir, `LICENSE-${id}.txt`, [
+      `${family}: ${licence}`,
+      '',
+      `Licence: ${licence} (https://spdx.org/licenses/${licence}.html). The font's own licence text is at its source.`,
+      `Source: ${source}`,
+      `Fontsource: ${b.api}v1/fonts/${id}`,
+      ...got.map((g) => `File: fonts/${g.name} from ${g.url}`),
+      `Fetched by deep-taste \`M fonts\` on ${new Date().toISOString().slice(0, 10)}.`,
+      '',
+    ].join('\n'))
+    for (const n of names) for (const g of got) faces.push(`@font-face { font-family: ${css(n)}; src: url("fonts/${g.name}") format("woff2"); font-weight: ${g.weight}; font-style: normal; font-display: swap; }`)
+    shippedNames.push(...[...names, family].map((n) => n.toLowerCase()))
+    lines.push(`${label}: ${licence}; ${got.map((g) => `fonts/${g.name} (${kb(g.size)}${g.kept ? ', already there' : ''})`).join(', ')}; licence note fonts/LICENSE-${id}.txt.`)
+  }
+  const wired = wire(html, faces, shippedNames)
+  html = wired.html
+  const notes = []
+  for (const s of swaps) {
+    const r = addSwap(html, s.family, s.entry)
+    if (!r) notes.push(`Swaps: not edited (the header has no single Swaps: line to add to). Add it yourself: "${s.entry}".`)
+    else if (r.changed) { html = r.html; notes.push(`Swaps: added "${s.entry}".`) }
+    else notes.push(`Swaps: already names ${s.family}.`)
+  }
+  const before = readFileSync(file, 'utf8')
+  if (html !== before) writeInside(taste, 'index.html', html)
+  console.log(lines.length ? lines.join('\n') : 'No font families found in the canvas.')
+  if (faces.length) console.log(`\n@font-face written in <head> for ${[...new Set(faces.map((f) => f.match(/font-family: "([^"]+)"/)[1]))].join(', ')}.`)
+  if (wired.removed.length) console.log(`Google Fonts <link> removed for ${[...new Set(wired.removed)].join(', ')}: the canvas loads them from fonts/.`)
+  if (notes.length) console.log(notes.join('\n'))
+  if (failed) process.exitCode = 1
+}

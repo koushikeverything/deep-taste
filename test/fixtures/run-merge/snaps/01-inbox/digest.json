@@ -1,0 +1,113 @@
+{
+  "title": "Fixture app · inbox",
+  "url": "https://app.example/inbox",
+  "viewport": 1440,
+  "height": 900,
+  "colorScheme": "normal",
+  "page": {
+    "background": "#ffffff",
+    "textChars": 1200
+  },
+  "fontsLoaded": [
+    "Inter 400",
+    "Inter 600"
+  ],
+  "fontFaces": [],
+  "type": [
+    {
+      "value": "Inter · 14px/1.43 · 400 · ls 0 · span",
+      "weight": 900,
+      "sample": "Assigned to you",
+      "stack": "Inter, system-ui, sans-serif"
+    },
+    {
+      "value": "Inter · 20px/1.40 · 600 · h1",
+      "weight": 40,
+      "sample": "Inbox",
+      "stack": "Inter, system-ui, sans-serif"
+    }
+  ],
+  "ink": [
+    {
+      "value": "#1f2328",
+      "weight": 900
+    },
+    {
+      "value": "#59636e",
+      "weight": 300
+    }
+  ],
+  "fill": [
+    {
+      "value": "#ffffff",
+      "weight": 1200
+    },
+    {
+      "value": "#f6f8fa",
+      "weight": 300
+    }
+  ],
+  "lines": [
+    {
+      "value": "1px #d1d9e0",
+      "weight": 40
+    }
+  ],
+  "radius": [
+    {
+      "value": "6px",
+      "weight": 30,
+      "sample": "button"
+    }
+  ],
+  "shadow": [],
+  "gradients": [],
+  "filters": [],
+  "spacing": [
+    {
+      "value": "8px",
+      "weight": 50
+    }
+  ],
+  "maxWidths": [],
+  "transitions": [
+    {
+      "value": "background-color 0.08s ease",
+      "weight": 10
+    }
+  ],
+  "animations": [],
+  "keyframes": [],
+  "unusedKeyframes": [],
+  "vars": [
+    "--bg: #ffffff",
+    "--fg: #1f2328"
+  ],
+  "drawn": 0,
+  "media": {
+    "img": 0,
+    "svg": 12,
+    "video": 0,
+    "canvas": 0
+  },
+  "icons": {
+    "styles": [
+      {
+        "value": "16px stroke 1.5 #59636e",
+        "weight": 12
+      }
+    ],
+    "sets": {
+      "lucide": 12
+    }
+  },
+  "snap": {
+    "name": "inbox",
+    "index": 1,
+    "theme": null,
+    "themeApplied": null,
+    "still": false,
+    "open": [],
+    "note": null
+  }
+}

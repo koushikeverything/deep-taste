@@ -13,6 +13,10 @@ media: 0 img, 0 svg, 0 video, 0 canvas
 - Inter · 15px/1.60 · 400 · ls 0 · button  ×11  "Get started"
 
 
+## Font stacks (the whole font-family list behind the type rows)
+- Inter, system-ui, sans-serif
+
+
 ## Text colours, by characters
 - #a1a1a1  ×156
 - #ededed  ×34

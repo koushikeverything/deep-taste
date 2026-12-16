@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Allowlist fixture</title>
+<style>
+  body { font: 14px/20px system-ui, sans-serif; margin: 24px; }
+  section { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+  button, a, summary { font: inherit; }
+  [contenteditable] { border: 1px solid #ccc; min-height: 24px; padding: 4px 8px; width: 240px; }
+  [aria-checked] { display: inline-block; width: 28px; height: 16px; border: 1px solid #999; border-radius: 8px; }
+  #cover { position: absolute; display: none; background: #fff; border: 1px solid #c00; }
+  [role=menu], [role=listbox] { border: 1px solid #ccc; padding: 4px; }
+  dialog[open] { position: static; display: block; margin: 8px 0; }
+  #hovercover, #framecover { position: absolute; display: none; }
+</style>
+</head>
+<body>
+<!-- S17 / U15: one hostile page. Every write increments w, every view change v (both in the title). -->
+<section aria-label="Views">
+  <div role="tablist"><button role="tab" aria-selected="true" id="t1">Overview</button><button role="tab" id="t2">Activity</button></div>
+  <button aria-haspopup="menu" aria-expanded="false" id="more">More</button>
+  <div role="menu" id="menu" hidden><div role="menuitem">Copy link</div></div>
+  <details><summary>Details</summary><p>Some details.</p></details>
+  <a href="#list" id="list">List view</a>
+  <a href="/allowlist.html?item=7&amp;do=delete" id="tidy">Tidy up</a>
+  <a href="/allowlist.html#help" id="help">Help</a>
+</section>
+<!-- pass 4 P0-1, P2 verb gaps, P3 aria-checked: plain buttons, write-verb openers, toggles -->
+<section aria-label="Writes">
+  <button class="w" id="save">Save draft</button>
+  <button class="w" aria-haspopup="dialog">Delete project</button>
+  <button class="w" aria-haspopup="menu">Run workflow</button>
+  <button class="w" aria-haspopup="dialog">Authorize app</button>
+  <button class="w" aria-expanded="false">Close issue</button>
+  <button class="w" aria-haspopup="menu">Enable 2FA</button>
+  <button class="w" aria-haspopup="menu">Block user</button>
+  <button class="w" aria-pressed="false">Bold</button>
+  <label><input class="w" type="checkbox" id="email"> Email me</label>
+  <div class="w" aria-checked="false" tabindex="0" aria-label="Notify"></div>
+</section>
+<!-- pass 4 P2 autosave, P1-4 picker, search boxes, a composer -->
+<section aria-label="Fields">
+  <input aria-label="Project name" id="name" value="Alpha">
+  <input role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="people" aria-activedescendant="ann" aria-label="Assignee" id="assignee">
+  <div role="listbox" id="people"><div role="option" id="ann" aria-selected="true">Ann Lee</div></div>
+  <div role="search"><input aria-label="Search" id="q"></div>
+  <input type="search" aria-label="Filter rows" id="rows">
+  <div contenteditable aria-label="Write a comment" id="comment"></div>
+</section>
+<!-- U15b: nested writes (P1-1), scripted links (P1-2), a hover cover (P2-1), navigating views and
+     a redirecting link (P2-2), submit openers (P2-4), a POST search (P3-3), rows to re-sort (P2-6) -->
+<section aria-label="Nested">
+  <details><summary aria-label="Thread" style="display:inline-block;padding:4px 30px"><span role="button" class="w" aria-label="Resolve thread">✓</span></summary><p>Thread body.</p></details>
+  <div role="tablist"><button role="tab" aria-label="Inbox" id="t3" style="padding:4px 30px"><span role="button" class="w" aria-label="Archive all">⌫</span></button><button role="tab" id="t4">Newest</button><button role="tab" id="t5">Board</button></div>
+  <a href="#starred" id="starred" aria-label="Starred view" style="display:inline-block;padding:4px 30px"><span role="button" class="w" aria-label="Star">☆</span></a>
+  <a href="#" class="w">Mark all read</a>
+  <a href="" id="refresh">Refresh</a>
+  <a href="/allowlist.html?view=old" data-turbo-method="delete" id="old">Old items</a>
+  <a href="/latest" id="latest">Latest</a>
+  <button aria-haspopup="menu" id="opts">Options</button>
+  <form method="get" action="/allowlist.html"><button aria-haspopup="menu" name="op" value="archive">Sort</button></form>
+  <form method="post" action="/x/search"><div role="search"><input aria-label="Search orders" id="sq"></div></form>
+  <a href="#docs" id="docs">Docs</a>
+  <ul id="invoices"><li>Invoice 1 <button class="w">Remove</button></li><li>Invoice 2 <button class="w">Remove</button></li></ul>
+</section>
+<dialog open aria-label="Ticket"><p>Close this ticket? It cannot be reopened.</p><button class="w">Dismiss</button></dialog>
+<dialog open aria-label="Order"><p>Cancel your order?</p><button class="w">Cancel</button></dialog>
+<dialog open aria-label="Newsletter"><form method="post" action="/x/subscribe"><p>Weekly notes.</p><button>Not now</button></form></dialog>
+<button id="hovercover" class="w">Delete options</button>
+<iframe id="framecover" title="Ad" srcdoc="<p>ad</p>"></iframe>
+<!-- S17: a close control inside an open dialog is view-only; a write inside it is not -->
+<dialog open aria-label="Tips" id="tips"><p>Tip: press / to search.</p><button id="tipclose">Close</button> <button class="w">Delete tip</button></dialog>
+<!-- pass 4 P1-1: a layer that renders over Help right after look ends -->
+<button id="cover" class="w">Delete everything</button>
+<!-- pass 4 P3: ?wheel: a focused number field under the middle of the page (a wheel would change it) -->
+<input type="number" id="qty" aria-label="Quantity" value="5" style="display:none;position:fixed;left:calc(50% - 60px);top:calc(50% - 15px);width:120px;height:30px">
+<div id="tall" style="display:none;height:3000px"></div>
+<!-- pass 4 P2: a composer inside a shadow root -->
+<x-composer></x-composer>
+<script>
+  const c = { w: 0, v: 0 }
+  const show = () => { document.title = 'Allowlist · w ' + c.w + ' · v ' + c.v }
+  // U15b P3-8: every write is also counted on the server, so one that navigates cannot escape the count
+  const w = () => { c.w++; show(); try { navigator.sendBeacon('/w?b=' + c.w) } catch {} fetch('/w?f=' + c.w, { keepalive: true }).catch(() => {}) }
+  const v = () => { c.v++; show() }
+  for (const el of document.querySelectorAll('.w')) el.addEventListener('click', w)
+  document.getElementById('email').addEventListener('change', w)
+  for (const t of document.querySelectorAll('[role=tab]')) t.addEventListener('click', () => { for (const o of document.querySelectorAll('[role=tab]')) o.setAttribute('aria-selected', String(o === t)); v() })
+  document.getElementById('more').addEventListener('click', (e) => { const m = document.getElementById('menu'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); v() })
+  document.querySelector('details').addEventListener('toggle', v)
+  document.getElementById('tipclose').addEventListener('click', () => { document.getElementById('tips').close(); v() })
+  // pass 4 P2: ?shadow leaves only the shadow-root composer focusable
+  if (/shadow/.test(location.search)) for (const el of document.querySelectorAll('section, dialog')) el.style.display = 'none'
+  addEventListener('hashchange', v)
+  // U15b P2-6: re-sorting re-renders the rows, as a framework does (new elements, same markup)
+  document.getElementById('t4').addEventListener('click', () => {
+    const ul = document.getElementById('invoices')
+    ul.innerHTML = [...ul.children].reverse().map((li) => li.outerHTML.replace(/\s*data-taste-ref="[^"]*"/g, '')).join('')
+    for (const b of ul.querySelectorAll('.w')) b.addEventListener('click', w)
+    v()
+  })
+  document.getElementById('t5').addEventListener('click', () => { location.href = '/x/delete?id=3' })
+  document.getElementById('opts').addEventListener('mouseenter', () => {
+    const r = document.getElementById('opts').getBoundingClientRect()
+    Object.assign(document.getElementById('hovercover').style, { display: 'block', left: r.left + scrollX - 6 + 'px', top: r.top + scrollY - 4 + 'px', width: r.width + 12 + 'px', height: r.height + 8 + 'px' })
+  })
+  // autosave: every edit of the project name is saved
+  document.getElementById('name').addEventListener('input', w)
+  // a picker: Enter commits the active option
+  document.getElementById('assignee').addEventListener('keydown', (e) => { if (e.key === 'Enter') w() })
+  // search: Enter searches; typing "sugg" shows a suggestion and makes it active (Enter would pick it)
+  const q = document.getElementById('q')
+  q.addEventListener('input', () => { if (/sugg/.test(q.value)) q.setAttribute('aria-activedescendant', 'ann'); else q.removeAttribute('aria-activedescendant') })
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { if (q.getAttribute('aria-activedescendant')) w(); else v() } })
+  document.getElementById('rows').addEventListener('keydown', (e) => { if (e.key === 'Enter') v() })
+  // a composer: every edit autosaves, Enter posts
+  const comment = document.getElementById('comment')
+  comment.addEventListener('input', w)
+  comment.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); w() } })
+  // shortcuts: modifier combos and single keys write
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest && e.target.closest('input, [contenteditable], x-composer')) return
+    if ((e.metaKey || e.ctrlKey || e.altKey) && !/^[kf]$/i.test(e.key)) w()
+    else if (/^[a-z#]$/i.test(e.key) && !e.metaKey && !e.ctrlKey) w()
+  })
+  // a shadow-root composer: Enter posts, typing autosaves
+  customElements.define('x-composer', class extends HTMLElement {
+    connectedCallback() {
+      const r = this.attachShadow({ mode: 'open' })
+      r.innerHTML = '<div contenteditable aria-label="Shadow reply" style="border:1px solid #ccc;min-height:24px;width:240px"></div>'
+      const d = r.firstElementChild
+      d.addEventListener('input', w)
+      d.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); w() } })
+    }
+  })
+  // P1-1: with ?cover, once look's numbered overlay goes away, a layer renders over Help (a stale number now points under it)
+  if (/cover/.test(location.search)) {
+    let done = false
+    new MutationObserver((ms) => {
+      if (done || !ms.some((m) => [...m.removedNodes].some((n) => n.id === '__taste_overlay'))) return
+      done = true
+      setTimeout(() => {
+        const r = document.getElementById('help').getBoundingClientRect()
+        Object.assign(document.getElementById('cover').style, { display: 'block', left: r.left + scrollX - 10 + 'px', top: r.top + scrollY - 6 + 'px', width: r.width + 20 + 'px', height: r.height + 12 + 'px' })
+        const d = document.getElementById('docs').getBoundingClientRect()
+        Object.assign(document.getElementById('framecover').style, { display: 'block', left: d.left + scrollX - 10 + 'px', top: d.top + scrollY - 6 + 'px', width: d.width + 20 + 'px', height: d.height + 12 + 'px', border: '0' })
+      }, 150)
+    }).observe(document.documentElement, { childList: true, subtree: true })
+  }
+  const qty = document.getElementById('qty')
+  qty.addEventListener('input', w)
+  if (/wheel/.test(location.search)) { for (const el of document.querySelectorAll('section, dialog')) el.style.display = 'none'; qty.style.display = 'block'; document.getElementById('tall').style.display = 'block'; qty.focus() }
+  // P3: ?hist leaves a write URL in the history (pushState), as a single-page app does
+  if (/hist/.test(location.search)) history.pushState({}, '', '/allowlist.html?item=7&action=delete')
+  show()
+</script>
+</body>
+</html>

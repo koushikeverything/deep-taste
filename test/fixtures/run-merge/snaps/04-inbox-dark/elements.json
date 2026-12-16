@@ -1,0 +1,147 @@
+[
+  {
+    "role": "complementary",
+    "kind": "aside",
+    "label": "Sidebar",
+    "box": [
+      0,
+      0,
+      240,
+      900
+    ],
+    "font": {
+      "size": 14,
+      "weight": 400,
+      "lineHeight": 20,
+      "family": "Inter",
+      "stack": "Inter, system-ui, sans-serif"
+    },
+    "padding": [
+      8,
+      12,
+      8,
+      12
+    ],
+    "radius": "6px",
+    "border": null,
+    "fill": null,
+    "ink": "#1f2328",
+    "shadow": null
+  },
+  {
+    "role": "main",
+    "kind": "main",
+    "label": "",
+    "box": [
+      240,
+      0,
+      1200,
+      900
+    ],
+    "font": {
+      "size": 14,
+      "weight": 400,
+      "lineHeight": 20,
+      "family": "Inter",
+      "stack": "Inter, system-ui, sans-serif"
+    },
+    "padding": [
+      8,
+      12,
+      8,
+      12
+    ],
+    "radius": "6px",
+    "border": null,
+    "fill": null,
+    "ink": "#1f2328",
+    "shadow": null
+  },
+  {
+    "role": "link",
+    "kind": "link",
+    "label": "Inbox 3",
+    "box": [
+      8,
+      64,
+      224,
+      32
+    ],
+    "font": {
+      "size": 14,
+      "weight": 400,
+      "lineHeight": 20,
+      "family": "Inter",
+      "stack": "Inter, system-ui, sans-serif"
+    },
+    "padding": [
+      8,
+      12,
+      8,
+      12
+    ],
+    "radius": "6px",
+    "border": null,
+    "fill": null,
+    "ink": "#1f2328",
+    "shadow": null
+  },
+  {
+    "role": "button",
+    "kind": "button",
+    "label": "Settings and help",
+    "box": [
+      8,
+      852,
+      224,
+      40
+    ],
+    "font": {
+      "size": 14,
+      "weight": 400,
+      "lineHeight": 20,
+      "family": "Inter",
+      "stack": "Inter, system-ui, sans-serif"
+    },
+    "padding": [
+      8,
+      12,
+      8,
+      12
+    ],
+    "radius": "6px",
+    "border": null,
+    "fill": null,
+    "ink": "#1f2328",
+    "shadow": null
+  },
+  {
+    "role": "link",
+    "kind": "link",
+    "label": "Upgrade your plan",
+    "box": [
+      256,
+      8,
+      400,
+      40
+    ],
+    "font": {
+      "size": 14,
+      "weight": 400,
+      "lineHeight": 20,
+      "family": "Inter",
+      "stack": "Inter, system-ui, sans-serif"
+    },
+    "padding": [
+      8,
+      12,
+      8,
+      12
+    ],
+    "radius": "6px",
+    "border": null,
+    "fill": null,
+    "ink": "#1f2328",
+    "shadow": null
+  }
+]

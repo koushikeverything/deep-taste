@@ -1,5 +1,5 @@
 // Shared test helpers. Tests run the skill the way the agent does: through `node measure.mjs …`.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -29,3 +29,59 @@ export const json = (p) => JSON.parse(readFileSync(p, 'utf8'))
 export const same = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a).equals(readFileSync(b))
 /** check prints temp paths for its shots: drop them so outputs compare across runs. */
 export const stripPaths = (s) => s.replace(/^.*\.png$/gm, '<png>')
+
+export const E = join(SKILL, 'explore.mjs')
+/**
+ * Runs `node explore.mjs …args` and resolves { code, out, err }. Asynchronous, so a fixture server in
+ * the test's own process keeps answering Chrome. Pass env.DEEP_TASTE_PROFILES: a temp dir.
+ */
+export function e(args, env = {}, { timeout = 120_000, cwd = undefined } = {}) {
+  return new Promise((ok) => {
+    const p = spawn(process.execPath, [E, ...args], { env: { ...process.env, ...env }, cwd })
+    let out = ''
+    let err = ''
+    p.stdout.on('data', (d) => (out += d))
+    p.stderr.on('data', (d) => (err += d))
+    const t = setTimeout(() => p.kill(), timeout)
+    p.on('close', (code) => {
+      clearTimeout(t)
+      ok({ code, out, err })
+    })
+  })
+}
+/** Ends the Chrome of a run: `close`, then its pid if it is somehow still alive. */
+export async function closeRun(run, env = {}) {
+  const f = join(run, 'session.json')
+  const pid = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).pid : null
+  await e(['close', run], env)
+  try {
+    if (pid) process.kill(pid)
+  } catch {}
+}
+
+/**
+ * F1: an output without the rendered-font fields, for the byte baselines recorded before them.
+ * `rendered` depends on the fonts installed on the machine, so the baselines stay without it: a
+ * digest.json loses each type row's rendered and webFont; text loses " → rendered <face>".
+ * @param {string} s
+ */
+export function unrendered(s) {
+  try {
+    const o = JSON.parse(s)
+    for (const rows of [o?.type, o?.themes?.light?.type, o?.themes?.dark?.type]) if (Array.isArray(rows)) for (const r of rows) { delete r.rendered; delete r.webFont }
+    return JSON.stringify(o, null, 2) + (s.endsWith('\n') ? '\n' : '')
+  } catch {
+    return s.replace(/ → rendered [^·\n]+?(?= · )/g, '')
+  }
+}
+/**
+ * S18: the approval code flow, as the agent follows it after the user's yes: run the command once,
+ * read `approve: <code>` from the refusal, and run it again with `--ok <code>`. Resolves the second run's
+ * { code, out, err }, plus `first` (the refusal) and `approval` (the code, '' if the first run printed none).
+ */
+export async function approved(args, env = {}, opts = {}) {
+  const first = await e(args, env, opts)
+  const approval = (first.err.match(/^approve: ([a-z0-9]{6})$/m) || [])[1] ?? ''
+  const second = approval ? await e([...args, '--ok', approval], env, opts) : first
+  return { first, approval, ...second }
+}

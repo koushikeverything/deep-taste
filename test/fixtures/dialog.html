@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dialog fixture</title>
+<style>
+  /* R-10 / A-10: a tall page (sliced into desktop-N.png) that opens a dialog unless ?closed */
+  html, body { margin: 0; }
+  body { background: #f6f8fa; color: #1f2328; font: 400 14px/20px system-ui, sans-serif; }
+  main { padding: 24px; height: 2400px; }
+  dialog { border: 1px solid #d0d7de; border-radius: 12px; padding: 24px; box-shadow: 0 8px 24px rgba(140, 149, 159, .2); }
+</style>
+</head>
+<body>
+<main>
+  <h1>A tall page</h1>
+  <p>Long enough for three slices of 900px.</p>
+  <button type="button" id="again">Show details</button>
+</main>
+<dialog id="d"><p>Details on top</p><button type="button" id="x">Close</button></dialog>
+<script>
+  const d = document.getElementById('d')
+  if (!location.search.includes('closed')) d.show()
+  document.getElementById('x').addEventListener('click', () => d.close())
+  document.getElementById('again').addEventListener('click', () => d.show())
+</script>
+</body>
+</html>

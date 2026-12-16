@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taste · Audit studio, unfaithful</title>
+<style>
+  /* The canvas around the pieces, never the pieces themselves. */
+  :root { --canvas: #e9e9ec; --canvas-ink: #6e6e73; }
+  /* The taste's values, named by role. */
+  :root {
+    --taste-ground: #fafaf9;
+    --taste-ink: #111111;
+    --taste-ink-soft: #57534e;
+    --taste-line: #e7e5e4;
+    --taste-accent: #ff4f00;
+    --taste-sans: system-ui, sans-serif;
+    --taste-radius: 6px;
+    --taste-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    --taste-ease: cubic-bezier(.2,.8,.2,1);
+    --taste-ink-faint: #a8a29e;
+    --taste-fill: #f5f5f4;
+    --taste-fill-strong: #e7e5e4;
+    --taste-ok: #16a34a;
+    --taste-warn: #d97706;
+    --taste-danger: #dc2626;
+    --taste-info: #2563eb;
+    --taste-mono: ui-monospace, monospace;
+    --taste-radius-lg: 10px;
+    --taste-fast: 120ms;
+    --taste-slow: 600ms;
+    --taste-weight-strong: 600;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --taste-ground: #0b0b0c;
+      --taste-ink: #ededed;
+      --taste-ink-soft: #a1a1a1;
+      --taste-line: #2a2a2a;
+      --taste-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    }
+  }
+</style>
+<script src="canvas.js"></script>
+</head>
+<body>
+<!--
+TASTE · Audit studio, unfaithful
+Source:   a made-up app, for tests · captured 2026-12-14
+Feels:    quiet, editorial, nearly no colour, one warm accent
+Rules:    - Headings 600 at 32/38; body 15/22 at 400; controls 15 at 500
+          - Ink #111111 on #fafaf9; one accent #ff4f00
+          - Edges are rings, not borders: inset 0 0 0 1px #e7e5e4
+          - Radius 6 on controls; shadow 0 1px 2px at 8% under the primary action only
+Swaps:    none
+Avoid:    radii above 12, weights above 500, drop shadows, gradients
+-->
+
+<template id="palette" data-name="Palette · ground, ink and one accent" data-w="560">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 13px/18px var(--taste-sans); }
+    .wrap { padding: 28px; }
+    .strip { display: flex; height: 96px; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--taste-line); }
+    .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 18px; }
+    .keys i { display: block; width: 14px; height: 14px; border-radius: 4px; margin-bottom: 8px; box-shadow: inset 0 0 0 1px var(--taste-line); }
+  </style>
+  <div class="wrap">
+    <div class="strip"><div style="flex:70;background:#fafaf9"></div><div style="flex:18;background:#111111"></div><div style="flex:8;background:#57534e"></div><div style="flex:4;background:#ff4f00"></div></div>
+    <div class="keys">
+      <div><i style="background:#fafaf9"></i>#fafaf9 ground</div>
+      <div><i style="background:#111111"></i>#111111 ink</div>
+      <div><i style="background:#57534e"></i>#57534e soft</div>
+      <div><i style="background:#ff4f00"></i>#ff4f00 accent</div>
+    </div>
+  </div>
+</template>
+
+<template id="fonts" data-name="Fonts · the system sans, three weights" data-w="480">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .card { padding: 28px; }
+    .aa { font-size: 96px; line-height: 1; font-weight: 600; }
+    .w { margin-top: 12px; font-size: 15px; line-height: 22px; color: var(--taste-ink-soft); }
+  </style>
+  <div class="card"><div class="aa">Aa</div><div class="w">400 body · 500 controls · 600 headings</div></div>
+</template>
+
+<template id="type-scale" data-name="Type scale · heading to caption" data-w="560">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .row { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; padding: 14px 28px; box-shadow: inset 0 1px 0 0 var(--taste-line), inset 0 0 0 1px var(--taste-line); }
+    .row:first-child { border-top: 0; padding-top: 28px; }
+    .row:last-child { padding-bottom: 28px; }
+    .label { font: 400 12px/16px var(--taste-sans); color: var(--taste-ink-soft); }
+  </style>
+  <div class="row"><span style="font: 600 32px/38px var(--taste-sans)">Plan the week</span><span class="label">heading · 600 · 32/38</span></div>
+  <div class="row"><span style="font: 400 15px/22px var(--taste-sans)">Checklists, people and deadlines.</span><span class="label">body · 400 · 15/22</span></div>
+  <div class="row"><span style="font: 400 13px/18px var(--taste-sans); color: var(--taste-ink-soft)">Kept beside the work</span><span class="label">caption · 400 · 13/18</span></div>
+</template>
+
+<template id="signature" data-name="Signature · a warm orb under its headline" data-w="640" data-h="320">
+  <style>
+    :host { display: block; position: relative; height: 100%; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); overflow: hidden; }
+    h2 { margin: 0; padding: 40px 40px 0; font: 600 32px/38px var(--taste-sans); }
+    p { margin: 8px 40px 0; font: 400 15px/22px var(--taste-sans); color: var(--taste-ink-soft); }
+    .orb { position: absolute; right: 48px; bottom: 24px; width: 160px; height: 160px; border-radius: 50%; background: linear-gradient(#ff4f00, #ff8a65); }
+    /* a child outside its own box but inside the frame: not cut off */
+    .tag { position: absolute; left: 40px; top: 200px; height: 20px; }
+    .tag span { position: absolute; left: 0; bottom: -28px; font: 400 12px/16px var(--taste-sans); color: var(--taste-ink-soft); white-space: nowrap; }
+    @media (prefers-color-scheme: dark) { .orb { background: linear-gradient(#ff6a2a, #ff9a7a); } }
+  </style>
+  <h2>Made to be held.</h2>
+  <p>Everything in one place, nothing in the way.</p>
+  <div class="tag"><span>Edited 5 minutes back</span></div>
+  <div class="orb" role="img" aria-label="A warm orange orb"></div>
+</template>
+
+<template id="primary-button" data-name="Button · primary and secondary, every state" data-w="520">
+  <style>
+    :host { display: block; background: var(--taste-ground); font-family: var(--taste-sans); }
+    .grid { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 14px 18px; padding: 28px; align-items: center; }
+    .label { font: 400 12px/16px var(--taste-sans); color: var(--taste-ink-soft); }
+    button { font: 500 15px/1 var(--taste-sans); border-radius: var(--taste-radius); padding: 11px 17px; cursor: pointer; border: 0; transition: background-color 160ms var(--taste-ease); }
+    .primary { color: #fff; background: var(--taste-ink); box-shadow: var(--taste-shadow), inset 0 0 0 1px var(--taste-ink); border: 0; }
+    .primary:hover, .primary.is-hover { background: var(--taste-ink-soft); }
+    .secondary { color: var(--taste-ink); background: transparent; box-shadow: inset 0 0 0 1px var(--taste-line); }
+    button:focus-visible, button.is-focus { outline: 2px solid var(--taste-accent); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+  </style>
+  <div class="grid">
+    <span class="label">rest</span><span class="label">hover</span><span class="label">focus</span>
+    <button class="primary" type="button">Continue</button><button class="primary is-hover" type="button">Continue</button><button class="primary is-focus" type="button">Continue</button>
+    <button class="secondary" type="button">Cancel</button><button class="secondary" type="button">Cancel</button><button class="secondary is-focus" type="button">Cancel</button>
+  </div>
+</template>
+
+<template id="badge" data-name="Badge · a count on a tab" data-w="320">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .tab { display: flex; align-items: center; gap: 10px; margin: 20px; padding: 10px 12px; font: 700 15px/20px var(--taste-sans); }
+    .n { padding: 0 8px; border-radius: var(--taste-radius); background: var(--taste-fill); font: 400 12px/16px var(--taste-sans); }
+  </style>
+  <div class="tab"><span>Inbox</span><span class="n">12</span></div>
+</template>
+
+<template id="application" data-name="Application · an empty inbox" data-w="440">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .box { padding: 36px; }
+    h3 { margin: 0 0 8px; font: 500 15px/22px var(--taste-sans); }
+    p { margin: 0; font: 400 13px/18px var(--taste-sans); color: var(--taste-ink-soft); }
+  </style>
+  <div class="box"><h3>Nothing waiting</h3><p>New notes land here when someone mentions you.</p></div>
+</template>
+</body>
+</html>

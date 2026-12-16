@@ -7,7 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { BASE, FIX, ROOT, SKILL, M, m, needsChrome, tmp, fileUrl } from './helpers.mjs'
+import { BASE, FIX, ROOT, SKILL, M, m, needsChrome, tmp, fileUrl, unrendered } from './helpers.mjs'
 
 const norm = (s, out) => s.split(out).join('<OUT>').split(ROOT).join('<ROOT>')
 const base = (f) => readFileSync(join(BASE, f), 'utf8')
@@ -39,9 +39,10 @@ test('A-01: site on basic.html — digest.json, digest.md, stdout and every PNG 
   const out = join(tmp(), 'site')
   const r = m(['site', fileUrl(join(FIX, 'basic.html')), out, '--themes', 'light']) // the dark pass (U6) only adds output
   assert.equal(r.code, 0, r.err)
-  assert.equal(norm(readFileSync(join(out, 'digest.json'), 'utf8'), out), base('digest.json'))
-  assert.equal(norm(readFileSync(join(out, 'digest.md'), 'utf8'), out), base('digest.md'))
-  assert.equal(norm(r.out + r.err, out), base('site.out'))
+  // F1: compared without the machine-dependent rendered-font fields (the baselines predate them)
+  assert.equal(unrendered(norm(readFileSync(join(out, 'digest.json'), 'utf8'), out)), base('digest.json'))
+  assert.equal(unrendered(norm(readFileSync(join(out, 'digest.md'), 'utf8'), out)), base('digest.md'))
+  assert.equal(unrendered(norm(r.out + r.err, out)), base('site.out'))
   // every PNG the original wrote is still written, byte for byte (state-*.png are new, from U7);
   // hover-1-hover.png only by size: its bytes vary between runs on identical code (baseline README)
   const bySize = ['site/hover-1-hover.png']

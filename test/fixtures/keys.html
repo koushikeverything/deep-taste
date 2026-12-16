@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keys fixture</title>
+<style>body { font: 14px/20px system-ui, sans-serif; margin: 24px; } label { display: block; margin: 8px 0; }</style>
+</head>
+<body>
+<!-- P1-2: a formless checkbox and a radio group change a setting from the keyboard (Space, arrows) -->
+<label><input type="checkbox" id="email"> Email me updates</label>
+<div role="radiogroup" aria-label="Plan">
+  <label><input type="radio" name="plan" value="a" checked> Plan A</label>
+  <label><input type="radio" name="plan" value="b"> Plan B</label>
+</div>
+<!-- P1-2: a checkbox in a filter group only changes the view -->
+<div role="group" aria-label="Filter options"><label><input type="checkbox" id="done"> Show done</label></div>
+<!-- P2-3: a single-key shortcut ("e" archives, as in a mail app), on the document -->
+<p>Press e to archive.</p>
+<script>
+  const counts = { e: 0 }
+  const show = () => {
+    const plan = document.querySelector('input[name=plan]:checked')
+    document.title = 'Keys fixture · email ' + (document.getElementById('email').checked ? 'on' : 'off') + ' · plan ' + (plan ? plan.value : '-') + ' · done ' + (document.getElementById('done').checked ? 'on' : 'off') + ' · e ' + counts.e
+  }
+  document.addEventListener('change', show)
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'e' && !ev.target.closest('input[type=text], textarea, [contenteditable]')) { counts.e++; show() } })
+  show()
+</script>
+</body>
+</html>
