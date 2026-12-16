@@ -37,7 +37,7 @@
   const banners = candidates.filter((el) => !candidates.some((o) => o !== el && o.contains(el)))
   if (!banners.length) return ''
   // P2-5: a known consent platform's container, or one named for cookies or consent
-  const CMP = /^(onetrust|CybotCookiebot|didomi|usercentrics|uc-|truste|trustarc|qc-cmp|quantcast|cmp|sp_message|cookie|consent|gdpr)/i
+  const CMP = /^(onetrust|CybotCookiebot|didomi|usercentrics|uc-|truste|trustarc|qc-cmp|quantcast|cmpbox|cmpwrapper|cmp_|sp_message|cookie|consent|gdpr)/i
   const cmpNamed = (el) => {
     for (let e = el; e && e !== document.body; e = e.parentElement) {
       if (/cookie|consent|gdpr/i.test(`${e.id} ${typeof e.className === 'string' ? e.className : ''} ${e.getAttribute('aria-label') || ''}`)) return true

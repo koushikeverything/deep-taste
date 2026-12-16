@@ -29,7 +29,7 @@ export const CONTROLS = load('controls')
 /**
  * One call into page/controls.js, as an expression for Runtime.evaluate. Arguments are JSON, and a
  * missing one is null (as the probes always received them).
- * @param {'loginState' | 'controls' | 'overlay' | 'refInfo' | 'focusContext' | 'styleOf' | 'sameSiteLinks'} name
+ * @param {'loginState' | 'controls' | 'overlay' | 'refInfo' | 'focusContext' | 'styleOf' | 'sameSiteLinks' | 'hitCheck'} name
  * @param {...unknown} args
  */
 export const probe = (name, ...args) => `(${CONTROLS})(${[name, ...args].map((a) => JSON.stringify(a ?? null)).join(', ')})`

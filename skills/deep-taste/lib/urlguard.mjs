@@ -10,11 +10,17 @@ const lab = (s) => quote(s, 70)
 
 // S4: words in a URL path or query that say it writes (the strong ⚠ verbs, as URL words)
 // P3 (c): plus the one-click writes (follow, star, pin, new, create, mark, duplicate, assign)
-export const WRITE_PATH = /^(delete|remove|destroy|send|publish|invite|pay|buy|purchase|checkout|subscribe|unsubscribe|archive|submit|transfer|deploy|merge|revoke|leave|logout|signout|approve|reject|confirm|reset|restore|rotate|regenerate|disconnect|deactivate|cancel|follow|unfollow|star|unstar|pin|unpin|new|create|mark|duplicate|assign)$/i
+// pass 4 P3: plus accept, join, trash and the verb gaps (authorize, enable, block, run…)
+export const WRITE_PATH = /^(delete|remove|destroy|send|publish|invite|pay|buy|purchase|checkout|subscribe|unsubscribe|archive|submit|transfer|deploy|merge|revoke|leave|logout|signout|logoff|approve|reject|confirm|reset|restore|rotate|regenerate|disconnect|deactivate|cancel|follow|unfollow|star|unstar|pin|unpin|new|create|mark|duplicate|assign|unassign|accept|decline|join|trash|authorize|authorise|oauth|grant|enable|disable|block|unblock|run|trigger|execute|install|uninstall|close|reopen|lock|unlock|mute|unmute|vote|upvote|downvote|like|unlike|react|report|import|upload|fork|clone|move|rename|update|edit|save|add)$/i
 /** P3 (c): a URL as compared with a ⚠ link: no hash, no trailing slash, no empty query. @param {URL} u */
 const same = (u) => `${u.origin}${u.pathname.replace(/\/+$/, '') || '/'}${u.search === '?' ? '' : u.search}`
 /** P3 (c, d): the write verb a URL's path or query says, if any. @param {URL} u */
-export const writeVerb = (u) => decodeURIComponentSafe(u.pathname + ' ' + u.search).toLowerCase().split(/[^a-z]+/).filter(Boolean).find((w) => WRITE_PATH.test(w))
+// pass 4 P3: camelCase splits into words (deleteItem → delete item), and two neighbouring words are
+// read together too (sign_out, log-out → signout, logout)
+export const writeVerb = (u) => {
+  const words = decodeURIComponentSafe(u.pathname + ' ' + u.search).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean)
+  return words.find((w) => WRITE_PATH.test(w)) || words.slice(1).map((w, i) => words[i] + w).find((w) => WRITE_PATH.test(w))
+}
 /**
  * S4: may go open this URL without --ok? Only http(s); never the href of a control the latest look
  * flagged ⚠; never a path or query with a strong write verb. Pure.
@@ -38,7 +44,7 @@ export function goCheck(url, refs) {
       return false
     }
   })
-  if (flagged) return { refuse: 'flagged', why: `${clean(u.href, 300)} is the link of ${lab(flagged.label)}, which looks like it changes real data (⚠).` }
+  if (flagged) return { refuse: 'flagged', why: `${clean(u.href, 300)} is the link of ${lab(flagged.label)}, which look flagged ⚠ (not view-only).` }
   const verb = writeVerb(u)
   if (verb) return { refuse: 'verb', why: `${clean(u.pathname + u.search, 300)} says "${verb}": opening it may change real data.` }
   return { refuse: null, why: '' }
