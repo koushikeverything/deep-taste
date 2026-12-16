@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in · Acme</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; background: #f6f6f6; }
+  form { background: #fff; padding: 32px; border-radius: 12px; width: 320px; display: grid; gap: 12px; }
+  input, button { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #ccc; }
+  button { background: #111; color: #fff; border: 0; }
+</style>
+</head>
+<body>
+<form action="/session" method="post">
+  <h1>Welcome back</h1>
+  <label>Email <input type="email" name="email" autocomplete="username"></label>
+  <label>Password <input type="password" name="password" autocomplete="current-password"></label>
+  <button type="submit">Sign in</button>
+  <a href="/signup">Create an account</a>
+</form>
+</body>
+</html>

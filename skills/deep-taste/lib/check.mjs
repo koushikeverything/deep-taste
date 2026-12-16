@@ -1,9 +1,11 @@
 // @ts-check
 // The gate on a built canvas, and single screenshots of a page or file.
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { audit, canvasChecks, leaks, loadDigest } from './audit.mjs'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
+import { isSystemFont } from './fonts.mjs'
 import { CHECK } from './page.mjs'
 
 /** @param {string} target a URL, or a file path with an optional ?query @param {string} out png @param {number} w @param {number} h @param {boolean} full */
@@ -25,8 +27,57 @@ export async function shot(target, out, w, h, full) {
   })
 }
 
-/** The gate before a canvas is done: prints problems (exit 1) and warnings, then shoots every piece alone. @param {string} file index.html @param {string} out folder */
-export async function check(file, out) {
+/** A path as the user would type it: relative inside the working folder, absolute outside it. @param {string} p */
+const show = (p) => { const r = relative(process.cwd(), p); return !r ? '.' : r.startsWith('..') ? p : r }
+
+/**
+ * Which app digest to hold the canvas to: <run>/app-digest.json with --run, else one beside the
+ * canvas, else none (and a line saying how to turn the audit on).
+ * @param {string} file index.html @param {string} [run] the walk's run folder
+ * @returns {{ path: string | null, note: string }}
+ */
+export function findDigest(file, run) {
+  if (run) {
+    const p = existsSync(run) && statSync(run).isFile() ? run : join(run, 'app-digest.json')
+    if (!existsSync(p)) throw new Error(`No app-digest.json in ${run}. Run \`merge ${run}\` first, or leave out --run to check the canvas alone.`)
+    return { path: p, note: '' }
+  }
+  const beside = join(dirname(resolve(file)), 'app-digest.json')
+  if (existsSync(beside)) return { path: beside, note: '' }
+  return { path: null, note: 'Measured audit skipped: no app-digest.json beside the canvas. For a whole product, add --run <R> (the walk’s run folder) to hold the canvas to the app digest.' }
+}
+
+/**
+ * T6: what the walk read from the user's account: element labels (every snap's elements.json and the
+ * digest's shell), the type samples and screen titles (P2-6), and the snapped URLs (snaps.jsonl). Missing or broken files count as empty.
+ * docs.json's article titles and sections are the product's public words.
+ * @param {string} run the run folder @returns {{ labels: string[], urls: string[], publicWords: string[] }}
+ */
+export function accountStrings(run) {
+  const read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return null } }
+  const labels = []
+  const snaps = join(run, 'snaps')
+  if (existsSync(snaps)) for (const d of readdirSync(snaps)) { const els = read(join(snaps, d, 'elements.json')); if (Array.isArray(els)) for (const e of els) if (e && typeof e.label === 'string') labels.push(e.label) }
+  const app = read(join(run, 'app-digest.json'))
+  if (Array.isArray(app?.shell)) for (const s of app.shell) if (s && typeof s.label === 'string') labels.push(s.label)
+  // P2-6: the text samples the digests kept for each type style (headings, names, rows the user wrote)
+  // and the screens' titles are the account's words too
+  const samples = (d) => [d?.type, d?.themes?.light?.type, d?.themes?.dark?.type].flatMap((rows) => (Array.isArray(rows) ? rows : [])).map((r) => r?.sample).filter((x) => typeof x === 'string')
+  labels.push(...samples(app))
+  if (Array.isArray(app?.screens)) for (const s of app.screens) if (typeof s?.title === 'string') labels.push(s.title)
+  if (existsSync(snaps)) for (const d of readdirSync(snaps)) labels.push(...samples(read(join(snaps, d, 'digest.json'))))
+  const urls = []
+  const jl = join(run, 'snaps.jsonl')
+  if (existsSync(jl)) for (const line of readFileSync(jl, 'utf8').split('\n')) { try { const o = JSON.parse(line); if (typeof o?.url === 'string') urls.push(o.url); if (typeof o?.title === 'string') labels.push(o.title) } catch {} }
+  const docs = read(join(run, 'docs.json'))
+  const publicWords = Array.isArray(docs?.articles) ? docs.articles.flatMap((a) => [a?.title, a?.section].filter((x) => typeof x === 'string')) : []
+  return { labels, urls, publicWords }
+}
+
+/** The gate before a canvas is done: prints problems (exit 1) and warnings, then shoots every piece alone. @param {string} file index.html @param {string} out folder @param {{ run?: string }} [opts] */
+export async function check(file, out, opts = {}) {
+  const found = findDigest(file, opts.run)
+  const digest = found.path ? loadDigest(found.path) : null
   mkdirSync(out, { recursive: true })
   const url = pathToFileURL(resolve(file)).href
   let failed = false
@@ -50,6 +101,8 @@ export async function check(file, out) {
       await screenshot(send, f, box)
       shots.push(f)
     }
+    // a system face (SFMono-Regular, Segoe UI, Menlo…) is the platform's own: nothing to load
+    for (const f of r.missing ?? []) if (!isSystemFont(f.family)) r.problems.push(`Font not loaded, falling back: ${f.family} (in ${f.id}). Add its <link> in <head> or swap it.`)
     const errs = [...new Set(errors)]
     errs.forEach((e) => r.problems.push('Console: ' + e))
     // the source may sit beside the canvas as source.<ext>, shown whole in one Source piece only;
@@ -68,8 +121,23 @@ export async function check(file, out) {
     for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) for (const u of used(m[1])) r.problems.push('A script loads ' + u + ': pieces draw their pictures; never crop the source.')
     if (r.app && !existsSync(join(dir, 'coverage.md'))) r.problems.push('The header has a Screens: line but there is no coverage.md beside the canvas: write the map with what was captured, what was skipped and why.')
     if (r.app && existsSync(join(dir, 'coverage.md')) && /\b(TODO|unvisited)\b/i.test(readFileSync(join(dir, 'coverage.md'), 'utf8'))) r.problems.push('coverage.md still has TODO or unvisited rows: visit them, or mark them skipped with a reason.')
+    r.warnings.push(...canvasChecks({ html, dir: show(dir) }).warnings)
+    // T6: the run's own strings (labels, samples, titles, URL ids) and any email address never ship in
+    // the canvas. P2-6: the email check runs always; an app capture (a Screens: line) must be checked
+    // against its run, so without --run or an app digest beside it, check fails
+    const cov = join(dir, 'coverage.md')
+    const files = [{ name: 'index.html', text: html }, ...(existsSync(cov) ? [{ name: 'coverage.md', text: readFileSync(cov, 'utf8') }] : [])]
+    r.problems.push(...leaks({ files, ...(found.path ? accountStrings(dirname(found.path)) : {}) }))
+    if (r.app && !found.path) r.problems.push('The header has a Screens: line (an app capture) but there is no run to check it against: run check again with --run <R> (the walk’s run folder), so the canvas is checked for the account’s names, text and ids.')
+    if (digest) {
+      const cov = join(dir, 'coverage.md')
+      const a = audit({ html, digest, pairs: r.items, coverage: existsSync(cov) ? readFileSync(cov, 'utf8') : '' })
+      r.problems.push(...a.problems)
+      r.warnings.push(...a.warnings)
+    }
     failed = r.problems.length > 0
     console.log(`${r.title} · ${r.items.length} items`)
+    console.log(digest ? `Held to ${show(found.path)} (${digest.N} ${digest.theme ? digest.theme + ' ' : ''}screens).` : found.note)
     console.log(r.problems.length ? '\nFix:\n' + r.problems.map((p) => '- ' + p).join('\n') : '\nNo problems.')
     if (r.warnings.length) console.log('\nLook at:\n' + r.warnings.map((p) => '- ' + p).join('\n'))
     console.log('\nEach item alone at 1:1 (2x), to compare with the source:\n' + shots.join('\n'))

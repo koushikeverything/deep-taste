@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parent hover fixture</title>
+<style>
+  /* R-12: a hover that sits on the parent row, a control with no transition, and controls the page re-renders */
+  html, body { margin: 0; }
+  body { background: #ffffff; color: #1f2328; font: 400 14px/20px system-ui, sans-serif; }
+  main { padding: 24px; display: grid; gap: 16px; justify-items: start; }
+  .row { padding: 6px 8px; border-radius: 6px; width: 200px; }
+  .row:hover { background: #eaeef2; }
+  .row:hover .label { color: #0969da; }
+  .label { color: #1f2328; text-decoration: none; }
+  .plain { font: inherit; transition: none; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: 4px 10px; }
+  .plain:hover { background: #eaeef2; }
+  .live { font: inherit; background: #ddf4ff; border: 0; border-radius: 6px; padding: 4px 10px; }
+  .live:hover { background: #b6e3ff; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><a class="label" href="#docs">Docs</a></div>
+  <button class="plain" type="button">Plain</button>
+  <div id="live"></div>
+</main>
+<script>
+  // a framework re-rendering on pointer moves (as Notion and Figma do): the two buttons are replaced,
+  // so any mark put on them (data-taste-ref) is lost
+  const live = document.getElementById('live')
+  window.__renders = 0
+  const render = () => { live.innerHTML = '<button class="live" type="button">Live one</button> <button class="live" type="button">Live two</button>'; document.title = 'Parent hover fixture · renders ' + ++window.__renders }
+  render()
+  document.addEventListener('mousemove', render)
+</script>
+</body>
+</html>

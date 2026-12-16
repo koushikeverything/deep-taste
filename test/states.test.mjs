@@ -106,8 +106,8 @@ test('S1 (library): when focus moves off the chosen field, the sample is not set
   assert.deepEqual(r, { set: false, s: '', pw2: '' })
 })
 
-test('R-06: explore.mjs calls hoverShots with no options and still gets only hover-<i>-*.png', { skip: needsChrome }, async () => {
-  assert.match(readFileSync(join(SKILL, 'explore.mjs'), 'utf8'), /hoverShots\(c\.send, dir\)/)
+test('R-06: explore.mjs (its snap, in lib/walk.mjs since D9) calls hoverShots with no options and still gets only hover-<i>-*.png', { skip: needsChrome }, async () => {
+  assert.match(readFileSync(join(SKILL, 'lib', 'walk.mjs'), 'utf8'), /hoverShots\(c\.send, dir\)/)
   const { withPage, go, sleep } = await lib('chrome.mjs')
   const { hoverShots } = await lib('states.mjs')
   const dir = tmp()

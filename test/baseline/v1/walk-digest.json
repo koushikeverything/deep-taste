@@ -1,0 +1,139 @@
+{
+  "title": "Basic fixture",
+  "url": "<ORIGIN>/basic.html",
+  "viewport": 1440,
+  "height": 900,
+  "colorScheme": "normal",
+  "page": {
+    "background": "#0b0b0c",
+    "textChars": 201
+  },
+  "fontsLoaded": [],
+  "fontFaces": [],
+  "type": [
+    {
+      "value": "Inter · 15px/1.60 · 400 · ls -0.010em · p",
+      "weight": 156,
+      "sample": "A fixture page with known values: dark ground, s"
+    },
+    {
+      "value": "Inter · 44px/1.05 · 500 · ls -0.025em · h1",
+      "weight": 21,
+      "sample": "Measured, not guessed"
+    },
+    {
+      "value": "Inter · 15px/1.60 · 400 · ls -0.010em · a",
+      "weight": 13,
+      "sample": "Read the docs"
+    },
+    {
+      "value": "Inter · 15px/1.60 · 400 · ls 0 · button",
+      "weight": 11,
+      "sample": "Get started"
+    }
+  ],
+  "ink": [
+    {
+      "value": "#a1a1a1",
+      "weight": 156
+    },
+    {
+      "value": "#ededed",
+      "weight": 34
+    },
+    {
+      "value": "#0b0b0c",
+      "weight": 11
+    }
+  ],
+  "fill": [
+    {
+      "value": "#121214",
+      "weight": 94
+    },
+    {
+      "value": "#ededed",
+      "weight": 5
+    }
+  ],
+  "lines": [
+    {
+      "value": "1px #26262a",
+      "weight": 4
+    }
+  ],
+  "radius": [
+    {
+      "value": "6px",
+      "weight": 1,
+      "sample": "button"
+    },
+    {
+      "value": "10px",
+      "weight": 1,
+      "sample": "div"
+    }
+  ],
+  "shadow": [],
+  "gradients": [],
+  "filters": [],
+  "spacing": [
+    {
+      "value": "24px",
+      "weight": 8
+    },
+    {
+      "value": "10px",
+      "weight": 4
+    },
+    {
+      "value": "16px",
+      "weight": 3
+    },
+    {
+      "value": "48px",
+      "weight": 2
+    },
+    {
+      "value": "4px",
+      "weight": 2
+    },
+    {
+      "value": "32px",
+      "weight": 1
+    }
+  ],
+  "maxWidths": [
+    {
+      "value": "960px",
+      "weight": 1
+    }
+  ],
+  "transitions": [
+    {
+      "value": "background-color 0.12s ease-out",
+      "weight": 1
+    }
+  ],
+  "animations": [],
+  "keyframes": [],
+  "unusedKeyframes": [],
+  "vars": [
+    "--brand-ink: #ededed",
+    "--brand-radius: 6px"
+  ],
+  "drawn": 0,
+  "media": {
+    "img": 0,
+    "svg": 0,
+    "video": 0,
+    "canvas": 0
+  },
+  "snap": {
+    "name": "home",
+    "index": 1,
+    "theme": null,
+    "open": [],
+    "note": null
+  }
+}

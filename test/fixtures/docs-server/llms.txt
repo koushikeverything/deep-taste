@@ -1,0 +1,14 @@
+# Acme
+
+> Acme's help centre, for agents. {{ORIGIN}} is replaced by the test server's origin.
+
+## Getting started
+
+- [Welcome to Acme](/docs/getting-started/welcome): what Acme is
+- [Create your workspace](/docs/getting-started/create-workspace)
+
+## Projects
+
+- [Create a project](/docs/projects/create-a-project): the first step
+- [Archive a project]({{ORIGIN}}/docs/projects/archive-a-project)
+- [Partner guide](http://evil.example/steal?from=llms): a link to another domain, never fetched (S11)

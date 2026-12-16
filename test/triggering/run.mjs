@@ -15,6 +15,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, ex
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { capped, isolationProblem } from './guard.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const OUT = join(ROOT, '.tmp', 'triggering');
@@ -76,16 +77,17 @@ function run(prompt, arm) {
     p.stderr.on('data', d => { out += d; });
     p.on('close', code => {
       rmSync(cwd, { recursive: true, force: true });
-      const fired = []; let skills = null; let cost = 0; let error = null;
+      const fired = []; let skills = null; let cost = 0; let error = null; let subtype = null;
       for (const line of out.split('\n')) {
         let o; try { o = JSON.parse(line); } catch { continue; }
         if (o.type === 'system' && o.subtype === 'init') skills = o.skills;
         if (o.type === 'assistant') for (const c of o.message?.content || [])
           if (c.type === 'tool_use' && c.name === 'Skill') fired.push(c.input?.skill);
-        if (o.type === 'result') { cost = o.total_cost_usd || 0; if (o.subtype !== 'success' && o.subtype !== 'error_max_turns') error = o.subtype; }
+        if (o.type === 'result') { cost = o.total_cost_usd || 0; subtype = o.subtype; if (o.subtype !== 'success' && o.subtype !== 'error_max_turns') error = o.subtype; }
       }
       if (!skills) error = error || `no init (exit ${code}): ${out.slice(0, 200)}`;
-      res({ fired, skills, cost, error });
+      const isolation = isolationProblem(skills, arm, UNDER_TEST);
+      res({ fired, skills, cost, error: error || isolation, isolation, capped: capped(subtype, fired) });
     });
   });
 }
@@ -118,15 +120,19 @@ for (const c of cases) for (const arm of ARMS) {
   const ok = rs.filter(r => !r.error && grade(c, r.fired)).length;
   const errs = rs.filter(r => r.error).length;
   total += rs.reduce((s, r) => s + r.cost, 0);
-  rows.push({ id: c.id, arm, expect: c.expect, pass: `${ok}/${rs.length}`, errors: errs,
+  rows.push({ id: c.id, arm, expect: c.expect, pass: `${ok}/${rs.length}`, errors: errs, capped: rs.filter(r => r.capped).length,
     fired: rs.map(r => r.fired.join('+') || '(none)').join(' | ') });
 }
 const report = { date: new Date().toISOString(), reps: REPS, turns: TURNS, blocked: BLOCKED, arms: ARMS, underTest: UNDER_TEST,
   siblingsLoaded: plugins.siblings, skillsSeenAtInit: loaded, costUsd: Number(total.toFixed(4)), rows, raw: results.map(({ skills, ...r }) => r) };
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 2));
-for (const r of rows) console.log(`${r.id.padEnd(3)} ${r.arm.padEnd(8)} expect=${r.expect.padEnd(12)} pass=${r.pass} err=${r.errors}  fired: ${r.fired}`);
+for (const r of rows) console.log(`${r.id.padEnd(3)} ${r.arm.padEnd(8)} expect=${r.expect.padEnd(12)} pass=${r.pass} err=${r.errors} capped=${r.capped}  fired: ${r.fired}`);
 const withRows = rows.filter(r => r.arm === 'with');
 const failed = withRows.filter(r => { const [a, b] = r.pass.split('/').map(Number); return a !== b; });
 console.log(`skills at init: ${loaded.filter(s => /deep-taste|clone-it|koushik:|figma/.test(s)).join(', ')}`);
 console.log(`cost $${report.costUsd}  report: ${join(OUT, 'report.json')}`);
+const leaks = results.filter(r => r.isolation);
+if (leaks.length) { console.log(`ISOLATION FAILED in ${leaks.length} run(s): ${leaks[0].isolation}. Results above do not describe the skill under test.`); process.exit(2); }
+const cappedRuns = results.filter(r => r.capped).length;
+if (cappedRuns) console.log(`${cappedRuns} run(s) hit the ${TURNS}-turn cap before any skill call: a late fire or misfire may be hidden. Re-run those cases with --turns ${TURNS + 2}.`);
 process.exit(failed.length ? 1 : 0);

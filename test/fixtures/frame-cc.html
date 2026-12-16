@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Card field</title></head>
+<body style="margin:0">
+<!-- P2-1: served from a second local origin, inside an iframe: a card number field -->
+<input autocomplete="cc-number" aria-label="Card number" id="cc">
+<script>
+  const cc = document.getElementById('cc')
+  cc.addEventListener('input', () => parent.postMessage(String(cc.value.length), '*'))
+  cc.addEventListener('keydown', (e) => { if (e.key === 'Enter') parent.postMessage('enter', '*') })
+</script>
+</body>
+</html>

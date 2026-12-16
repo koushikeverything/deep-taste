@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture app · Sign in</title>
+<style>
+  html, body { margin: 0; }
+  body { background: #fff; color: #18181b; font: 400 14px/20px system-ui, sans-serif; }
+  form { max-width: 320px; margin: 64px auto; display: grid; gap: 12px; }
+  input { font: inherit; padding: 8px 10px; border: 1px solid #d4d4d8; border-radius: 6px; }
+</style>
+</head>
+<body>
+<form onsubmit="return false">
+  <h1>Sign in</h1>
+  <label>Email <input type="email" name="email"></label>
+  <label>Password <input type="password" name="password"></label>
+  <button type="button">Sign in</button>
+</form>
+<script>
+  // Stands in for the user signing in: when the test flips the server's state, the page reloads
+  // itself, as an app redirects after a successful sign-in. Nothing here is typed or submitted.
+  setInterval(async () => {
+    try {
+      const r = await fetch('/state', { cache: 'no-store' })
+      if ((await r.json()).signedIn) location.reload()
+    } catch {}
+  }, 400)
+</script>
+</body>
+</html>

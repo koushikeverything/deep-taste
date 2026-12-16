@@ -21,6 +21,7 @@
     "skills/deep-taste/lib/**/*",
     "skills/deep-taste/page/**/*",
     "skills/deep-taste/measure.mjs",
+    "skills/deep-taste/explore.mjs",
     "types/**/*"
   ]
 }

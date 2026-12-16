@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CMP fixture</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #111; }
+  main { padding: 48px; }
+  #onetrust-banner-sdk { position: fixed; left: 0; right: 0; bottom: 0; padding: 20px 48px; background: #fff; border-top: 1px solid #ddd; display: flex; gap: 16px; align-items: center; }
+</style>
+</head>
+<body>
+<!-- P2-5: a real cookie banner from a known consent platform: declined on a first visit, only
+     hidden on a session that is already signed in -->
+<main><h1>Plan work together</h1></main>
+<div id="onetrust-banner-sdk"><p>We use cookies to improve your experience.</p><button id="reject">Reject all</button><button id="accept">Accept all</button></div>
+<script>
+  let accepted = 0, rejected = 0
+  const show = () => (document.title = `CMP fixture · accepted ${accepted} · rejected ${rejected}`)
+  document.getElementById('accept').addEventListener('click', () => { accepted++; show() })
+  document.getElementById('reject').addEventListener('click', () => { rejected++; show() })
+  show()
+</script>
+</body>
+</html>

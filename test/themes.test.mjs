@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { before, test } from 'node:test'
-import { BASE, FIX, ROOT, fileUrl, json, m, needsChrome, tmp } from './helpers.mjs'
+import { BASE, FIX, ROOT, fileUrl, json, m, needsChrome, tmp, unrendered } from './helpers.mjs'
 
 const runs = {}
 before(() => {
@@ -22,7 +22,7 @@ test('A-03: dark.html — digest.json stays light, digest.dark.json holds the da
   assert.equal(dark.page.background, '#0b0b0c')
   assert.equal(light.ink[0].value, '#111111')
   assert.equal(dark.ink[0].value, '#ededed')
-  assert.ok(dark.vars.includes('--accent: #3b82f6'))
+  assert.ok(dark.vars.includes('--accent: #3b82f6  [@media (prefers-color-scheme: dark)]')) // R-10 (U4): a root var from @media carries its media text
 })
 
 test('A-03: dark.html — digest.diff.md lists the variables and colours that change', { skip: needsChrome }, () => {
@@ -52,6 +52,6 @@ test('R-03: --themes light skips the dark pass entirely', { skip: needsChrome },
 })
 
 test('A-01 / R-06: with the dark pass on (the default), digest.json is still byte-identical to the baseline', { skip: needsChrome }, () => {
-  const got = readFileSync(join(runs.basic.dir, 'digest.json'), 'utf8').split(ROOT).join('<ROOT>')
+  const got = unrendered(readFileSync(join(runs.basic.dir, 'digest.json'), 'utf8').split(ROOT).join('<ROOT>')) // F1: without rendered
   assert.equal(got, readFileSync(join(BASE, 'digest.json'), 'utf8'))
 })

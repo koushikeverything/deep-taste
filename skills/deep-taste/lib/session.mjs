@@ -1,0 +1,620 @@
+// @ts-check
+// The browser session of a run: a real Chrome with its own saved profile, reached over the DevTools
+// protocol on 127.0.0.1. open, login and close, plus the plumbing every walk command uses
+// (session.json, the browser websocket, attaching to the run's tab, settling after an action).
+// The sign-in lives in a Chrome profile under ~/.cache/deep-taste/profiles/<host> (or
+// $DEEP_TASTE_PROFILES/<host>), never in the run folder or the canvas. `close --forget` deletes the saved sign-in.
+//
+// R-02, the walk never takes the user's screen (S9). session.json records the mode:
+//   headless        the default: `--headless=new` with the saved profile. Nothing on screen.
+//   visible-signin  open saw a login wall: a small window (520×760, at 60,60), only for signing in.
+//                   login, once the wall is gone, closes it and relaunches headless (F-13).
+//   visible         open --show: a full-size window, kept visible (the old behaviour).
+//   fallback        headless was refused, or lost the sign-in the visible window had: a headed
+//                   window at the side, with the same profile. It takes focus once, at launch.
+// "Refused" is kept simple: page/controls.js:loginState reports a challenge (an interstitial title
+// such as "Just a moment", a known challenge element, or a short page asking to prove you are
+// human). "Lost the sign-in": right after login relaunched headless on the page the visible window
+// had signed in to, that page shows a login wall again.
+// No evasion (S10): the user agent and the automation markers stay as Chrome sets them; nothing is
+// hidden and no challenge is ever answered. No call ever raises a window: a visible window comes
+// to the front once, when the OS shows it at launch, and the run says so.
+// Every walk command pins the viewport (1440×900 at 1×) when it attaches, headless or not, so
+// measurements do not depend on the window. The sign-in window is never resized or emulated.
+//
+// R-01, a signed-in visit that lands on marketing (Notion #11): when the profile already held a
+// session for the host (its cookie store existed before this launch; the cookies are never read)
+// and the first page is classified `website` with an app or sign-in link (lib/classify.mjs), open
+// tries that URL once and says what it did.
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, resolve, sep } from 'node:path'
+import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
+import { CLASSIFY, decide } from './classify.mjs'
+import { sameSite } from './hosts.mjs'
+import { DATA_NOTE, clean, kind, quote } from './digest-format.mjs'
+import { consent as consentProbe, probe } from './page.mjs'
+import { goCheck, readRefs, writeVerb } from './urlguard.mjs'
+import { consume, refusal } from './approve.mjs'
+
+/** @typedef {import('./chrome.mjs').Send} Send */
+/**
+ * @typedef {'headless' | 'visible-signin' | 'visible' | 'fallback'} Mode
+ * @typedef {{ port: string, wsPath: string, profile: string, host: string, startUrl: string, pid?: number, started?: string, targetId?: string, mode?: Mode, show?: boolean, signedIn?: boolean }} Session
+ * @typedef {(method: string, params?: object, sessionId?: string) => Promise<any>} Raw
+ * @typedef {{ send: Send, raw: Raw, events: (method: string) => Promise<any>, errors: string[], s: Session, run: string, nav?: NavGuard }} Tab
+ */
+
+// DEEP_TASTE_PROFILES moves the profile root (tests point it at a temp dir, so real sign-ins are never touched).
+// P3 (h): it is accepted only under the system temp folder or ~/.cache/deep-taste; anywhere else every
+// profile use is refused (never a silent fall back to the real profiles).
+const CACHE = join(homedir(), '.cache', 'deep-taste')
+/** @param {string} p */
+const real = (p) => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return p
+  }
+}
+/** Is p inside one of the allowed roots (resolved, and with symlinks followed where it exists)? @param {string} p */
+const underAllowed = (p) => {
+  const roots = [tmpdir(), real(tmpdir()), CACHE, real(CACHE)].map((r) => resolve(r))
+  return [resolve(p), real(resolve(p))].every((x) => roots.some((r) => x.startsWith(r + sep)))
+}
+const envProfiles = process.env.DEEP_TASTE_PROFILES
+export const PROFILES_REFUSED = envProfiles && !underAllowed(envProfiles) ? `Refused: DEEP_TASTE_PROFILES=${JSON.stringify(envProfiles.slice(0, 200))} is not under the system temp folder or ${CACHE}. It is for tests; unset it to use the saved profiles. Nothing was created or deleted.` : ''
+export const PROFILES = envProfiles ? resolve(envProfiles) : join(CACHE, 'profiles')
+
+// S7: a profile folder is exactly one level under PROFILES, named by a plain host. Node's URL parser
+// accepts https://.. (hostname ".."), so the host is checked here, never trusted.
+const HOST_DIR = /^[a-z0-9][a-z0-9.-]*$/
+/** Is this a deep-taste profile folder that may be created or deleted? @param {string} p */
+export const safeProfile = (p) => {
+  if (PROFILES_REFUSED || typeof p !== 'string' || !p) return false // P3 (h)
+  const r = resolve(p)
+  const name = basename(r)
+  return dirname(r) === resolve(PROFILES) && HOST_DIR.test(name) && !name.includes('..')
+}
+/** The profile folder for a host, or a thrown refusal. @param {string} host */
+export function profileFor(host) {
+  if (PROFILES_REFUSED) throw new Error(PROFILES_REFUSED) // P3 (h)
+  const h = String(host).toLowerCase()
+  const p = join(PROFILES, h)
+  if (!HOST_DIR.test(h) || h.includes('..') || !safeProfile(p)) throw new Error(`Refused: ${JSON.stringify(String(host).slice(0, 60))} is not a host deep-taste can keep a sign-in for (letters, digits, dots and dashes only). Nothing was created or deleted.`)
+  return p
+}
+
+// Window flags per mode. --force-color-profile=srgb in every mode, so colours read the same on any display.
+/** @type {Record<Mode, string[]>} */
+const WINDOW = {
+  headless: ['--headless=new', '--window-size=1440,900'],
+  'visible-signin': ['--window-size=520,760', '--window-position=60,60'],
+  visible: ['--window-size=1440,960'],
+  fallback: ['--window-size=520,760', '--window-position=60,60'],
+}
+const FOCUS_ONCE = 'A visible Chrome window takes focus once, at launch; nothing in the walk brings it to the front again.'
+
+/** The measuring viewport every walk command sets (R-02, R-10). */
+export const DESKTOP = { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }
+export const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }
+
+/**
+ * How Chrome is started. Tests swap `spawn` (for example to keep every launch headless while they
+ * check which window each mode asks for); nothing else does.
+ * @type {{ spawn: (chrome: string, args: string[]) => import('node:child_process').ChildProcess }}
+ */
+export const launcher = { spawn: (chrome, args) => spawn(chrome, args, { detached: true, stdio: 'ignore' }) }
+
+/** @param {string} run */
+export const sessionFile = (run) => join(run, 'session.json')
+/** @param {string} run @returns {Session} */
+export function readSession(run) {
+  if (!existsSync(sessionFile(run))) throw new Error(`No browser session in ${run}. Start one: node explore.mjs open <url> ${run}`)
+  return JSON.parse(readFileSync(sessionFile(run), 'utf8'))
+}
+/** @param {string} run @param {Session} s */
+export const saveSession = (run, s) => writeFileSync(sessionFile(run), JSON.stringify(s, null, 2))
+
+/** @param {Session} s */
+export async function browserWs(s) {
+  if (typeof WebSocket === 'undefined') throw new Error('explore.mjs needs Node 22+ (it uses the built-in WebSocket).')
+  const ws = new WebSocket(`ws://127.0.0.1:${s.port}${s.wsPath}`)
+  await new Promise((ok, fail) => {
+    ws.onopen = ok
+    ws.onerror = () => fail(new Error('The Chrome window for this run is closed. Run `open` again: the sign-in is kept in its profile.'))
+  })
+  const pending = new Map()
+  const waiters = new Map()
+  /** @type {Map<string, Set<(params: any, sessionId?: string) => void>>} */
+  const listeners = new Map()
+  /** @type {string[]} */
+  const errors = []
+  let id = 0
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8'))
+    if (msg.method === 'Runtime.exceptionThrown') errors.push(String(msg.params?.exceptionDetails?.exception?.description ?? msg.params?.exceptionDetails?.text).split('\n')[0])
+    if (msg.method) {
+      for (const f of listeners.get(msg.method) ?? []) f(msg.params, msg.sessionId)
+      const w = waiters.get(msg.method)
+      if (w) {
+        waiters.delete(msg.method)
+        w.forEach((f) => f(msg.params))
+      }
+    }
+    const p = msg.id === undefined ? undefined : pending.get(msg.id)
+    if (!p) return
+    pending.delete(msg.id)
+    if (msg.error) p.fail(new Error(msg.error.message))
+    else p.ok(msg.result ?? {})
+  }
+  ws.onclose = () => {
+    for (const p of pending.values()) p.fail(new Error('Chrome closed the connection.'))
+    pending.clear()
+  }
+  /** @type {Raw} */
+  const raw = (method, params = {}, sessionId) =>
+    new Promise((ok, fail) => {
+      pending.set(++id, { ok, fail })
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
+    })
+  /** @param {string} method */
+  const events = (method) => new Promise((ok) => waiters.set(method, [...(waiters.get(method) ?? []), ok]))
+  /** Every event of this method, with its session id, until the socket closes. @param {string} method @param {(params: any, sessionId?: string) => void} fn */
+  const on = (method, fn) => listeners.set(method, (listeners.get(method) ?? new Set()).add(fn))
+  return { ws, raw, events, errors, on }
+}
+
+/** @param {Raw} raw */
+export const pageTargets = async (raw) =>
+  (await raw('Target.getTargets')).targetInfos.filter((t) => t.type === 'page' && !/^(devtools|chrome-extension|chrome):/.test(t.url))
+
+/**
+ * Attach to the tab this run follows (the newest one if it is gone), run fn, detach.
+ * Everything set through DevTools (viewport, theme, forced :hover) ends when we detach.
+ * pin: set the desktop viewport first (every walk command), except in the sign-in window.
+ * @template T
+ * @param {string} run
+ * @param {(c: Tab) => Promise<T>} fn
+ * @param {{ pin?: boolean, nav?: NavGuard }} [o]
+ * @returns {Promise<T>}
+ */
+export async function withTab(run, fn, { pin = true, nav = undefined } = {}) {
+  const s = readSession(run)
+  const b = await browserWs(s)
+  try {
+    let list = await pageTargets(b.raw)
+    if (!list.length) {
+      await b.raw('Target.createTarget', { url: 'about:blank' })
+      list = await pageTargets(b.raw)
+    }
+    const t = list.find((p) => p.targetId === s.targetId) ?? list[list.length - 1]
+    if (t.targetId !== s.targetId) {
+      s.targetId = t.targetId
+      saveSession(run, s)
+    }
+    const sessionId = (await b.raw('Target.attachToTarget', { targetId: t.targetId, flatten: true })).sessionId
+    /** @type {Send} */
+    const send = (m, p = {}) => b.raw(m, p, sessionId)
+    if (nav) await guardNav(b, sessionId, t.targetId, nav)
+    await send('Page.enable')
+    await send('Runtime.enable')
+    if (pin && s.mode !== 'visible-signin') await send('Emulation.setDeviceMetricsOverride', DESKTOP)
+    return await fn({ send, raw: b.raw, events: b.events, errors: b.errors, s, run, nav })
+  } finally {
+    b.ws.close()
+  }
+}
+
+/**
+ * @typedef {{ allow: (url: string) => boolean, blocked: string[] }} NavGuard
+ */
+// U15b P2-2: navigation is gated structurally, for walk commands only (never login, the sign-in window,
+// or open's first navigation). Every main-frame document request, redirect hops included, pauses at the
+// Request stage (Fetch.enable, Fetch.requestPaused; shapes verified 2026-12-16 against the protocol's
+// browser_protocol.json, ChromeDevTools/devtools-protocol master, and Chrome 159): it continues only if
+// nav.allow(url) says so, else it fails before the server sees it and the URL is recorded in
+// nav.blocked. Tabs the page opens while the command runs are attached paused (Target.setAutoAttach,
+// waitForDebuggerOnStart; its filter is experimental) and guarded the same way before they load.
+// A page target's main frame id is its target id.
+/** @param {Awaited<ReturnType<typeof browserWs>>} b @param {string} sessionId @param {string} targetId @param {NavGuard} nav */
+async function guardNav(b, sessionId, targetId, nav) {
+  /** @type {Map<string, string>} session id → its main frame (target) id */
+  const guarded = new Map([[sessionId, targetId]])
+  b.on('Fetch.requestPaused', (p, sid) => {
+    if (!sid || !guarded.has(sid)) return
+    const main = p.resourceType === 'Document' && p.frameId === guarded.get(sid)
+    const url = String(p.request?.url ?? '')
+    if (!main || nav.allow(url)) b.raw('Fetch.continueRequest', { requestId: p.requestId }, sid).catch(() => {})
+    else {
+      nav.blocked.push(url)
+      b.raw('Fetch.failRequest', { requestId: p.requestId, errorReason: NAV_BLOCK }, sid).catch(() => {})
+    }
+  })
+  const patterns = [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Request' }]
+  b.on('Target.attachedToTarget', (p, sid) => {
+    if (sid || !p.waitingForDebugger || p.targetInfo?.type !== 'page') return
+    guarded.set(p.sessionId, p.targetInfo.targetId)
+    b.raw('Fetch.enable', { patterns }, p.sessionId)
+      .catch(() => {})
+      .then(() => b.raw('Runtime.runIfWaitingForDebugger', {}, p.sessionId).catch(() => {}))
+  })
+  await b.raw('Fetch.enable', { patterns }, sessionId)
+  await b.raw('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'page', exclude: false }] }).catch(() => {})
+}
+/** How a blocked navigation fails: Aborted leaves the page where it was (BlockedByClient would commit an error page). */
+const NAV_BLOCK = 'Aborted'
+
+/** After an action: wait until the DOM stops growing (SPAs fire no load event). @param {Tab} c */
+export async function settle(c, max = 8000) {
+  const t0 = Date.now()
+  let last = -1
+  let same = 0
+  await sleep(400)
+  while (Date.now() - t0 < max) {
+    let n = -1
+    try {
+      n = await evaluate(c.send, 'document.readyState === "complete" ? document.getElementsByTagName("*").length : -1')
+    } catch {}
+    if (n > 0 && n === last) {
+      if (++same >= 2) return
+    } else same = 0
+    last = n
+    await sleep(350)
+  }
+}
+
+/** @param {Tab} c @param {string} url */
+export async function navigate(c, url) {
+  const loaded = c.events('Page.loadEventFired')
+  const r = await c.send('Page.navigate', { url })
+  if (r.errorText) throw new Error(`Could not open ${url}: ${r.errorText}`)
+  await timeout(loaded, 30_000)
+  await settle(c)
+}
+
+/** A headless run cannot be signed in: no one can see its window (F-14). @param {any} login */
+export const hiddenWall = (login) =>
+  `LOGIN WALL (${login.signals.join(', ')}) in the hidden window: the sign-in expired or this page needs one. Stop here, and run: open <url> <run> again; it shows a small window for the user to sign in.`
+
+/**
+ * The screen in a few lines, and what to do about a login wall or a bot check.
+ * @param {any} st @param {any} [login] @param {Mode} [mode]
+ */
+export function describe(st, login, mode) {
+  // S3 / T4: the data line comes before the first page string; every page string is one line, capped and quoted
+  const lines = [DATA_NOTE, `${st.title ? quote(st.title, 100) : '(no title)'}\n${clean(st.url, 300)}`]
+  if (login?.wall) lines.push(mode === 'headless' ? hiddenWall(login) : `LOGIN WALL (${login.signals.join(', ')}). Ask the user to sign in in the Chrome window themselves, then run: login <run>`)
+  if (login?.challenge?.length) lines.push(`BOT CHECK (${login.challenge.join(', ')}). deep-taste never tries to pass one. Ask the user whether they want to complete it in a visible window themselves, or pick another page.`)
+  if (st.open?.length) lines.push(`Open on top: ${st.open.map((o) => kind(o)).join(', ')}`) // P3 (a): a role is bare only when plain
+  if (st.heads?.length) lines.push(`Headings: ${st.heads.map((h) => quote(h, 80)).join(' · ')}`)
+  return lines.join('\n')
+}
+
+/** The controls on screen and the login state, retried once after settling. @param {Tab} c */
+export async function pageState(c) {
+  let st
+  let login
+  try {
+    st = await evaluate(c.send, probe('controls', false))
+    login = await evaluate(c.send, probe('loginState'))
+  } catch {
+    await settle(c)
+    st = await evaluate(c.send, probe('controls', false))
+    login = await evaluate(c.send, probe('loginState'))
+  }
+  return { st, login }
+}
+
+/** @param {number} pid */
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+/** @param {number} pid @param {number} ms */
+async function gone(pid, ms) {
+  for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(100)) if (!alive(pid)) return true
+  return !alive(pid)
+}
+
+/**
+ * Ends the run's Chrome and waits until its process is gone, so the profile is free for the next
+ * launch. A Chrome that answered but does not exit within 10 s is killed.
+ * @param {Session} s
+ */
+async function shutdown(s) {
+  let reached = false
+  try {
+    const b = await browserWs(s)
+    reached = true
+    await b.raw('Browser.close').catch(() => {})
+    b.ws.close()
+  } catch {}
+  if (!reached || !s.pid) return
+  if (await gone(s.pid, 10_000)) return
+  try {
+    process.kill(s.pid, 'SIGKILL')
+  } catch {}
+  await gone(s.pid, 3000)
+}
+
+/**
+ * Starts Chrome on url with the profile, in the window the mode asks for, and records the session.
+ * @param {string} run
+ * @param {{ url: string, profile: string, host: string, startUrl: string, mode: Mode, show?: boolean, signedIn?: boolean }} o
+ * @returns {Promise<Session>}
+ */
+async function launch(run, { url, profile, host, startUrl, mode, show, signedIn }) {
+  const chrome = findChrome()
+  if (!chrome) throw new Error('No Chrome, Chromium, Edge or Brave found. Install one, or set CHROME_PATH to its binary.')
+  if (!safeProfile(profile)) throw new Error(`Refused: ${profile} is not a profile folder directly under ${PROFILES}. Nothing was created.`) // S7
+  mkdirSync(profile, { recursive: true, mode: 0o700 })
+  const portFile = join(profile, 'DevToolsActivePort')
+  rmSync(portFile, { force: true })
+  const child = launcher.spawn(chrome, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--force-color-profile=srgb', ...WINDOW[mode], url])
+  child.unref()
+  // Chrome creates the file before it writes it: wait for both lines (port, then the ws path), or a
+  // busy machine reads an empty file and later asks for 127.0.0.1:undefined.
+  /** @returns {string[]} */
+  const portLines = () => {
+    try {
+      return readFileSync(portFile, 'utf8').trim().split('\n')
+    } catch {
+      return []
+    }
+  }
+  let [port, wsPath] = portLines()
+  for (let i = 0; i < 100 && !(/^\d+$/.test(port ?? '') && wsPath); i++) {
+    await sleep(200)
+    ;[port, wsPath] = portLines()
+  }
+  if (!(/^\d+$/.test(port ?? '') && wsPath)) throw new Error(`Chrome started but never opened its DevTools port. Another Chrome may be using ${profile}: run \`close <run>\` for the other run, or quit that Chrome. (\`--fresh\` would also delete the saved sign-in.)`)
+  /** @type {Session} */
+  const s = { port, wsPath, profile, host, startUrl, pid: child.pid, started: new Date().toISOString(), mode, show: !!show, ...(signedIn ? { signedIn } : {}) }
+  saveSession(run, s)
+  await sleep(1500)
+  if (mode === 'headless') await fitWindow(s)
+  return s
+}
+
+/**
+ * Headless Chrome still draws a (hidden) toolbar, so its page is shorter than --window-size. Size the
+ * window so the page itself is 1440×900: pinning the viewport then changes nothing, and no page sees
+ * a resize between commands (a menu opened by one command is still open for the next snap).
+ * @param {Session} s
+ */
+async function fitWindow(s) {
+  try {
+    const b = await browserWs(s)
+    try {
+      const t = (await pageTargets(b.raw))[0]
+      const sessionId = (await b.raw('Target.attachToTarget', { targetId: t.targetId, flatten: true })).sessionId
+      const d = await evaluate((m, p = {}) => b.raw(m, p, sessionId), '({ w: outerWidth - innerWidth, h: outerHeight - innerHeight })')
+      const { windowId } = await b.raw('Browser.getWindowForTarget', { targetId: t.targetId })
+      await b.raw('Browser.setWindowBounds', { windowId, bounds: { width: DESKTOP.width + d.w, height: DESKTOP.height + d.h } })
+    } finally {
+      b.ws.close()
+    }
+  } catch {}
+}
+
+/**
+ * Settles the page the run just launched on, clears a consent banner, and reads it.
+ * @param {string} run @param {boolean} hideOnly a signed-in session: hide banners, never click (P2-5)
+ */
+const arrive = (run, hideOnly) =>
+  withTab(
+    run,
+    async (c) => {
+      await settle(c, 15_000)
+      // a consent banner covers every screen: decline a real cookie banner, else hide it with CSS;
+      // never accept (T8), and never click anything on a signed-in session (P2-5)
+      const consent = await evaluate(c.send, consentProbe(hideOnly)).catch(() => '')
+      return { ...(await pageState(c)), consent }
+    },
+    { pin: readSession(run).mode !== 'visible-signin' },
+  )
+
+/**
+ * Relaunches the run's Chrome with the same profile in another mode, on url.
+ * @param {string} run @param {Session} s @param {Mode} mode @param {string} url
+ */
+async function relaunch(run, s, mode, url) {
+  await shutdown(s)
+  await launch(run, { url, profile: s.profile, host: s.host, startUrl: s.startUrl, mode, show: s.show, signedIn: s.signedIn })
+  return arrive(run, !!s.signedIn || hasSavedSession(s.profile))
+}
+
+const SIGNIN_NOTE = `Opened a small sign-in window (520×760, top left) with the same profile. ${FOCUS_ONCE} Ask the user to sign in there themselves, then run: login <run>. Once signed in, the walk goes back to a hidden window.`
+/** @param {string[]} why */
+const fallbackNote = (why) => `Headless Chrome was refused here (${why.join(', ')}). Relaunched a visible Chrome window at the side (520×760), with the same profile. ${FOCUS_ONCE}`
+
+/**
+ * Has this profile kept a session before? Its cookie store exists and is not empty. Only the file's
+ * presence and size are looked at, never its contents. @param {string} profile
+ */
+export const hasSavedSession = (profile) =>
+  [join(profile, 'Default', 'Cookies'), join(profile, 'Default', 'Network', 'Cookies')].some((f) => {
+    try {
+      return statSync(f).size > 0
+    } catch {
+      return false
+    }
+  })
+
+/**
+ * R-01 (Notion #11): the saved profile landed on the marketing site. If the page is a website with
+ * the product's app or sign-in link, go there once. Returns the new page state and a note, or null.
+ * @param {string} run @param {string} url
+ */
+const toProduct = (run, url) =>
+  withTab(run, async (c) => {
+    const page = await evaluate(c.send, CLASSIFY).catch(() => null)
+    const v = decide(url, page)
+    // T1: links decide() would not follow (another site, or not http(s)) are named, never opened
+    const offs = v.evidence.filter((e) => e.startsWith('page: off-domain link, not followed: ')).map((e) => e.slice(6))
+    const said = offs.length ? `The saved profile landed on ${clean(page?.url ?? url, 300)}; ${offs.join('; ')}.` : ''
+    if (v.kind !== 'website' || !page) return said ? { ...(await pageState(c)), note: said } : null
+    const here = [page.url, url].map((u) => u.replace(/\/$/, ''))
+    const target = [v.appUrl, v.loginUrl].find((u) => u && !here.includes(u.replace(/\/$/, '')))
+    if (!target) return said ? { ...(await pageState(c)), note: said } : null
+    if (!sameSite(url, target)) return { ...(await pageState(c)), note: `Found an app or sign-in link on another site, not followed: ${quote(target, 300)}.` } // T1: defence in depth
+    // P3 (d): nor a link whose path says it writes (a /logout, /delete or /new found on the page)
+    const verb = writeVerb(new URL(target))
+    if (verb) return { ...(await pageState(c)), note: `Found an app or sign-in link whose address says "${verb}", not followed: ${quote(target, 300)}.` }
+    await navigate(c, target)
+    const ps = await pageState(c)
+    return { ...ps, note: `The saved profile landed on the marketing site (${clean(page.url, 300)}). Tried the product's ${target === v.appUrl ? 'app' : 'sign-in'} URL once: ${clean(target, 300)}, now at ${clean(ps.st.url, 300)}.` }
+  })
+
+/** @param {string} url @param {string} run @param {boolean} [fresh] @param {{ show?: boolean, ok?: unknown }} [o] */
+export async function open(url, run, fresh, { show = false, ok = undefined } = {}) {
+  mkdirSync(run, { recursive: true })
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url
+  // P2-2, S17: open is a go too: never a ⚠ control's link (the run's latest look) or a write path
+  // without the user's code for this URL (S18), live session or fresh launch, checked before anything is requested
+  const g = goCheck(url, Object.values(readRefs(run)))
+  if (g.refuse === 'scheme') throw new Error(g.why)
+  const action = { cmd: 'open', label: '', sel: '', url }
+  if (g.refuse && !consume(run, ok, action)) throw refusal(run, action, `${g.why} Never open the link of a control look flagged ⚠ to get around the guard.`, ok)
+  const host = new URL(url).hostname.replace(/^www\./, '')
+  if (existsSync(sessionFile(run))) {
+    try {
+      const s = readSession(run)
+      if (show && s.mode !== 'visible') {
+        const { st, login } = await relaunch(run, { ...s, show: true }, 'visible', url)
+        return console.log(`Reopened as a visible window (--show), same profile. ${FOCUS_ONCE}\n` + describe(st, login, 'visible'))
+      }
+      const seen = await withTab(run, async (c) => {
+        await navigate(c, url)
+        return pageState(c)
+      })
+      // F-14: the hidden run met a login wall: show the sign-in window, as a fresh open would
+      if (s.mode === 'headless' && seen.login.wall) {
+        const { st, login } = await relaunch(run, s, 'visible-signin', url)
+        return console.log(`${SIGNIN_NOTE}\n` + describe(st, login, 'visible-signin'))
+      }
+      return console.log(`Reusing the open Chrome window${s.mode === 'headless' ? ' (hidden)' : ''}.\n` + describe(seen.st, seen.login, s.mode))
+    } catch {}
+  }
+  const profile = profileFor(host) // S7: before anything is made or deleted
+  if (fresh) rmSync(profile, { recursive: true, force: true })
+  const saved = hasSavedSession(profile)
+  const mode = show ? 'visible' : 'headless'
+  await launch(run, { url, profile, host, startUrl: url, mode, show })
+  let { st, login, consent } = await arrive(run, saved) // P2-5: a profile with a saved session hides banners only
+  let tried = ''
+  let at = url
+  if (saved && !login.wall && !login.challenge.length) {
+    const r = await toProduct(run, url).catch(() => null)
+    if (r) ({ st, login, note: tried } = r)
+    if (r) at = st.url
+  }
+  let now = /** @type {Mode} */ (mode)
+  let note = mode === 'visible' ? `A visible window (--show). ${FOCUS_ONCE}` : 'Hidden (headless): nothing on screen.'
+  if (mode === 'headless' && login.wall) {
+    ;({ st, login } = await relaunch(run, readSession(run), (now = 'visible-signin'), at))
+    note = SIGNIN_NOTE
+  } else if (mode === 'headless' && login.challenge.length) {
+    const why = login.challenge
+    ;({ st, login } = await relaunch(run, readSession(run), (now = 'fallback'), at))
+    note = fallbackNote(why)
+  }
+  // T4: the tool's line first, then describe() (which starts with DATA_NOTE), then page-derived notes
+  console.log(`Chrome is open at ${clean(url, 300)} (profile: ${profile}, mode: ${now}). ${note}\n` + describe(st, login, now) + (tried ? '\n' + tried : '') + (consent ? `\nConsent banner: ${consent.startsWith('declined: ') ? 'declined, clicked ' + quote(consent.slice(10), 40) : saved ? 'hidden with CSS (a signed-in session: nothing clicked, nothing accepted)' : 'hidden with CSS (no decline button on a recognised cookie banner; nothing clicked, nothing accepted)'}.` : ''))
+  if (!login.wall)
+    console.log(now === 'headless' ? 'No login wall seen. If the app still needs a sign-in, open its sign-in page instead (open <sign-in-url> <run>): a small window appears for the user.' : 'No login wall seen. If the app needs one anyway, ask the user to sign in in the window, then run: login <run>')
+}
+
+/** @param {string} run @param {number} limitSec */
+export async function login(run, limitSec) {
+  const t0 = Date.now()
+  let clear = 0
+  let last = null
+  let s = readSession(run)
+  // F-14: nobody can sign in to a hidden window. If it shows a wall, show the sign-in window first.
+  if (s.mode === 'headless') {
+    const first = await withTab(run, (c) => evaluate(c.send, probe('loginState')), { pin: false }).catch(() => null)
+    if (first?.wall) {
+      await relaunch(run, s, 'visible-signin', first.url)
+      console.log(SIGNIN_NOTE)
+      s = readSession(run)
+    }
+  }
+  console.log(`Waiting up to ${limitSec}s for the user to finish signing in in the Chrome window…`)
+  while ((Date.now() - t0) / 1000 < limitSec) {
+    try {
+      last = await withTab(run, (c) => evaluate(c.send, probe('loginState')), { pin: false })
+      // a blank or browser page is not "signed in": only a real page of the product, past its wall
+      const real = /^https?:/i.test(last.url)
+      clear = last.wall || !real ? 0 : clear + 1
+      if (clear >= 3) {
+        console.log(`Signed in: ${quote(last.title, 100)}\n${clean(last.url, 300)}`)
+        return await afterSignIn(run, last.url)
+      }
+    } catch {}
+    await sleep(2000)
+  }
+  console.log(`Still behind the login wall after ${limitSec}s${last ? ` (${last.signals.join(', ')} at ${clean(last.url, 300)})` : ''}. Ask the user where they are; run login again when they say they are in.`)
+  process.exitCode = 2
+}
+
+/**
+ * F-13: the sign-in window goes away and the walk continues hidden, same profile and page. A
+ * --show session stays visible. If headless then shows the wall again, the sign-in did not carry
+ * over: fall back to a headed window at the side.
+ * @param {string} run @param {string} url
+ */
+async function afterSignIn(run, url) {
+  const s = readSession(run)
+  saveSession(run, { ...s, signedIn: true })
+  if (s.mode !== 'visible-signin' || s.show) return
+  const back = await relaunch(run, { ...s, signedIn: true }, 'headless', url)
+  if (!back.login.wall && !back.login.challenge.length) return console.log('Closed the sign-in window. The walk continues hidden (headless), with the same profile.')
+  const why = back.login.wall ? ['the hidden window lost the sign-in'] : back.login.challenge
+  await relaunch(run, readSession(run), 'fallback', url)
+  console.log(fallbackNote(why))
+}
+
+/** E status: the run's mode and whether it is signed in. @param {string} run */
+export async function status(run) {
+  if (!existsSync(sessionFile(run))) {
+    console.log(`mode: none (no browser for ${run}; start one: open <url> <run>)\nsigned in: no`)
+    process.exitCode = 1
+    return
+  }
+  const s = readSession(run)
+  const mode = s.mode ?? 'visible'
+  try {
+    const l = await withTab(run, (c) => evaluate(c.send, probe('loginState')), { pin: false })
+    const signedIn = !l.wall && /^https?:/i.test(l.url)
+    console.log(`mode: ${mode}${mode === 'headless' ? ' (hidden: nothing on screen)' : ''}\nsigned in: ${signedIn ? 'yes' : 'no'}${l.wall ? ` (login wall: ${l.signals.join(', ')})` : ''}\n${quote(l.title, 100)}\n${clean(l.url, 300)}\nprofile: ${s.profile}`)
+  } catch {
+    console.log(`mode: ${mode} (Chrome is closed: run open again; the sign-in is kept in ${s.profile})\nsigned in: no`)
+    process.exitCode = 1
+  }
+}
+
+/** @param {string} run @param {boolean} [forget] */
+export async function close(run, forget) {
+  let s = null
+  try {
+    s = readSession(run)
+    await shutdown(s)
+  } catch {}
+  await sleep(800)
+  if (existsSync(sessionFile(run))) rmSync(sessionFile(run))
+  // S7: only a folder directly under PROFILES with a plain host name, never a .. path or a sibling like <PROFILES>-x
+  if (forget && s?.profile && safeProfile(s.profile)) {
+    rmSync(resolve(s.profile), { recursive: true, force: true })
+    console.log(`Closed Chrome and deleted the saved sign-in (${s.profile}).`)
+  } else if (forget && s?.profile) {
+    console.log(`Closed Chrome. Refused to delete ${s.profile}: it is not a deep-taste profile folder directly under ${PROFILES}. Nothing was deleted.`)
+    process.exitCode = 1
+  } else console.log(`Closed Chrome.${s ? ` The sign-in stays in ${s.profile}; \`close --forget\` deletes the saved sign-in.` : ''}`)
+}

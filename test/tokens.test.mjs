@@ -146,3 +146,85 @@ test('F-05 (amended): a colour keyword or a bare number under a font-ish name is
   assert.deepEqual(typeOf('sans', 'Inter'), { $type: 'fontFamily', $value: 'Inter' })
   assert.deepEqual(typeOf('weight-strong', '600'), { $type: 'number', $value: 600 })
 })
+
+// U12 (R-05): layered shadows as DTCG 2025.10 shadow tokens (designtokens.org/tr/2025.10/format/
+// §Shadow, read 2026-12-14): $value an object or an array of objects with color, offsetX, offsetY,
+// blur, spread and an optional inset.
+const shadowCanvas = () =>
+  canvas(`:root {
+    --taste-ink: #111111;
+    --taste-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 0 0 1px #e7e5e4;
+    --taste-shadow-ring: 0 0 #0000, 0 0 0 0 rgba(0, 0, 0, 0), 0 0 0 1px rgb(0 0 0 / 8%);
+    --taste-shadow-menu: rgba(0, 0, 0, 0.1) 0px 4px 12px 0px, rgba(0, 0, 0, 0.04) 0px 0px 0px 0.0625rem;
+    --taste-shadow-glow: 0 0 1em var(--taste-ink);
+  }
+  @media (prefers-color-scheme: dark) { :root { --taste-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 0 0 1px #2a2a2a; } }`)
+let sh
+const shadows = () => {
+  if (sh) return sh
+  const d = shadowCanvas()
+  const r = m(['tokens', join(d, 'index.html')])
+  assert.equal(r.code, 0, r.err)
+  return (sh = { d, r, t: json(join(d, 'tokens.json')).taste })
+}
+const px = (value) => ({ value, unit: 'px' })
+/** A DTCG 2025.10 shadow object: the five required members, dimensions in px or rem, inset boolean if present. */
+const validShadow = (o) =>
+  ['color', 'offsetX', 'offsetY', 'blur', 'spread'].every((k) => k in o) &&
+  ['offsetX', 'offsetY', 'blur', 'spread'].every((k) => typeof o[k].value === 'number' && ['px', 'rem'].includes(o[k].unit)) &&
+  ['srgb', 'oklch'].includes(o.color.colorSpace) && Array.isArray(o.color.components) &&
+  (!('inset' in o) || typeof o.inset === 'boolean') &&
+  Object.keys(o).every((k) => ['color', 'offsetX', 'offsetY', 'blur', 'spread', 'inset'].includes(k))
+
+test('A-05: a two-layer shadow with an inset layer becomes a valid DTCG shadow array', () => {
+  const { t } = shadows()
+  assert.equal(t['shadow-card'].$type, 'shadow') // A-05: the DTCG shadow type
+  assert.ok(Array.isArray(t['shadow-card'].$value) && t['shadow-card'].$value.length === 2) // A-05: layered → array, in order
+  assert.ok(t['shadow-card'].$value.every(validShadow), JSON.stringify(t['shadow-card'])) // A-05: every object has DTCG's required members
+  assert.deepEqual(t['shadow-card'].$value, [
+    { color: { colorSpace: 'srgb', components: [0, 0, 0], hex: '#000000', alpha: 0.08 }, offsetX: px(0), offsetY: px(1), blur: px(2), spread: px(0) },
+    { color: { colorSpace: 'srgb', components: [0.9059, 0.898, 0.8941], hex: '#e7e5e4' }, offsetX: px(0), offsetY: px(0), blur: px(0), spread: px(1), inset: true }, // A-05: the inset layer keeps inset: true
+  ])
+})
+
+test('A-05: transparent 0 0 0 0 layers are dropped, and a single layer is an object, not an array', () => {
+  const { t } = shadows()
+  assert.deepEqual(t['shadow-ring'], { $type: 'shadow', $value: { color: { colorSpace: 'srgb', components: [0, 0, 0], hex: '#000000', alpha: 0.08 }, offsetX: px(0), offsetY: px(0), blur: px(0), spread: px(1) } }) // A-05
+})
+
+test('A-05: a computed-order shadow (colour first, rem lengths) types too', () => {
+  const v = shadows().t['shadow-menu'].$value
+  assert.ok(v.every(validShadow))
+  assert.deepEqual(v[1].spread, { value: 0.0625, unit: 'rem' }) // A-05: rem kept as rem
+})
+
+test('F-05: a shadow DTCG cannot hold stays in the not-exported list, with the reason', () => {
+  const { t, r } = shadows()
+  assert.ok(!('shadow-glow' in t))
+  assert.match(r.out, /- --taste-shadow-glow: 0 0 1em var\(--taste-ink\) — a shadow DTCG 2025\.10 cannot hold/) // F-05: as before, named
+})
+
+test('A-05: a dark shadow override goes to tokens.dark.json as a shadow array', () => {
+  const d = json(join(shadows().d, 'tokens.dark.json')).taste
+  assert.deepEqual(Object.keys(d), ['shadow-card'])
+  assert.equal(d['shadow-card'].$type, 'shadow')
+  assert.ok(d['shadow-card'].$value.length === 2 && d['shadow-card'].$value.every(validShadow))
+  assert.equal(d['shadow-card'].$value[0].color.alpha, 0.5)
+})
+
+test('A-05: Tailwind gets --shadow-<name> in @theme inline, and a v4 build makes shadow-card from it', () => {
+  const { d } = shadows()
+  const css = readFileSync(join(d, 'tailwind.theme.css'), 'utf8')
+  for (const l of ['--shadow-card: var(--taste-shadow-card);', '--shadow-ring: var(--taste-shadow-ring);', '--shadow-menu: var(--taste-shadow-menu);']) assert.ok(css.includes(l), l) // A-05
+  assert.ok(!css.includes('--shadow-glow:'), 'an unexported value gets no theme variable')
+  const cli = join(ROOT, 'node_modules', '.bin', 'tailwindcss')
+  if (!existsSync(cli)) return assert.fail('Tailwind is a dev dependency: run npm install first')
+  mkdirSync(join(ROOT, '.tmp'), { recursive: true })
+  const w = mkdtempSync(join(ROOT, '.tmp', 'tw-'))
+  copyFileSync(join(d, 'tailwind.theme.css'), join(w, 'tailwind.theme.css'))
+  writeFileSync(join(w, 'page.html'), '<div class="shadow-card"></div>')
+  writeFileSync(join(w, 'in.css'), '@import "tailwindcss";\n@import "./tailwind.theme.css";\n@source "./page.html";\n')
+  const b = spawnSync(cli, ['-i', join(w, 'in.css'), '-o', join(w, 'out.css')], { cwd: w, encoding: 'utf8' })
+  assert.equal(b.status, 0, b.stderr)
+  assert.match(readFileSync(join(w, 'out.css'), 'utf8'), /\.shadow-card \{[^}]*var\(--taste-shadow-card\)/) // A-05: the utility follows the canvas variable
+})
