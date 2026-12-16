@@ -73,6 +73,10 @@
     <p class="muted">Proof: 199 automated tests, 198 pass, 1 opt-in test skipped (it opens a real window); typecheck clean. Built in three parallel tracks, merged on branch loop2.</p>
   </div>
   <div class="card">
+    <h3>🔨 1.2.1 guard fix: ready to merge (PR #2, 17 Dec)</h3>
+    <p>The walk guard no longer reports a false "the press was stopped" when an app acts on mouse-down. It reports layout changes, and lets typing into command palettes through. It is tighter than 1.2.0 in four places. Three security reviews were run; after the second, you chose to ship only the safe core. Suite: 316 of 317 pass, 1 skipped. Checked live on ClickUp. <a href="https://github.com/koushikeverything/deep-taste/pull/2">PR #2</a> waits for your merge.</p>
+  </div>
+  <div class="card">
     <h3>🚀 Published: version 1.2.0 is live (you merged it on 16 Dec)</h3>
     <p>A clean release, built the same way as 1.1.0: only the skill, its tests and the README go public. The process notes, spec and this tracker stay private. Tested again on exactly that tree: 312 of 313 pass, 1 opt-in skipped. Pull request: <a href="https://github.com/koushikeverything/deep-taste/pull/1">deep-taste#1</a>.</p>
     <p><b>Slip, fixed:</b> the private working branch was pushed to the public repo by mistake and deleted about 3 minutes later. It showed the project name "Nexus" and local file paths; no secrets. A saved rule now prevents it.</p>
@@ -115,7 +119,7 @@
   <div class="card"><p>Running now: the GitHub and ClickUp benchmark re-run on 1.2.0, to measure the font and icon fixes and how often the new guard would ask you. Next loop: websites (<code>/koushik-jr:define</code>).</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>Loop 2 complete: 8 of 8 stages. Published at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
+  <div class="card"><p>Loop 2 complete: 8 of 8 stages. 1.2.1 (guard fix) is shipped as PR #2 and waits for your merge. Published at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
 
   <h2>Command guide</h2>
   <table>
