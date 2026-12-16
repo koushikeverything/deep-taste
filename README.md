@@ -105,6 +105,16 @@ The agent runs these. You can too.
   a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
   the banner, and never click at all once you're signed in.
 
+## What's new in 1.2.1
+
+- **The guard says only what is true:** a click is judged once, before the page sees it, so an app
+  that acts on mouse-down no longer gets a false "the press was stopped". If a press is cut off
+  halfway, it says so and asks the agent to look.
+- **Search in command palettes:** typing into a command palette or header search no longer needs
+  your yes. Enter or Tab in it, which would pick a result, still does.
+- **Layout changes are reported:** when a view click or the phone layout changes something the app
+  remembers (a sidebar), the walk says so and leaves it for you.
+
 ## What's new in 1.2.0
 
 - **Website or app:** `classify` tells a marketing site from the app, and the agent asks which you

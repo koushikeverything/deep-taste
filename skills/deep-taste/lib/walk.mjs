@@ -218,6 +218,7 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
 const pageUrl = (c) => evaluate(c.send, 'location.href')
 
 export async function click(run, target, ok) {
+  let layoutNote = '' // 1.2.1 U6: printed after look, under its data line (it quotes page strings)
   await walkTab(
     run,
     async (c) => {
@@ -242,18 +243,33 @@ export async function click(run, target, ok) {
       await press(c, k, at, !!appr)
       const before = (await pageTargets(c.raw)).map((p) => p.targetId)
       const was = await evaluate(c.send, VIEW(k.n))
+      const shellWas = await evaluate(c.send, SHELL_STATE).catch(() => null)
       await mouseClick(c, at.x, at.y)
       const g = await evaluate(c.send, probe('clickGuard'))
-      if (g.blocked) throw new Error(`Not clicked: [${k.n}] ${lab(k.label)}: ${g.blocked}. The page changed between the check and the press; the press was stopped. Run look again.`)
+      // 1.2.1 U1: say "not clicked" only when no event of the press reached the page
+      if (g.blocked && !(g.passed || []).length) throw new Error(`Not clicked: [${k.n}] ${lab(k.label)}: ${g.blocked}. The page changed between the check and the press; no part of the press reached the page. Run look again.`)
+      if (g.blocked) {
+        await settle(c)
+        throw new Error(`Partly pressed: [${k.n}] ${lab(k.label)}: the ${g.passed.join(' and ')} reached it, then ${g.blocked}, and E stopped the rest of it. The page may already have acted on the ${g.passed[0]}. Run look again to see what changed, and tell the user if anything did.`)
+      }
       await settle(c)
+      const shellNote = shellWas ? shellDiff(shellWas, await evaluate(c.send, SHELL_STATE).catch(() => null)) : ''
       const moved = await followNewTab(c, before)
       const same = !moved && (await evaluate(c.send, VIEW(k.n)).catch(() => '')) === was
       const what = `[${k.n}] ${kind(k.kind)} ${lab(k.label)}`
       console.log(same ? `Clicked ${what}: no visible change (same address, open layers, page size and control state). The click may not have reached it: try another way in, such as its link with go.` : `Clicked ${what}.${moved}`)
+      if (shellNote) layoutNote = `⚠ The click changed the product's layout: ${shellNote}. Apps often remember this between visits. Tell the user; deep-taste has not clicked anything to change it back.`
     },
     { ok },
   )
-  if (!process.exitCode) await look(run, false)
+  let looked = false
+  try {
+    if (!process.exitCode) await look(run, false)
+    looked = !process.exitCode
+  } finally {
+    // printed even if look fails (check pass 2 P3), always under the data line (pass 3 P3-3)
+    if (layoutNote) console.log((looked ? '' : DATA_NOTE + '\n') + layoutNote)
+  }
 }
 
 /**
@@ -291,7 +307,9 @@ export async function type(run, n, text, enter, ok) {
       // its form (if any) does not POST. S18: a code binds the control, its item, the page, the text and --enter
       const post = await evaluate(c.send, `document.querySelector('[data-taste-ref="${k.n}"]')?.form?.method === 'post'`)
       const action = { cmd: 'type', label: k.label, sel: k.sel, url, ctx: k.ctx, extra: JSON.stringify([text, !!enter]) }
-      const why = !at.search
+      const why = at.searchCombo && !at.search
+        ? enter ? `${lab(k.label)} is a search list: Enter picks its active option (it may open, run or assign it).` : ''
+        : !at.search
         ? `${lab(k.label)} is not a search box: typing there may send or save it (a composer, a comment, an autosaving field).${enter ? ' And Enter may submit it.' : ''}`
         : enter && post
           ? `${lab(k.label)} is a search box in a form that posts: Enter would submit it.`
@@ -300,12 +318,12 @@ export async function type(run, n, text, enter, ok) {
       if (why && !appr) throw refusal(run, action, `${why} E types only into search boxes without the user's yes.`, ok)
       c.approve(action, appr)
       const approved = !!appr
-      if (approved && !at.search) {
+      if (approved && !at.search && !at.searchCombo) {
         // the approved field is clicked as a person would, with the same hit tests and press guard as click
         await press(c, k, at, true)
         await mouseClick(c, at.x, at.y)
         const g = await evaluate(c.send, probe('clickGuard'))
-        if (g.blocked) throw new Error(`Not typed: [${k.n}] ${lab(k.label)}: ${g.blocked}. Run look again.`)
+        if (g.blocked) throw new Error(`${(g.passed || []).length ? `Partly pressed: the ${g.passed.join(' and ')} reached it, then` : 'Not typed, and no part of the press reached the page:'} [${k.n}] ${lab(k.label)}: ${g.blocked}. Nothing was typed. Run look again.`)
         await sleep(150)
       }
       // S17: a search box is focused with focus(), never clicked
@@ -314,7 +332,7 @@ export async function type(run, n, text, enter, ok) {
       const f = await evaluate(c.send, probe('focusContext'))
       if (f.secret) throw new Error(secretRefusal(f.label || k.label))
       if (f.frame === 'cross-origin') throw new Error(`Not typed: focus moved into an embedded frame from another site (${lab(f.label)}). Run look again.`)
-      if (!approved && !f.search) throw new Error(`Not typed: focus moved from ${lab(k.label)} to ${lab(f.label || f.tag)}, which is not a search box. Run look again.`)
+      if (!approved && !f.search && !f.searchCombo) throw new Error(`Not typed: focus moved from ${lab(k.label)} to ${lab(f.label || f.tag)}, which is not a search box. Run look again.`)
       // U15b P3-3: the text may go only into this field (a capture beforeinput guard)
       await evaluate(c.send, probe('armType', k.n))
       await c.send('Input.insertText', { text })
@@ -392,7 +410,7 @@ export function canonKey(combo) {
  * S17: may this key be pressed without a code? Escape, Tab, Shift+Tab; / and ? off fields; Meta or
  * Control+K and +F; arrows and paging keys while focus is not on a toggle, option, select, slider or
  * field (arrows are fine in a search box). Pure.
- * @param {string} combo @param {{ editable?: boolean, keyed?: boolean, search?: boolean, frame?: string }} f focusContext
+ * @param {string} combo @param {{ editable?: boolean, keyed?: boolean, search?: boolean, frame?: string, active?: string, picks?: boolean }} f focusContext
  */
 export function freeKey(combo, f) {
   const parts = combo.split('+')
@@ -400,7 +418,8 @@ export function freeKey(combo, f) {
   const mods = parts.map((m) => m.toLowerCase()).map((m) => ({ cmd: 'meta', command: 'meta', ctrl: 'control', option: 'alt', mod: process.platform === 'darwin' ? 'meta' : 'control' })[m] || m)
   const only = (...ok) => mods.every((m) => ok.includes(m))
   if (/^(Escape|Esc)$/.test(name) && !mods.length) return true
-  if (name === 'Tab' && only('shift') && mods.length <= 1) return true
+  // check pass 1.2.1 P1-2: Tab may pick the active option of an open combobox or list: not free there
+  if (name === 'Tab' && only('shift') && mods.length <= 1) return !f.picks
   if (f.frame === 'cross-origin') return false
   if (name === '/' && !mods.length && !f.editable) return true
   if (name === '?' && only('shift') && !f.editable) return true
@@ -531,21 +550,57 @@ const OPEN_LAYERS = `[...new Set([...document.querySelectorAll('dialog[open], [r
 // R-11: buttons and links that would bring a collapsed shell back (open, expand or show the sidebar…)
 const RESTORERS = `[...document.querySelectorAll('button, a[href], [role=button], summary')].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && +cs.opacity !== 0 }).map((e) => ({ kind: e.getAttribute('role') || (e.tagName === 'A' ? 'link' : e.tagName.toLowerCase()), label: (e.getAttribute('aria-label') || e.innerText || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 60), expanded: e.getAttribute('aria-expanded'), controls: e.getAttribute('aria-controls') })).filter((k) => /\\b(open|expand|show|toggle|dock|pin|restore)\\b[^]*\\b(side ?bar|sidebar|menu|nav|navigation|panel|drawer)\\b|^(side ?bar|menu|navigation)$/i.test(k.label) || (k.expanded === 'false' && k.controls))`
 
+// 1.2.1 U6: the shell as a person sees it: visible landmarks outside main (kind, name, box) and the
+// sidebar, menu and panel toggles (label, aria-expanded), with the look number of each toggle
+const SHELL_STATE = `(() => { const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity !== 0 }; const name = (e) => (e.getAttribute('aria-label') || e.innerText || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 60); const land = [...document.querySelectorAll('nav, header, aside, [role=navigation], [role=banner], [role=complementary]')].filter((e) => vis(e) && !e.closest('main, [role=main]')).map((e) => { const r = e.getBoundingClientRect(); return { kind: e.getAttribute('role') || e.tagName.toLowerCase(), label: (e.getAttribute('aria-label') || '').slice(0, 40), box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] } }); const toggles = [...document.querySelectorAll('button, a[href], [role=button], summary')].filter((e) => vis(e) && !/^(menu|listbox|dialog|true|grid|tree)$/.test(e.getAttribute('aria-haspopup') || '') && /\\b(open|close|expand|collapse|show|hide|toggle|dock|undock|pin|unpin)\\b[^]*\\b(side ?bar|sidebar|nav|navigation|panel|drawer|tree|rail)\\b|^(side ?bar|sidebar|navigation)$/i.test(name(e))).map((e, i) => ({ key: e.getAttribute('aria-controls') || e.id || '#' + i, label: name(e), expanded: e.getAttribute('aria-expanded'), ref: e.getAttribute('data-taste-ref') })); return { land, toggles } })()`
+
+/**
+ * 1.2.1 U6: what changed in the shell between two SHELL_STATE readings, as one line ('' when nothing did).
+ * Layout toggles only (popup openers are left out), the clicked one included: a sidebar the app remembers
+ * is reported however it changed.
+ * @param {any} a @param {any} b
+ */
+function shellDiff(a, b) {
+  if (!a || !b) return ''
+  // check pass 1.2.1 P1-3: page strings go out through kind() and quote() (one line, capped); aria-expanded as true, false or none
+  const ex = (v) => (v === 'true' ? 'true' : v === 'false' ? 'false' : 'none')
+  const out = []
+  for (const t of a.toggles) {
+    const m = b.toggles.find((x) => x.key === t.key)
+    if (!m) continue
+    if (m.label !== t.label) out.push(`${quote(t.label, 60)} → ${quote(m.label, 60)}`)
+    else if (m.expanded !== t.expanded) out.push(`${quote(t.label, 60)} expanded ${ex(t.expanded)} → ${ex(m.expanded)}`)
+  }
+  const box = (x) => x.map((v) => Math.round(+v) || 0).slice(0, 4).join(',').replace(/^(\d+,\d+),/, '$1 ').replace(/,(\d+)$/, '×$1')
+  const left = [...b.land]
+  for (const l of a.land) {
+    const i = left.findIndex((x) => x.kind === l.kind && x.label === l.label)
+    const named = `${kind(l.kind)}${l.label ? ' ' + quote(l.label, 40) : ''}`
+    if (i < 0) { out.push(`${named} ${box(l.box)} → gone`); continue }
+    const [m] = left.splice(i, 1)
+    if (m.box.some((v, j) => Math.abs(v - l.box[j]) > 24)) out.push(`${named} ${box(l.box)} → ${box(m.box)}`)
+  }
+  for (const m of left) out.push(`${kind(m.kind)}${m.label ? ' ' + quote(m.label, 40) : ''} appeared at ${box(m.box)}`)
+  return out.join('; ')
+}
+
 /**
  * R-11, S15: compares the shell (nav, header, aside landmarks of elements.json) before the phone pass
  * with the page now, back at 1440, and names the control that would restore a change. Reports only:
  * it never clicks anything.
  * @param {Tab} c @param {any[]} before elements.json of the desktop snap @returns {Promise<string>}
  */
-async function shellChange(c, before) {
+async function shellChange(c, before, shellWas) {
   const shellOnly = (list) => list.filter((e) => /^(nav|header|aside)$/.test(e.kind) || /^(navigation|banner|complementary)$/.test(e.role))
   const was = shellOnly(before)
-  if (!was.length) return ''
-  const now = shellOnly(await evaluate(c.send, ELEMENTS))
+  // 1.2.1 U6: elements.json may hold no shell (the screen's content comes first, capped), so the live
+  // shell state before and after the phone pass is compared too: landmarks and sidebar toggles
+  const live = shellWas ? shellDiff(shellWas, await evaluate(c.send, SHELL_STATE).catch(() => null)) : ''
+  const now = was.length ? shellOnly(await evaluate(c.send, ELEMENTS)) : []
   const box = (b) => `${b[0]},${b[1]} ${b[2]}×${b[3]}`
-  const changes = []
+  const changes = live ? [live] : []
   const left = [...now]
-  for (const e of was) {
+  for (const e of live ? [] : was) {
     const i = left.findIndex((x) => x.kind === e.kind && x.label === e.label)
     if (i < 0) {
       changes.push(`${kind(e.kind)}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → gone`)
@@ -638,6 +693,7 @@ export async function snap(run, name, o) {
     const hovers = still ? [] : await hoverShots(c.send, dir)
     let phoneNote = ''
     if (o.phone) {
+      const shellWas = await evaluate(c.send, SHELL_STATE).catch(() => null)
       const { userAgent } = await c.raw('Browser.getVersion')
       await c.send('Emulation.setDeviceMetricsOverride', PHONE)
       await c.send('Emulation.setTouchEmulationEnabled', { enabled: true })
@@ -661,7 +717,7 @@ export async function snap(run, name, o) {
       await settle(c)
       // R-11, S15: did the phone pass leave the product changed at 1440 (a sidebar it remembers as
       // collapsed)? Report it and the control that would restore it; never click it.
-      phoneNote = await shellChange(c, elements)
+      phoneNote = await shellChange(c, elements, shellWas)
     }
     appendFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index, name, dir, url: digest.url, pattern: pattern(new URL(digest.url).pathname), title: digest.title, open: st.open, theme: themeRequested, note: o.note || null, viewport: [vp.w, vp.h], dpr: vp.dpr, still, themeRequested, themeApplied, at: new Date().toISOString() }) + '\n')
     // S3, S10: the digest values are page strings: one line each, capped, under the data line

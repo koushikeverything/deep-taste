@@ -124,7 +124,8 @@ export function refusal(run, action, why, ok) {
         ? `--ok ${quote(ok, 20)} is not an approval for this action (it was used, it expired, or it was given for another control, item or page). `
         : ''
   const target = action.label ? quote(action.label, 70) : clean(action.sel || action.url, 120)
-  const where = action.ctx ? `, in ${quote(action.ctx.split('\u0000')[0], 80)}` : ''
+  const row = action.ctx ? action.ctx.split('\u0000')[0] : '' // 1.2.1 U7: name the item only when there is one
+  const where = row ? `, in ${quote(row, 80)}` : ''
   return new Error(
     `${was}${why} Ask the user first, naming this exact action (${action.cmd} ${target}${where}). Only with their yes to it, run the same command again with --ok ${code} (once, within 10 minutes). Never ask for a blanket yes.\napprove: ${code}`,
   )
