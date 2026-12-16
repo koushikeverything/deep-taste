@@ -43,8 +43,8 @@
     <div class="st done">1<b>Idea</b></div>
     <div class="st done">2<b>Defined</b></div>
     <div class="st done">3<b>Designed</b></div>
-    <div class="st done now">4<b>Built</b></div>
-    <div class="st">5<b>Checked</b></div>
+    <div class="st done">4<b>Built</b></div>
+    <div class="st done now">5<b>Checked</b></div>
     <div class="st">6<b>Shipped</b></div>
     <div class="st">7<b>Published</b></div>
     <div class="st">8<b>Learned</b></div>
@@ -73,6 +73,13 @@
     <p class="muted">Proof: 199 automated tests, 198 pass, 1 opt-in test skipped (it opens a real window); typecheck clean. Built in three parallel tracks, merged on branch loop2.</p>
   </div>
   <div class="card">
+    <h3>✅ Checked: reviewed five times for safety, tested on GitHub and ClickUp</h3>
+    <p><b>Real products:</b> GitHub and ClickUp re-run in the hidden browser with your saved sign-ins. The measured match rose from 90 to 97 on GitHub and from 77 to 87 on ClickUp, every module from the help docs was covered, and deep-taste's window never came to the front. The blind judge's icon scores didn't rise. The two causes are fixed: the canvas named a font GitHub never loaded, and icons were recorded as black instead of their real colour.</p>
+    <p><b>Safety, decided with you:</b> three rounds of blocking risky buttons by name kept leaving gaps (a chat box with "search" in its name could send; Space could flip a setting). You chose to flip it: a walk now opens only view-only things, types only into search boxes, and everything else needs your yes, given as a one-time code for that one control. A final review closed the last gaps, including every page load and redirect.</p>
+    <p><b>Kept on your call:</b> an outside edit that lets <code>check</code> read modern <code>oklch()</code> colours (used by Tailwind v4), as its own commit with a test.</p>
+    <p class="muted">Proof: 313 automated tests, 312 pass, 0 fail, 1 opt-in test skipped; typecheck clean; routing tests 87 of 87 (two runs). Report: docs/checks/2026-12-14-loop2.md.</p>
+  </div>
+  <div class="card">
     <h3>Loop 1 (complete)</h3>
     <p>Dark mode and interaction states on one-page measuring, token files, a modular tested codebase, published as 1.1.0 at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>, and a saved lesson on routing tests.</p>
   </div>
@@ -90,18 +97,19 @@
   </table>
 
   <h2>Decisions waiting on you</h2>
-  <div class="card"><p>None right now. Settled: option 1 for the screen; open-licence fonts only; websites later.</p></div>
+  <div class="card"><p>None right now. Settled: option 1 for the screen; open-licence fonts only; websites later; the deny-by-default walk guard with one-time approval codes (2026-12-16); keep the oklch change.</p><p><b>Cost you accepted:</b> walks ask you more often for plain buttons such as Filter, sort toggles, and links labelled with write words (for example "Archived"). The next benchmark re-run will show how often.</p></div>
 
   <h2>What the system learned</h2>
   <div class="card">
     <p>🧠 Loop 1: routing tests must isolate the skill, allow enough steps, and block real tools. Enforced by <code>test/triggering/guard.mjs</code>.</p>
+    <p>🧠 Loop 2: a safety guard that decides from words gets beaten by words. After two failed rounds, switch to allow-only with approvals tied to one action, and check navigation where it happens. Enforced by <code>test/allowlist.test.mjs</code> (71 hostile cases through the real command line).</p>
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>Check (running now, no action needed): three independent reviewers, the routing tests (60 of 60 passed), and a re-run of the benchmark on GitHub and ClickUp in the hidden browser with your saved sign-ins. If a saved sign-in has expired, you'll be asked to sign in once in a small window.</p></div>
+  <div class="card"><p>Ship (running now, no action needed): final README, push the loop2 branch and open a pull request. Then it's yours to merge.</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>4 of 8 stages done for loop 2. Ahead: check (reviewer fixes plus the benchmark re-run, a few hours), then a pull request for you to merge.</p></div>
+  <div class="card"><p>5 of 8 stages done for loop 2. Ahead: the pull request (minutes), your merge, then an optional benchmark re-run to measure the font and icon fixes (about 30 minutes per product).</p></div>
 
   <h2>Command guide</h2>
   <table>

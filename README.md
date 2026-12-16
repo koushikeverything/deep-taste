@@ -101,8 +101,9 @@ The agent runs these. You can too.
 - **Bounded reading of docs and fonts.** `docs` makes GET requests only, to the product's own domain
   (plus a help URL you pass), within page, size and time limits. `fonts` downloads only from
   Fontsource and only open-licence files, into the canvas's `fonts/` folder.
-- **Consent banners.** `site` and `open` decline a consent banner when it has a decline button,
-  and otherwise hide it with CSS. They never accept, and never click anything outside the banner.
+- **Consent banners.** `site` and `open` decline a recognised cookie or consent banner when it has
+  a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
+  the banner, and never click at all once you're signed in.
 
 ## What's new in 1.2.0
 
@@ -116,6 +117,13 @@ The agent runs these. You can too.
   styles and open icon sets (`icons.json`), light and dark kept apart in the merge, and the
   persistent shell listed. `check --run` holds the canvas to the measurements, `fonts` brings the
   real open fonts, and layered shadows export as DTCG shadow arrays.
+- **Deny by default, one yes per action:** without your yes, a walk only opens view-only things
+  (same-site links, tabs, menus, panels) and types only into search boxes. Anything else is refused
+  with a one-time code tied to that control, and the agent asks you first. Every page load, redirects
+  included, is checked the same way.
+- **Fonts and icons as they really render:** type rows name the font the browser actually drew, and
+  icons record the colour they actually paint, per place (tab, rail, button, row). `check` also reads
+  `oklch()` and `oklab()` colours.
 - **Fixes from a five-product benchmark:** no false ⚠ on menus and sidebar toggles, `states` no
   longer crashes or loses numbering, the phone pass reports a desktop layout it changed, and `check`
   no longer flags system fonts, inline SVG or fitting pieces.
