@@ -44,8 +44,8 @@
     <div class="st done">2<b>Defined</b></div>
     <div class="st done">3<b>Designed</b></div>
     <div class="st done">4<b>Built</b></div>
-    <div class="st done now">5<b>Checked</b></div>
-    <div class="st">6<b>Shipped</b></div>
+    <div class="st done">5<b>Checked</b></div>
+    <div class="st done now">6<b>Shipped</b></div>
     <div class="st">7<b>Published</b></div>
     <div class="st">8<b>Learned</b></div>
   </div>
@@ -71,6 +71,11 @@
     <p><b>The benchmark's fixes:</b> every snap now at the same screen size; each element's exact size, font and padding saved; icon sizes, strokes and open icon sets recorded; light and dark kept apart; the sidebar and other always-there parts listed; the canvas checked against the measurements (a rule like "no radii above 13" next to a pill on every screen now fails); open-licence fonts downloaded and wired in; layered shadows exported as tokens. False "this might change data" warnings on menus and sidebar toggles are gone, and the phone pass now reports a sidebar it left collapsed instead of leaving it that way silently.</p>
     <p><b>Found and fixed on the way:</b> one-page measuring passed itself off as a normal desktop Chrome; it now shows the browser as it is. A rare start-up race that could break a run under load is fixed.</p>
     <p class="muted">Proof: 199 automated tests, 198 pass, 1 opt-in test skipped (it opens a real window); typecheck clean. Built in three parallel tracks, merged on branch loop2.</p>
+  </div>
+  <div class="card">
+    <h3>🚀 Shipped: version 1.2.0, waiting for your merge</h3>
+    <p>A clean release, built the same way as 1.1.0: only the skill, its tests and the README go public. The process notes, spec and this tracker stay private. Tested again on exactly that tree: 312 of 313 pass, 1 opt-in skipped. Pull request: <a href="https://github.com/koushikeverything/deep-taste/pull/1">deep-taste#1</a>.</p>
+    <p><b>Slip, fixed:</b> the private working branch was pushed to the public repo by mistake and deleted about 3 minutes later. It showed the project name "Nexus" and local file paths; no secrets. A saved rule now prevents it.</p>
   </div>
   <div class="card">
     <h3>✅ Checked: reviewed five times for safety, tested on GitHub and ClickUp</h3>
@@ -106,10 +111,10 @@
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>Ship (running now, no action needed): final README, push the loop2 branch and open a pull request. Then it's yours to merge.</p></div>
+  <div class="card"><p><b>Yours:</b> review and merge <a href="https://github.com/koushikeverything/deep-taste/pull/1">deep-taste#1</a>. Optional after that: re-run the GitHub and ClickUp benchmark (about 30 minutes each) to measure the font and icon fixes and how often the new guard asks you.</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>5 of 8 stages done for loop 2. Ahead: the pull request (minutes), your merge, then an optional benchmark re-run to measure the font and icon fixes (about 30 minutes per product).</p></div>
+  <div class="card"><p>6 of 8 stages done for loop 2. Ahead: your merge (publishes 1.2.0), then saving the lessons.</p></div>
 
   <h2>Command guide</h2>
   <table>
