@@ -74,7 +74,7 @@ export function rgba(v) {
   if (m) {
     const L = m[3] ? +m[2] / 100 : +m[2], x = m[5] ? (+m[4] / 100) * 0.4 : +m[4], y = +m[6]
     const [A, B] = m[1] === 'oklab' ? [x, y] : [x * Math.cos((y * Math.PI) / 180), x * Math.sin((y * Math.PI) / 180)]
-    return [...oklabToRgb(L, A, B), m[7] === undefined ? 1 : m[8] ? +m[7] / 100 : +m[7]]
+    return /** @type {RGBA} */ ([...oklabToRgb(L, A, B), m[7] === undefined ? 1 : m[8] ? +m[7] / 100 : +m[7]])
   }
   const c = color(s)
   if (!c || c.colorSpace !== 'srgb') return null
