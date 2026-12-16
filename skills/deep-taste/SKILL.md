@@ -93,7 +93,11 @@ they exist. The full walk, its ground rules and every command are in
    `E login R` waits, then switches back to hidden. The user keeps their screen.
 3. **Walk module by module, read-only.** `E look`, `E click`, `E snap`, `E states`; `E docs R
    --search` for an unfamiliar screen. Every snap is 1440×900 at 1× and writes the digest,
-   `elements.json` and `icons.json`.
+   `elements.json` and `icons.json`. `E` presses only links, tabs, menu openers and a dialog's
+   Close, and types only into search boxes; `E look` marks everything else ⚠. A refused action
+   prints `approve: <code>`. Ask the user, naming the control and what it would do; only on their
+   yes, run the same command with `--ok <code>`. A code passes that one action once. Never ask for
+   a blanket yes.
 4. **Coverage gate.** `E coverage R` every 15 snaps: modules done, left, %. Done when every row is
    visited, `same as`, or skipped with a reason.
 5. **Merge.** `E merge R` → `R/app-digest.md`, split Light / Dark, with "Dark only", "Persistent

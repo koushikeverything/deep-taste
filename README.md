@@ -88,10 +88,16 @@ The agent runs these. You can too.
   in, and closes when you're in. Nothing brings a window to the front. It never hides that it is
   automated and never solves a challenge: if a product blocks hidden browsers, it falls back to a
   window at the side and says so.
-- **Read-only in your product.** `explore.mjs` refuses controls that look like writes (delete, send,
-  publish, pay, invite…) unless you approve that one action. Controls that only change the view
-  (search, menus, sidebar toggles, tabs) are allowed. It never types into password, code or card
-  fields.
+- **Read-only in your product, deny by default.** `explore.mjs` clicks only links within the site,
+  tabs, menu and panel openers (menus, sidebar toggles, popups) and a dialog's Close. It types only
+  into search boxes, and presses only Escape, Tab, `/`, `?`, ⌘K, ⌘F and scrolling keys. Every other
+  action is refused with a one-time code, and the agent asks you first, naming the control.
+- **One yes, one action.** A code works for that command, on that control and page, once, within
+  10 minutes. A bare `--ok`, a reused code or a code for another control is refused. The agent
+  still relays the code, so this stops blanket and reused approvals, not an agent that ignores its
+  instructions.
+- **Never your secrets.** It never types into password, code or card fields, nor into any field on
+  a sign-in page.
 - **Bounded reading of docs and fonts.** `docs` makes GET requests only, to the product's own domain
   (plus a help URL you pass), within page, size and time limits. `fonts` downloads only from
   Fontsource and only open-licence files, into the canvas's `fonts/` folder.
