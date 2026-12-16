@@ -182,6 +182,8 @@ describe('S17 / S18: allowlist.html through explore.mjs, one row per action', { 
       const r = await explore(['scroll', run, how], env)
       assert.equal(r.code, 0, r.err) // scroll is a measurement step: it still scrolls
     }
+    const down = await explore(['scroll', run, 'down'], env)
+    assert.match(down.out, /scrolled [1-9]\d* of/) // the page did scroll (after any key, through the fallback)
     const v = await explore(['look', run], env)
     assert.equal(counts(v.out).w, 0) // pass 4 P3: the field was blurred first, so the wheel changed nothing
   })

@@ -377,7 +377,12 @@ export async function scroll(run, how = 'down', inN) {
     // pass 4 P3: a wheel over a focused number field or slider changes its value: blur it first
     // (focus is a view state; the value stays the user's)
     await evaluate(c.send, `(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; if (a && a.matches && a.matches('input[type=number], input[type=range], select, [role=slider], [role=spinbutton]')) a.blur() })()`)
-    await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy })
+    // Headless Chrome stops acknowledging wheel events once any key has been sent through CDP (seen
+    // with Escape, ArrowDown and PageDown, before U15 too): wait at most 3 s for the wheel, and if it
+    // never came, scroll the scrollable box under that point (or the page) by the same amount
+    const wheeled = await timeout(c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy }).then(() => true, () => false), 3000)
+    if (!wheeled)
+      await evaluate(c.send, `(() => { let e = document.elementFromPoint(${x}, ${y}); while (e && e !== document.documentElement) { const cs = getComputedStyle(e); if (/(auto|scroll)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight) break; e = e.parentElement } (e && e !== document.documentElement ? e : window).scrollBy(0, ${dy}) })()`)
     await settle(c, 3000)
     console.log(`Scrolled ${how}.`)
   })
