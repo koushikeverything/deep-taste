@@ -13,10 +13,10 @@ import { join } from 'node:path'
 import { evaluate, markRendered, screenshot, sleep, timeout } from './chrome.mjs'
 import { DATA_NOTE, clean, cssShow, digestMarkdown, kind, quote } from './digest-format.mjs'
 import { DIGEST, SETTLE, load, probe } from './page.mjs'
-import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, saveSession, settle, withTab } from './session.mjs'
+import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, readSession, saveSession, settle, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
 import { goCheck, readRefs } from './urlguard.mjs'
-import { consume, refusal } from './approve.mjs'
+import { consume, pageKey, refusal } from './approve.mjs'
 
 /** @typedef {import('./session.mjs').Tab} Tab */
 
@@ -82,6 +82,51 @@ export const pattern = (path) =>
     )
     .join('/') || '/'
 
+/**
+ * U15b P2-2: withTab for walk commands, with the navigation guard of lib/session.mjs (not in the
+ * sign-in window). A main-frame navigation goes through only if goCheck passes it or this command's
+ * approval names its URL. A blocked one ends the command: commands that take --ok refuse with a code
+ * for the same action, carrying the blocked URLs (navs), so that code lets the same command open them.
+ * c.approve(action, approval) records the command's action and what its code allowed.
+ * @template T @param {string} run @param {(c: Tab & { approve: (a: any, appr?: any) => void, allowNav: (u: string) => void }) => Promise<T>} fn @param {{ ok?: unknown }} [o]
+ */
+async function walkTab(run, fn, { ok = undefined } = {}) {
+  const allowed = new Set()
+  /** @type {{ allow: (u: string) => boolean, blocked: string[] }} */
+  const nav = { blocked: [], allow: (u) => allowed.has(pageKey(u)) || !goCheck(u, Object.values(readRefs(run))).refuse }
+  /** @type {any} */
+  let action = null
+  const guard = readSession(run).mode !== 'visible-signin'
+  let failed = null
+  let r
+  try {
+    r = await withTab(
+      run,
+      (c) =>
+        fn(
+          Object.assign(c, {
+            approve: (/** @type {any} */ a, /** @type {any} */ appr) => {
+              action = a
+              for (const u of appr?.navs ?? []) allowed.add(pageKey(u))
+            },
+            allowNav: (/** @type {string} */ u) => allowed.add(pageKey(u)),
+          }),
+        ),
+      guard ? { nav } : {},
+    )
+  } catch (e) {
+    failed = e
+  }
+  if (nav.blocked.length) {
+    const urls = [...new Set(nav.blocked)]
+    const why = `Blocked navigation to ${urls.map((u) => quote(u, 200)).join(', ')}: ${goCheck(urls[0], Object.values(readRefs(run))).why || 'its address is not one the walk may open.'} Nothing was requested.`
+    if (action) throw refusal(run, { ...action, navs: urls }, why, ok)
+    throw new Error(`${why} This command takes no approval: tell the user what tried to open.`)
+  }
+  if (failed) throw failed
+  return /** @type {T} */ (r)
+}
+
 async function mouseClick(c, x, y) {
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
   await sleep(80)
@@ -103,7 +148,7 @@ async function followNewTab(c, before) {
 }
 
 export async function look(run, all) {
-  await withTab(run, async (c) => {
+  await walkTab(run, async (c) => {
     const { st, login } = await pageState(c)
     const full = all ? await evaluate(c.send, probe('controls', true)) : st
     await evaluate(c.send, probe('overlay', full.list))
@@ -137,8 +182,13 @@ const absolute = (href, base) => {
   }
 }
 /** @param {string} run @param {{ n: number, sel: string, label: string, href?: string, writes?: boolean }[]} list @param {string} [base] */
-const saveRefs = (run, list, base = '') =>
-  writeFileSync(join(run, 'refs.json'), JSON.stringify(Object.fromEntries(list.map((k) => [k.n, { sel: k.sel, label: k.label, ...(k.href ? { href: absolute(k.href, base) } : {}), writes: !!k.writes }]))))
+const saveRefs = (run, list, base = '') => {
+  // U15b P1-2: a link to this same page (href "#", "" or "#frag") keeps no href here: its ⚠ is about
+  // its script, and goCheck compares without the hash, so it would flag every link to this page
+  /** @param {string} h */
+  const here = (h) => !!base && h.replace(/#.*$/, '') === String(base).replace(/#.*$/, '')
+  writeFileSync(join(run, 'refs.json'), JSON.stringify(Object.fromEntries(list.map((k) => { const h = k.href ? absolute(k.href, base) : ''; return [k.n, { sel: k.sel, label: k.label, ...(h && !here(h) ? { href: h } : {}), writes: !!k.writes }] }))))
+}
 async function pickControl(c, target) {
   let k
   if (/^\d+$/.test(String(target))) {
@@ -168,85 +218,123 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
 const pageUrl = (c) => evaluate(c.send, 'location.href')
 
 export async function click(run, target, ok) {
-  await withTab(run, async (c) => {
-    const k = await pickControl(c, target)
-    if (k.secret) throw new Error(secretRefusal(k.label)) // S1: a 🔒 field is not clicked, so nothing is focused for a key to type into
-    const at = await evaluate(c.send, probe('refInfo', k.n))
-    await sleep(250)
-    const url = await pageUrl(c)
-    // S17: view-only, or the user's code for this one click (S18)
-    let why = k.why ? `${lab(k.label)} is ${k.why}` : ''
-    if (!why && k.href) {
-      // the whole address, not look's shortened one
-      const a = await evaluate(c.send, `document.querySelector('[data-taste-ref="${k.n}"]')?.href || ''`)
-      const g = a ? goCheck(a, Object.values(readRefs(run))) : { refuse: 'scheme', why: 'its address is not a URL.' }
-      if (g.refuse) why = `${lab(k.label)} is a link, and ${g.why}`
-    }
-    const action = { cmd: 'click', label: k.label, sel: k.sel, url }
-    if (why && !consume(run, ok, action)) throw refusal(run, action, `${why}: E presses only view-only controls (links, tabs, menu openers, a dialog's close) without the user's yes.`, ok)
-    // S17: the element at the click point must be this control (a stale number or a covering layer
-    // would send the click to something else); never a code's business: look again instead
-    const hit = await evaluate(c.send, probe('hitCheck', k.n, at.x, at.y))
-    if (!hit.ok) throw new Error(`Not clicked: [${k.n}] ${lab(k.label)}: ${hit.why}. Run look again and use the number it gives now.`)
-    const before = (await pageTargets(c.raw)).map((p) => p.targetId)
-    const was = await evaluate(c.send, VIEW(k.n))
-    await mouseClick(c, at.x, at.y)
-    await settle(c)
-    const moved = await followNewTab(c, before)
-    const same = !moved && (await evaluate(c.send, VIEW(k.n)).catch(() => '')) === was
-    const what = `[${k.n}] ${kind(k.kind)} ${lab(k.label)}`
-    console.log(same ? `Clicked ${what}: no visible change (same address, open layers, page size and control state). The click may not have reached it: try another way in, such as its link with go.` : `Clicked ${what}.${moved}`)
-  })
+  await walkTab(
+    run,
+    async (c) => {
+      const k = await pickControl(c, target)
+      if (k.secret) throw new Error(secretRefusal(k.label)) // S1: a 🔒 field is not clicked, so nothing is focused for a key to type into
+      const at = await evaluate(c.send, probe('refInfo', k.n))
+      await sleep(250)
+      const url = await pageUrl(c)
+      // S17: view-only, or the user's code for this one click (S18)
+      let why = k.why ? `${lab(k.label)} is ${k.why}` : ''
+      // U15b P1-2: every <a href> runs goCheck on its live, whole address (not look's shortened one)
+      const href = await evaluate(c.send, `(() => { const e = document.querySelector('[data-taste-ref="${k.n}"]'); return e && e.tagName === 'A' && e.hasAttribute('href') ? e.href : null })()`)
+      if (!why && href !== null) {
+        const g = href ? goCheck(href, Object.values(readRefs(run))) : { refuse: 'scheme', why: 'its address is not a URL.' }
+        if (g.refuse) why = `${lab(k.label)} is a link, and ${g.why}`
+      }
+      // S18, U15b P2-6: the code binds the control's item (its row's text and its markup's hash)
+      const action = { cmd: 'click', label: k.label, sel: k.sel, url, ctx: k.ctx }
+      const appr = why || typeof ok === 'string' ? consume(run, ok, action) : null
+      if (why && !appr) throw refusal(run, action, `${why}: E presses only view-only controls (links, tabs, menu openers, a dialog's close) without the user's yes.`, ok)
+      c.approve(action, appr)
+      await press(c, k, at, !!appr)
+      const before = (await pageTargets(c.raw)).map((p) => p.targetId)
+      const was = await evaluate(c.send, VIEW(k.n))
+      await mouseClick(c, at.x, at.y)
+      const g = await evaluate(c.send, probe('clickGuard'))
+      if (g.blocked) throw new Error(`Not clicked: [${k.n}] ${lab(k.label)}: ${g.blocked}. The page changed between the check and the press; the press was stopped. Run look again.`)
+      await settle(c)
+      const moved = await followNewTab(c, before)
+      const same = !moved && (await evaluate(c.send, VIEW(k.n)).catch(() => '')) === was
+      const what = `[${k.n}] ${kind(k.kind)} ${lab(k.label)}`
+      console.log(same ? `Clicked ${what}: no visible change (same address, open layers, page size and control state). The click may not have reached it: try another way in, such as its link with go.` : `Clicked ${what}.${moved}`)
+    },
+    { ok },
+  )
   if (!process.exitCode) await look(run, false)
+}
+
+/**
+ * S17, U15b P1-1 / P2-1: right before a press, the control under the point must be this one (hit test),
+ * the mouse moves there, the hit test runs again (hover may reveal a layer), and a one-shot capture
+ * listener checks the target again at pointerdown, mousedown, mouseup and click.
+ * @param {Tab} c @param {any} k @param {{ x: number, y: number }} at @param {boolean} approved
+ */
+async function press(c, k, at, approved) {
+  const hit = async () => {
+    const h = await evaluate(c.send, probe('hitCheck', k.n, at.x, at.y))
+    if (!h.ok) throw new Error(`Not clicked: [${k.n}] ${lab(k.label)}: ${h.why}. Run look again and use the number it gives now.`)
+  }
+  await hit()
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })
+  await sleep(250)
+  await hit()
+  await evaluate(c.send, probe('armClick', k.n, approved))
 }
 
 export async function type(run, n, text, enter, ok) {
   // S17: no control characters in the text (a newline or carriage return would press Enter); --enter is the way
   if (CONTROL_CHARS.test(text)) throw new Error('The text holds a control character (a newline, carriage return or tab, for example). Type plain text; use --enter to press Enter. Nothing was typed.')
-  await withTab(run, async (c) => {
-    // S9: nothing is typed on a sign-in page, whichever field; S1: nor into a 🔒 field anywhere
-    const wall = await evaluate(c.send, probe('loginState'))
-    if (wall.wall) throw new Error(wallRefusal(wall))
-    const k = await pickControl(c, n)
-    if (k.secret) throw new Error(secretRefusal(k.label))
-    const at = await evaluate(c.send, probe('refInfo', k.n))
-    const url = await pageUrl(c)
-    // S17: without a code, only a search box (by structure) takes text; S18: a code binds the control,
-    // the page, the text and --enter
-    const action = { cmd: 'type', label: k.label, sel: k.sel, url, extra: JSON.stringify([text, !!enter]) }
-    let approved = false
-    if (!at.search) {
-      if (!consume(run, ok, action)) throw refusal(run, action, `${lab(k.label)} is not a search box: typing there may send or save it (a composer, a comment, an autosaving field).${enter ? ' And Enter may submit it.' : ''} E types only into search boxes without the user's yes.`, ok)
-      approved = true
-    }
-    if (approved) {
-      // the approved field is clicked as a person would, after the same hit test as click
-      const hit = await evaluate(c.send, probe('hitCheck', k.n, at.x, at.y))
-      if (!hit.ok) throw new Error(`Not typed: [${k.n}] ${lab(k.label)}: ${hit.why}. Run look again and use the number it gives now.`)
-      await mouseClick(c, at.x, at.y)
-      await sleep(150)
-    }
-    // S17: a search box is focused with focus(), never clicked
-    await evaluate(c.send, `(() => { const el = document.querySelector('[data-taste-ref="${k.n}"]'); el.focus(); if (el.select) el.select(); else document.execCommand('selectAll') })()`)
-    // P2-1: what has focus now, through shadow roots and frames, right before the text goes in
-    const f = await evaluate(c.send, probe('focusContext'))
-    if (f.secret) throw new Error(secretRefusal(f.label || k.label))
-    if (f.frame === 'cross-origin') throw new Error(`Not typed: focus moved into an embedded frame from another site (${lab(f.label)}). Run look again.`)
-    if (!approved && !f.search) throw new Error(`Not typed: focus moved from ${lab(k.label)} to ${lab(f.label || f.tag)}, which is not a search box. Run look again.`)
-    await c.send('Input.insertText', { text })
-    if (enter) {
-      await sleep(200)
-      // S17: Enter in a search box only while no suggestion is active (Enter would pick it)
-      const g = await evaluate(c.send, probe('focusContext'))
-      if (!approved && (!g.search || g.active)) {
-        await settle(c)
-        throw new Error(`Typed into [${k.n}] ${lab(k.label)}, but did not press Enter: ${g.active ? 'a suggestion is active, and Enter would pick it' : 'focus is no longer in the search box'}. Press Escape, then look.`)
+  await walkTab(
+    run,
+    async (c) => {
+      // S9: nothing is typed on a sign-in page, whichever field; S1: nor into a 🔒 field anywhere
+      const wall = await evaluate(c.send, probe('loginState'))
+      if (wall.wall) throw new Error(wallRefusal(wall))
+      const k = await pickControl(c, n)
+      if (k.secret) throw new Error(secretRefusal(k.label))
+      const at = await evaluate(c.send, probe('refInfo', k.n))
+      const url = await pageUrl(c)
+      // S17: without a code, only a search box (by structure) takes text; U15b P3-3: and Enter only when
+      // its form (if any) does not POST. S18: a code binds the control, its item, the page, the text and --enter
+      const post = await evaluate(c.send, `document.querySelector('[data-taste-ref="${k.n}"]')?.form?.method === 'post'`)
+      const action = { cmd: 'type', label: k.label, sel: k.sel, url, ctx: k.ctx, extra: JSON.stringify([text, !!enter]) }
+      const why = !at.search
+        ? `${lab(k.label)} is not a search box: typing there may send or save it (a composer, a comment, an autosaving field).${enter ? ' And Enter may submit it.' : ''}`
+        : enter && post
+          ? `${lab(k.label)} is a search box in a form that posts: Enter would submit it.`
+          : ''
+      const appr = why || typeof ok === 'string' ? consume(run, ok, action) : null
+      if (why && !appr) throw refusal(run, action, `${why} E types only into search boxes without the user's yes.`, ok)
+      c.approve(action, appr)
+      const approved = !!appr
+      if (approved && !at.search) {
+        // the approved field is clicked as a person would, with the same hit tests and press guard as click
+        await press(c, k, at, true)
+        await mouseClick(c, at.x, at.y)
+        const g = await evaluate(c.send, probe('clickGuard'))
+        if (g.blocked) throw new Error(`Not typed: [${k.n}] ${lab(k.label)}: ${g.blocked}. Run look again.`)
+        await sleep(150)
       }
-      await pressKey(c, 'Enter')
-    }
-    await settle(c)
-    console.log(`Typed into [${k.n}] ${lab(k.label)}${enter ? ' and pressed Enter' : ''}.`)
-  })
+      // S17: a search box is focused with focus(), never clicked
+      await evaluate(c.send, `(() => { const el = document.querySelector('[data-taste-ref="${k.n}"]'); el.focus(); if (el.select) el.select(); else document.execCommand('selectAll') })()`)
+      // P2-1: what has focus now, through shadow roots and frames, right before the text goes in
+      const f = await evaluate(c.send, probe('focusContext'))
+      if (f.secret) throw new Error(secretRefusal(f.label || k.label))
+      if (f.frame === 'cross-origin') throw new Error(`Not typed: focus moved into an embedded frame from another site (${lab(f.label)}). Run look again.`)
+      if (!approved && !f.search) throw new Error(`Not typed: focus moved from ${lab(k.label)} to ${lab(f.label || f.tag)}, which is not a search box. Run look again.`)
+      // U15b P3-3: the text may go only into this field (a capture beforeinput guard)
+      await evaluate(c.send, probe('armType', k.n))
+      await c.send('Input.insertText', { text })
+      const tg = await evaluate(c.send, probe('typeGuard'))
+      if (tg.blocked) throw new Error(`Not typed: [${k.n}] ${lab(k.label)}: ${tg.blocked}; the input was stopped. Run look again.`)
+      if (enter) {
+        await sleep(200)
+        // S17: Enter in a search box only while no suggestion is active (Enter would pick it)
+        const g = await evaluate(c.send, probe('focusContext'))
+        if (!approved && (!g.search || g.active || g.postForm)) {
+          await settle(c)
+          throw new Error(`Typed into [${k.n}] ${lab(k.label)}, but did not press Enter: ${g.active ? 'a suggestion is active, and Enter would pick it' : g.postForm ? 'its form posts' : 'focus is no longer in the search box'}. Press Escape, then look.`)
+        }
+        await pressKey(c, 'Enter')
+      }
+      await settle(c)
+      console.log(`Typed into [${k.n}] ${lab(k.label)}${enter ? ' and pressed Enter' : ''}.`)
+    },
+    { ok },
+  )
   await look(run, false)
 }
 
@@ -316,15 +404,17 @@ export function freeKey(combo, f) {
   if (f.frame === 'cross-origin') return false
   if (name === '/' && !mods.length && !f.editable) return true
   if (name === '?' && only('shift') && !f.editable) return true
-  if (/^[kf]$/i.test(name) && mods.length === 1 && (mods[0] === 'meta' || mods[0] === 'control')) return true
+  // U15b P3-4: not in a composer or other field (an editor may bind them), only off fields or in search
+  if (/^[kf]$/i.test(name) && mods.length === 1 && (mods[0] === 'meta' || mods[0] === 'control') && (!f.editable || f.search)) return true
   if (!mods.length && /^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Up|Down|Left|Right|PageUp|PageDown|Home|End)$/.test(name) && !f.keyed && (!f.editable || (f.search && ARROW.test(name)))) return true
   return false
 }
 
 export async function key(run, combo, ok) {
   if (CONTROL_CHARS.test(combo)) throw new Error('The key holds a control character. Name the key instead (Enter, Tab, Escape…). Nothing was pressed.') // S17
-  await withTab(run, async (c) => {
+  await walkTab(run, async (c) => {
     const f = await evaluate(c.send, probe('focusContext'))
+    const url = await pageUrl(c)
     const name = combo.split('+').pop() || ''
     // S1: a focused 🔒 field (or a payment frame) takes no characters, Space, Enter, Backspace or
     // Delete, code or not; S9: nor does any field on a sign-in page
@@ -336,8 +426,10 @@ export async function key(run, combo, ok) {
     // label) is not free (R-11).
     const want = canonKey(combo)
     const owner = (await evaluate(c.send, probe('controls', true))).list.find((k) => k.verb && (k.keys || []).includes(want))
-    if (owner || !freeKey(combo, f)) {
-      const action = { cmd: 'key', label: owner ? owner.label : f.label || '', sel: f.sel || '', url: await pageUrl(c), extra: want + (owner ? ' ' + owner.sel : '') }
+    const action = { cmd: 'key', label: owner ? owner.label : f.label || '', sel: f.sel || '', url, extra: want + (owner ? ' ' + owner.sel : '') }
+    const free = !owner && freeKey(combo, f)
+    const appr = !free || typeof ok === 'string' ? consume(run, ok, action) : null
+    if (!free && !appr) {
       const where = owner
         ? `is the shortcut of ${lab(owner.label)}, which is not view-only, and`
         : f.frame === 'cross-origin'
@@ -345,19 +437,22 @@ export async function key(run, combo, ok) {
           : f.label || f.tag
             ? `on ${lab(f.label || f.tag)}`
             : 'with nothing focused'
-      if (!consume(run, ok, action))
-        throw refusal(run, action, `${quote(combo, 30)} ${where} may change something (send, submit, pick, toggle or run a shortcut). Without the user's yes E presses only Escape, Tab, Shift+Tab, / and ?, Meta or Control+K and +F, and arrows or paging keys off fields and toggles.`, ok)
+      throw refusal(run, action, `${quote(combo, 30)} ${where} may change something (send, submit, pick, toggle or run a shortcut). Without the user's yes E presses only Escape, Tab, Shift+Tab, / and ?, Meta or Control+K and +F off fields, and arrows or paging keys off fields and toggles.`, ok)
     }
+    c.approve(action, appr)
+    // U15b P3-4: focus is read again right before the key goes in; if it moved, nothing is pressed
+    const g = await evaluate(c.send, probe('focusContext'))
+    if (g.sel !== f.sel || g.label !== f.label || g.frame !== f.frame || (free && !freeKey(combo, g))) throw new Error(`Not pressed: focus moved from ${lab(f.label || f.tag || 'the page')} to ${lab(g.label || g.tag || 'the page')} before ${quote(combo, 30)} went in. Run look again.`)
     const before = (await pageTargets(c.raw)).map((p) => p.targetId)
     await pressKey(c, combo)
     await settle(c)
     console.log(`Pressed ${combo}.` + (await followNewTab(c, before)))
-  })
+  }, { ok })
   await look(run, false)
 }
 
 export async function hover(run, n) {
-  await withTab(run, async (c) => {
+  await walkTab(run, async (c) => {
     const k = await pickControl(c, n)
     const at = await evaluate(c.send, probe('refInfo', k.n))
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })
@@ -368,7 +463,7 @@ export async function hover(run, n) {
 }
 
 export async function scroll(run, how = 'down', inN) {
-  await withTab(run, async (c) => {
+  await walkTab(run, async (c) => {
     let x, y
     if (inN) ({ x, y } = await evaluate(c.send, probe('refInfo', (await pickControl(c, inN)).n)))
     else ({ x, y } = await evaluate(c.send, '({ x: innerWidth / 2, y: innerHeight / 2 })'))
@@ -390,7 +485,7 @@ export async function scroll(run, how = 'down', inN) {
 }
 
 export async function go(run, where, ok) {
-  await withTab(run, async (c) => {
+  await walkTab(run, async (c) => {
     // S17: reload, back and forward pass goCheck too (a history entry may be a write URL), as go does;
     // S18: a refused one needs the user's code for that URL
     /** @param {string} url @param {string} what */
@@ -398,7 +493,10 @@ export async function go(run, where, ok) {
       const g = goCheck(url, Object.values(readRefs(run)))
       if (g.refuse === 'scheme') throw new Error(g.why)
       const action = { cmd: `go ${what}`, label: '', sel: '', url }
-      if (g.refuse && !consume(run, ok, action)) throw refusal(run, action, `${g.why} Never go to the link of a control look flagged ⚠ to get around the guard.`, ok)
+      const appr = g.refuse || typeof ok === 'string' ? consume(run, ok, action) : null
+      if (g.refuse && !appr) throw refusal(run, action, `${g.why} Never go to the link of a control look flagged ⚠ to get around the guard.`, ok)
+      c.approve(action, appr)
+      if (appr) c.allowNav(url) // U15b P2-2: the code was for exactly this URL
     }
     if (where === 'reload') {
       check(await pageUrl(c), 'reload')
@@ -420,9 +518,11 @@ export async function go(run, where, ok) {
         url = new URL(where, c.s.startUrl).href
       } catch {}
       check(url, 'to')
-      await navigate(c, url)
+      await navigate(c, url).catch((e) => {
+        if (!c.nav?.blocked.length) throw e // a blocked redirect hop is reported by walkTab, with a code
+      })
     }
-  })
+  }, { ok })
   await look(run, false)
 }
 
@@ -470,10 +570,16 @@ export async function snap(run, name, o) {
   const index = readdirSync(root).filter((d) => /^\d+-/.test(d)).length + 1
   const dir = join(root, `${String(index).padStart(2, '0')}-${slug(name)}`)
   mkdirSync(dir, { recursive: true })
-  await withTab(run, async (c) => {
+  await walkTab(run, async (c) => {
     const wall = await evaluate(c.send, probe('loginState'))
     if (/identity provider|refused/.test(wall.signals.join(' '))) throw new Error(`This is the identity provider's page (${clean(new URL(wall.url).hostname, 100)}), not the product: nothing to snap here. Wait for the user to finish signing in, then run: login <run>`)
     if (wall.wall && c.s.mode === 'headless') throw new Error(hiddenWall(wall))
+    if (o.phone) {
+      // U15b P2-2: the phone pass reloads the page: only an address goCheck passes (the navigation
+      // guard would block the reload too). Checked before anything is snapped.
+      const g = goCheck(await evaluate(c.send, 'location.href'), Object.values(readRefs(run)))
+      if (g.refuse) throw new Error(`snap --phone reloads the page, and ${g.why} Nothing was snapped. Go to a page whose address says nothing about writing, or snap without --phone.`)
+    }
     const st = { open: await evaluate(c.send, OPEN_LAYERS) } // read without renumbering look's controls (R-12)
     const still = !!(o.still || st.open.length > 0)
     const themeRequested = o.theme || null
@@ -588,7 +694,7 @@ const styleDiff = (a, b) => (a && b ? STYLE_KEYS.filter((p) => !p.startsWith('tr
 
 export async function states(run, n, name) {
   const dir = join(run, 'states', slug(name || `control-${n}`))
-  await withTab(run, async (c) => {
+  await walkTab(run, async (c) => {
     await c.send('Emulation.setDeviceMetricsOverride', DESKTOP) // R-02: even in the sign-in window
     if (c.s.mode === 'headless') {
       const wall = await evaluate(c.send, probe('loginState'))
@@ -694,7 +800,7 @@ export async function states(run, n, name) {
 
 export async function links(run) {
   const snapped = new Set(existsSync(join(run, 'snaps.jsonl')) ? readFileSync(join(run, 'snaps.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l).pattern) : [])
-  await withTab(run, async (c) => {
+  await walkTab(run, async (c) => {
     const list = await evaluate(c.send, probe('sameSiteLinks'))
     const groups = new Map()
     for (const p of list) {
