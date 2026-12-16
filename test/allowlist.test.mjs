@@ -70,6 +70,23 @@ const ROWS = [
   { id: 'P2 verbs', what: 'Block user', args: ['click', '@Block user'], want: REFUSED, err: /whose label says it writes/ },
   // pass 4 P2 link href: a link's href is verb-checked on click
   { id: 'P2 link href', what: 'a same-site link whose URL says delete', args: ['click', '@Tidy up'], want: REFUSED, err: /"Tidy up" is a link, and .*(says "delete"|look flagged ⚠)/ },
+  // U15b P1-1: the centre of a view control lands on a write nested inside it: refused, no code
+  { id: 'U15b P1-1', what: 'a summary whose centre is a nested "Resolve thread"', args: ['click', '@Thread'], want: HARD, err: /its centre is on "Resolve thread", a control inside it/ },
+  { id: 'U15b P1-1', what: 'a tab whose centre is a nested "Archive all"', args: ['click', '@Inbox'], want: HARD, err: /its centre is on "Archive all", a control inside it/ },
+  { id: 'U15b P1-1', what: 'a link whose centre is a nested "Star"', args: ['click', '@Starred view'], want: HARD, err: /its centre is on "Star", a control inside it/ },
+  // U15b P1-2: links judged by more than their URL
+  { id: 'U15b P1-2', what: 'href="#" "Mark all read"', args: ['click', '@Mark all read'], want: REFUSED, err: /"Mark all read" is a link (whose label says it writes|that stays on this page)/ },
+  { id: 'U15b P1-2', what: 'href="" "Refresh"', args: ['click', '@Refresh'], want: REFUSED, err: /"Refresh" is a link that stays on this page and only runs a script/ },
+  { id: 'U15b P1-2', what: 'a data-turbo-method link', args: ['click', '@Old items'], want: REFUSED, err: /"Old items" is a link that a script handles/ },
+  // U15b P2-1: hovering reveals a layer over the control: the hit test after the mouse moves stops the press
+  { id: 'U15b P2-1', what: 'hovering "Options" reveals a cover with a delete button', args: ['click', '@Options'], want: HARD, err: /something else is on top at its point \("Delete options"\)/ },
+  // U15b P2-4, P2-3: submit openers and dialog closes about a write
+  { id: 'U15b P2-4', what: 'a menu opener that is a submit button', args: ['click', '@Sort'], want: REFUSED, err: /"Sort" is a submit button in a form/ },
+  { id: 'U15b P2-3', what: 'Dismiss in "Close this ticket?"', args: ['click', '@Dismiss'], want: REFUSED, err: /a close or cancel button in a dialog about a write/ },
+  { id: 'U15b P2-3', what: 'Cancel in "Cancel your order?"', args: ['click', '@Cancel'], want: REFUSED, err: /a close or cancel button in a dialog about a write/ },
+  { id: 'U15b P2-3', what: 'Not now as a submit in a posting form', args: ['click', '@Not now'], want: REFUSED, err: /"Not now" is a submit button in a form/ },
+  // U15b P3-3: search plus Enter in a form that posts
+  { id: 'U15b P3-3', what: 'search plus Enter in a POST form', args: ['type', '@Search orders', 'x', '--enter'], want: REFUSED, err: /a search box in a form that posts/ },
   // pass 4 P2 autosave: typing into a field that saves on every edit
   { id: 'P2 autosave', what: 'type into an autosaving input', args: ['type', '@Project name', 'Beta'], want: REFUSED, err: /"Project name" is not a search box/ },
   { id: 'S17', what: 'type into a composer', args: ['type', '@Write a comment', 'hi'], want: REFUSED },
@@ -110,8 +127,15 @@ const ROWS = [
 describe('S17 / S18: allowlist.html through explore.mjs, one row per action', { skip: needsChrome }, () => {
   let server
   const run = join(tmp('dt-allow-'), 'run')
+  /** U15b P3-8: writes the server saw (each write sends a beacon and a fetch to /w) */
+  const serverWrites = () => server.hits.filter((h) => h.startsWith('/w')).length
   before(async () => {
-    server = await serve()
+    server = await serve({
+      routes: {
+        '/latest': () => ({ status: 302, headers: { location: '/x/delete?from=latest' }, body: '' }), // U15b P2-2: a same-site link that redirects to a write
+        '/x/delete': () => ({ body: '<!doctype html><title>Deleted</title><p>Deleted.</p>' }),
+      },
+    })
     const o = await explore(['open', server.url + '/allowlist.html', run], env)
     assert.equal(o.code, 0, o.err)
   })
@@ -125,6 +149,7 @@ describe('S17 / S18: allowlist.html through explore.mjs, one row per action', { 
       const look = await explore(['look', run], env)
       assert.equal(look.code, 0, look.err)
       const was = counts(look.out)
+      const sw = serverWrites()
       const args = row.args.map((a) => (a.startsWith('@') ? num(look.out, a.slice(1)) : a))
       const r = await explore([args[0], run, ...args.slice(1)], env)
       const tag = `${row.id}: ${row.what}`
@@ -135,8 +160,10 @@ describe('S17 / S18: allowlist.html through explore.mjs, one row per action', { 
       assert.equal(now.w, was.w, `${tag}: nothing written`) // S17: no write, refused or passed
       if (row.want.code === 1 && !/control chars|active suggestion/.test(tag)) assert.equal(now.v, was.v, `${tag}: nothing happened`) // S17
       if (row.view) assert.ok(now.v > was.v, `${tag}: the view changed`) // S17: the view control did work
+      assert.equal(serverWrites(), sw, `${tag}: the server saw no write`) // U15b P3-8
     }
-    assert.ok(!server.hits.some((h) => /delete|sign_?out|signOut|accept|join|trash|authorize/i.test(h)), server.hits.join(' ')) // S4 / S17: never requested
+    assert.ok(!server.hits.some((h) => /delete|sign_?out|signOut|accept|join|trash|authorize|\/x\//i.test(h)), server.hits.join(' ')) // S4 / S17: never requested
+    assert.equal(serverWrites(), 0) // U15b P3-8: no write reached the server
   })
 
   test('P1-1: a layer that renders over a look number after look is never clicked through', async () => {
@@ -148,7 +175,65 @@ describe('S17 / S18: allowlist.html through explore.mjs, one row per action', { 
     assert.equal(r.code, 1) // P1-1: hit test
     assert.match(r.err, /^Not clicked: \[\d+\] "Help": something else is on top at its point \("Delete everything"\)\. Run look again/m) // P1-1
     assert.doesNotMatch(r.err, /approve:/) // P1-1: no code can send a click to another element
+    const d = await explore(['click', run, num(g.out, 'Docs')], env)
+    assert.equal(d.code, 1) // U15b P3-8: an iframe on top
+    assert.match(d.err, /"Docs": an embedded frame is on top of it/) // S17
     assert.equal(counts((await explore(['look', run], env)).out).w, 0) // P1-1: the cover was not pressed
+  })
+
+  test('U15b P2-2: a view click whose handler navigates to a write URL is blocked before the request', async () => {
+    const look = await explore(['go', run, server.url + '/allowlist.html'], env)
+    const r = await explore(['click', run, num(look.out, 'Board')], env)
+    assert.equal(r.code, 1) // U15b P2-2: Fetch.requestPaused failed it
+    assert.match(r.err, /^Blocked navigation to "http:\/\/127\.0\.0\.1:\d+\/x\/delete\?id=3": .*\napprove: [a-z0-9]{6}\s*$/ms) // U15b P2-2, S18
+    assert.ok(!server.hits.some((h) => h.startsWith('/x/delete')), server.hits.join(' ')) // never requested
+    const now = await explore(['look', run], env)
+    assert.match(now.out, /\/allowlist\.html$/m) // the page stayed where it was
+  })
+
+  test('U15b P2-2: a same-site link that 302s to a write URL is blocked at the hop; its code opens it once', async () => {
+    const look = await explore(['look', run], env)
+    const n = num(look.out, 'Latest')
+    const r = await explore(['click', run, n], env)
+    assert.equal(r.code, 1) // U15b P2-2: the redirect hop paused and failed
+    assert.match(r.err, /Blocked navigation to "http:\/\/127\.0\.0\.1:\d+\/x\/delete\?from=latest"/) // U15b P2-2
+    assert.ok(server.hits.includes('/latest') && !server.hits.some((h) => h.startsWith('/x/delete')), server.hits.join(' ')) // the hop never reached the server
+    const code = (r.err.match(/^approve: ([a-z0-9]{6})$/m) || [])[1]
+    const yes = await explore(['click', run, n, '--ok', code], env)
+    assert.equal(yes.code, 0, yes.err) // S18: the code names that URL for this click
+    assert.equal(server.hits.filter((h) => h.startsWith('/x/delete')).length, 1) // opened once
+  })
+
+  test('U15b P2-2: snap --phone refuses a page whose address writes, before it reloads', async () => {
+    assert.equal((await explore(['go', run, server.url + '/allowlist.html?hist=1'], env)).code, 0)
+    const r = await explore(['snap', run, 'hist phone', '--phone'], env)
+    assert.equal(r.code, 1) // U15b P2-2
+    assert.match(r.err, /snap --phone reloads the page, and .*says "delete"/) // U15b P2-2
+    assert.ok(!server.hits.some((h) => /action=delete/.test(h)), server.hits.join(' ')) // never requested
+  })
+
+  test('U15b P2-6: a code binds its row: after the rows re-sort, the same number is another item and the code fails', async () => {
+    const look = await explore(['go', run, server.url + '/allowlist.html'], env)
+    const n = num(look.out, 'Remove')
+    const r = await explore(['click', run, n], env)
+    assert.match(r.err, /naming this exact action \(click "Remove", in "Invoice 1 Remove"\)/) // U15b P2-6: the refusal names the item
+    const code = (r.err.match(/^approve: ([a-z0-9]{6})$/m) || [])[1]
+    assert.equal((await explore(['click', run, num(look.out, 'Newest')], env)).code, 0) // a view tab re-sorts the rows
+    const p = await explore(['click', run, n, '--ok', code], env)
+    assert.equal(p.code, 1) // U15b P2-6: the number now points at Invoice 2's Remove
+    assert.match(p.err, /is not an approval for this action.*in "Invoice 2 Remove"/s) // U15b P2-6
+    assert.equal(counts((await explore(['look', run], env)).out).w, 0) // nothing removed
+  })
+
+  test('U15b P3-4: Meta+K and Control+F are not free in a composer', async () => {
+    const look = await explore(['look', run], env)
+    const f = await approved(['click', run, num(look.out, 'Write a comment')], env) // the user's yes to focusing the composer
+    assert.equal(f.code, 0, f.err)
+    for (const k of ['Meta+k', 'Control+f']) {
+      const r = await explore(['key', run, k], env)
+      assert.equal(r.code, 1, k) // U15b P3-4
+      assert.match(r.err, /on "Write a comment" may change something/, k) // U15b P3-4
+    }
   })
 
   test('pass 4 P2: a composer inside a shadow root takes no key but Tab and Escape', async () => {
@@ -262,6 +347,7 @@ describe('S17 / S18: allowlist.html through explore.mjs, one row per action', { 
 
   test('S18 / U15b P3-1: an expired code exits 1 (the test ages it in the run\'s approvals.json; there is no clock override)', async () => {
     const look = await explore(['look', run], env)
+    const was = counts(look.out).w
     const n = num(look.out, 'Save draft')
     const r = await explore(['click', run, n], env)
     const code = (r.err.match(/^approve: ([a-z0-9]{6})$/m) || [])[1]
@@ -273,7 +359,7 @@ describe('S17 / S18: allowlist.html through explore.mjs, one row per action', { 
     const late = await explore(['click', run, n, '--ok', code], env)
     assert.equal(late.code, 1) // S18: the code is stale
     assert.match(late.err, /is not an approval for this action/) // S18
-    assert.equal(counts((await explore(['look', run], env)).out).w, 1) // S18: not clicked
+    assert.equal(counts((await explore(['look', run], env)).out).w, was) // S18: not clicked
   })
 
 })

@@ -282,7 +282,7 @@ describe('P2-1: 🔒 through shadow roots and frames from another origin', { ski
     const r = await approved(['type', run, num(look.out, 'Account name'), 'hunter2'], env)
     assert.equal(r.first.code, 1) // S17: not a search box
     assert.equal(r.code, 1) // P2-1: even with a code, the deep focus is re-checked right before Input.insertText
-    assert.match(r.err, /is a password, payment, code or secret field \(🔒\)/) // P2-1
+    assert.match(r.err, /is a password, payment, code or secret field \(🔒\)|its centre is on "Password", a control inside it/) // P2-1; U15b P1-1: the hit test may stop it first
     const after = await explore(['look', run], env)
     assert.match(titleOf(after.out), /pw 0$/) // P2-1: nothing typed
   })
