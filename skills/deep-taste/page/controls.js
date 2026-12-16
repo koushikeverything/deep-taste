@@ -90,7 +90,7 @@
   // command palette or jump to.
   // A combobox's own name or placeholder is never enough (check pass 1.2.1, P1-2: a "Search statuses"
   // picker). Any other combobox is a picker (assignee, labels): no typing.
-  const SEARCHY = /^(search|command palette|commands|jump to|search or jump to)\b/i
+  const SEARCHY = /^(search|command palette|commands|jump to|search or jump to)\s*(…|\.\.\.)?$/i // the whole name (pass 3 P3-2: not "Search settings")
   const searchCombo = (el) => {
     if (!el || el.tagName !== 'INPUT' || el.getAttribute('role') !== 'combobox' || el.isContentEditable) return false
     if (/^(checkbox|radio|range|button|submit|reset|image|file|color|hidden|password)$/i.test(el.type)) return false
@@ -287,7 +287,18 @@
     const base = location.href // check pass 1.2.1 P2-4: the address as it was when the press was checked
     ;/** @type {any} */ (window).__tasteClick?.off()
     const on = (ev) => {
-      if (!ev.isTrusted) return // the page's own synthetic events neither count nor disarm the guard
+      // the page's own synthetic events neither count nor disarm the guard; one aimed at another control
+      // during the press is stopped and ends the press (pass 3 P3-1: a mousedown that relays .click())
+      if (!ev.isTrusted) {
+        const ut = ev.composedPath ? ev.composedPath()[0] : ev.target
+        const uo = ut && ut.nodeType === 1 ? ownerOf(ut) : null
+        if (uo !== el) {
+          ev.preventDefault()
+          ev.stopImmediatePropagation()
+          st.blocked ||= `the page sent its own ${ev.type} to ${JSON.stringify(uo ? ownerName(uo) : 'the page')}`
+        }
+        return
+      }
       st.seen++
       const t = ev.composedPath ? ev.composedPath()[0] : ev.target
       const o = t && t.nodeType === 1 ? ownerOf(t) : null
@@ -562,7 +573,7 @@
     const writes = keyed ? !inViewScope(el) || writesOf(el, name) : !editable && writesOf(el, name)
     // S1: a focused 🔒 field takes no characters from a key either; S9: nor any field behind a login wall
     // S17: a sel and the active suggestion, so key and type bind approvals and check Enter
-    return { editable, keyed, inForm: !!el.closest('form'), postForm: !!(el.form && el.form.method === 'post'), search, searchCombo: searchCombo(el), picks: (el.getAttribute('role') === 'combobox' && (el.getAttribute('aria-expanded') === 'true' || !!el.getAttribute('aria-activedescendant'))) || !!el.closest('[role=listbox]:not([hidden])'), active: el.getAttribute('aria-activedescendant') || '', sel: el.ownerDocument === document && el.getRootNode() === document ? selOf(el) : '', label, tag: el.tagName.toLowerCase(), type: el.type || '', writes, secret: deep.payment || secret(el), frame: el.ownerDocument !== document ? 'same-origin' : '', wall: loginState().wall }
+    return { editable, keyed, inForm: !!el.closest('form'), postForm: !!(el.form && el.form.method === 'post'), search, searchCombo: searchCombo(el), picks: el.getAttribute('role') === 'combobox' || !!el.closest('[role=combobox]') || /^(list|both)$/.test(el.getAttribute('aria-autocomplete') || '') || (!search && !!el.getAttribute('aria-activedescendant')) || !!el.closest('[role=listbox]:not([hidden]), [role=menu]:not([hidden]), [role=tree]:not([hidden]), [role=grid]:not([hidden])'), active: el.getAttribute('aria-activedescendant') || '', sel: el.ownerDocument === document && el.getRootNode() === document ? selOf(el) : '', label, tag: el.tagName.toLowerCase(), type: el.type || '', writes, secret: deep.payment || secret(el), frame: el.ownerDocument !== document ? 'same-origin' : '', wall: loginState().wall }
   }
 
   function styleOf(n) {

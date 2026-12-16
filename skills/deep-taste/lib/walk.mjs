@@ -262,10 +262,13 @@ export async function click(run, target, ok) {
     },
     { ok },
   )
+  let looked = false
   try {
     if (!process.exitCode) await look(run, false)
+    looked = !process.exitCode
   } finally {
-    if (layoutNote) console.log(layoutNote) // printed even if look fails (check pass 2 P3)
+    // printed even if look fails (check pass 2 P3), always under the data line (pass 3 P3-3)
+    if (layoutNote) console.log((looked ? '' : DATA_NOTE + '\n') + layoutNote)
   }
 }
 

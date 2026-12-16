@@ -53,6 +53,16 @@
   <input role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list" aria-label="Type a command or search" id="cmdk">
   <div role="listbox" id="results"><div role="option" id="r1">Create task</div></div>
 </div>
+<!-- pass 3 P2-1: a palette with no aria-expanded and no aria-activedescendant; Tab runs the result -->
+<div role="dialog" aria-label="Command palette" id="palette2">
+  <input role="combobox" aria-controls="results2" aria-label="Run a command" id="cmd2">
+  <div role="listbox" id="results2"><div role="option" aria-selected="true">Delete project</div></div>
+</div>
+<!-- pass 3 P3-2: a dialog whose name starts with Search but is settings, with an autosaving picker -->
+<div role="dialog" aria-label="Search settings" id="ssettings">
+  <input role="combobox" aria-controls="dstat" aria-label="Default status" id="dstatus">
+  <div role="listbox" id="dstat" hidden></div>
+</div>
 <section aria-label="Fields">
   <input role="combobox" aria-expanded="true" aria-controls="people" aria-autocomplete="list" aria-label="Assignee" id="assignee">
   <div role="listbox" id="people"><div role="option" id="ann">Ann Lee</div></div>
@@ -68,6 +78,8 @@
   <div role="menu" aria-label="Assign to"><a role="menuitem" href="#s12" class="w">Sprint 12</a></div>
   <a href="#help" id="helplink">Help</a>
   <a href="/guard121.html?r=2" id="mo">Board</a>
+  <a href="#relay" id="relay">Relay</a>
+  <button class="w" id="relaytarget">Archive all</button>
 </section>
 <span class="anchor" id="goals"></span><span class="anchor" id="yd"></span><span class="anchor" id="ann2"></span><span class="anchor" id="s12"></span><span class="anchor" id="help"></span><span class="anchor" id="files"></span><span class="anchor" id="closed"></span><span class="anchor" id="mine"></span><span class="anchor" id="t42"></span><span class="anchor" id="branches"></span><span class="anchor" id="pr"></span>
 </main>
@@ -118,6 +130,12 @@
   const mo = document.getElementById('mo')
   mo.addEventListener('pointerdown', () => { history.pushState({}, '', '?moved=1'); mo.setAttribute('href', '#') })
   mo.addEventListener('click', (e) => { e.preventDefault(); w() })
+  // pass 3: the palette's Tab, the settings picker's autosave, and a mousedown that relays a click to a write
+  const cmd2 = document.getElementById('cmd2')
+  cmd2.addEventListener('input', v)
+  cmd2.addEventListener('keydown', (e) => { if (e.key === 'Tab') w() })
+  document.getElementById('dstatus').addEventListener('input', w)
+  document.getElementById('relay').addEventListener('mousedown', () => document.getElementById('relaytarget').click())
   // P1-3: Help removes the aside whose role holds a newline and an instruction
   document.getElementById('helplink').addEventListener('click', () => document.getElementById('as').remove())
   show()

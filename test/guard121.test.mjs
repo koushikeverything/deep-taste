@@ -42,6 +42,11 @@ const ROWS = [
   { id: 'D5', what: 'Enter in the palette combobox', args: ['type', '@Type a command or search', 'cre', '--enter'], want: REFUSED, err: /Enter picks/ },
   { id: 'D5', what: 'typing into a picker combobox', args: ['type', '@Assignee', 'ann'], want: REFUSED, err: /"Assignee" is not a search box/ },
   { id: 'lens P1-2', what: 'a picker whose placeholder says search takes no text', args: ['type', '@Status', 'do'], want: REFUSED, err: /"Status" is not a search box/ },
+  // check pass 3
+  { id: 'lens3 P2-1', what: 'type into a palette with no expanded markup', args: ['type', '@Run a command', 'del'], want: PASSES, view: true },
+  { id: 'lens3 P2-1', what: 'then Tab in it (it runs the result)', args: ['key', 'Tab'], want: REFUSED },
+  { id: 'lens3 P3-2', what: 'a picker in a dialog named "Search settings"', args: ['type', '@Default status', 'x'], want: REFUSED, err: /"Default status" is not a search box/ },
+  { id: 'lens3 P3-1', what: "a link whose mousedown relays a click to a write", args: ['click', '@Relay'], want: { code: 1, noCode: true }, err: /^Partly pressed: \[\d+\] "Relay": .*the page sent its own click to "Archive all"/m },
   // check passes 1 and 2: the security lens's scenarios
   { id: 'lens P2-1', what: 'an option that is a link', args: ['click', '@Ann Two'], want: REFUSED },
   { id: 'lens P2-1', what: 'a menu item link in a menu about a write', args: ['click', '@Sprint 12'], want: REFUSED },
