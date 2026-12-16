@@ -218,6 +218,7 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
 const pageUrl = (c) => evaluate(c.send, 'location.href')
 
 export async function click(run, target, ok) {
+  let layoutNote = '' // 1.2.1 U6: printed after look, under its data line (it quotes page strings)
   await walkTab(
     run,
     async (c) => {
@@ -249,7 +250,7 @@ export async function click(run, target, ok) {
       if (g.blocked && !(g.passed || []).length) throw new Error(`Not clicked: [${k.n}] ${lab(k.label)}: ${g.blocked}. The page changed between the check and the press; no part of the press reached the page. Run look again.`)
       if (g.blocked) {
         await settle(c)
-        throw new Error(`Partly pressed: [${k.n}] ${lab(k.label)}: the ${g.passed.join(' and ')} reached it, then ${g.blocked}, and the rest of the press was stopped. The page may already have acted on the ${g.passed[0]}. Run look again to see what changed, and tell the user if anything did.`)
+        throw new Error(`Partly pressed: [${k.n}] ${lab(k.label)}: the ${g.passed.join(' and ')} reached it, then ${g.blocked}, and E stopped the rest of it. The page may already have acted on the ${g.passed[0]}. Run look again to see what changed, and tell the user if anything did.`)
       }
       await settle(c)
       const shellNote = shellWas ? shellDiff(shellWas, await evaluate(c.send, SHELL_STATE).catch(() => null), k.n) : ''
@@ -257,11 +258,12 @@ export async function click(run, target, ok) {
       const same = !moved && (await evaluate(c.send, VIEW(k.n)).catch(() => '')) === was
       const what = `[${k.n}] ${kind(k.kind)} ${lab(k.label)}`
       console.log(same ? `Clicked ${what}: no visible change (same address, open layers, page size and control state). The click may not have reached it: try another way in, such as its link with go.` : `Clicked ${what}.${moved}`)
-      if (shellNote) console.log(`⚠ The click changed the product's layout: ${shellNote}. Apps often remember this between visits. Tell the user; deep-taste has not clicked anything to change it back.`)
+      if (shellNote) layoutNote = `⚠ The click changed the product's layout: ${shellNote}. Apps often remember this between visits. Tell the user; deep-taste has not clicked anything to change it back.`
     },
     { ok },
   )
   if (!process.exitCode) await look(run, false)
+  if (layoutNote) console.log(layoutNote)
 }
 
 /**
@@ -315,7 +317,7 @@ export async function type(run, n, text, enter, ok) {
         await press(c, k, at, true)
         await mouseClick(c, at.x, at.y)
         const g = await evaluate(c.send, probe('clickGuard'))
-        if (g.blocked) throw new Error(`Not typed: [${k.n}] ${lab(k.label)}: ${g.blocked}. Run look again.`)
+        if (g.blocked) throw new Error(`${(g.passed || []).length ? `Partly pressed: the ${g.passed.join(' and ')} reached it, then` : 'Not typed, and no part of the press reached the page:'} [${k.n}] ${lab(k.label)}: ${g.blocked}. Nothing was typed. Run look again.`)
         await sleep(150)
       }
       // S17: a search box is focused with focus(), never clicked
@@ -402,7 +404,7 @@ export function canonKey(combo) {
  * S17: may this key be pressed without a code? Escape, Tab, Shift+Tab; / and ? off fields; Meta or
  * Control+K and +F; arrows and paging keys while focus is not on a toggle, option, select, slider or
  * field (arrows are fine in a search box). Pure.
- * @param {string} combo @param {{ editable?: boolean, keyed?: boolean, search?: boolean, frame?: string }} f focusContext
+ * @param {string} combo @param {{ editable?: boolean, keyed?: boolean, search?: boolean, frame?: string, active?: string, expanded?: boolean }} f focusContext
  */
 export function freeKey(combo, f) {
   const parts = combo.split('+')
@@ -410,7 +412,8 @@ export function freeKey(combo, f) {
   const mods = parts.map((m) => m.toLowerCase()).map((m) => ({ cmd: 'meta', command: 'meta', ctrl: 'control', option: 'alt', mod: process.platform === 'darwin' ? 'meta' : 'control' })[m] || m)
   const only = (...ok) => mods.every((m) => ok.includes(m))
   if (/^(Escape|Esc)$/.test(name) && !mods.length) return true
-  if (name === 'Tab' && only('shift') && mods.length <= 1) return true
+  // check pass 1.2.1 P1-2: Tab picks the active option in a combobox or an open list: not free there
+  if (name === 'Tab' && only('shift') && mods.length <= 1) return !f.keyed && !f.active && !f.expanded
   if (f.frame === 'cross-origin') return false
   if (name === '/' && !mods.length && !f.editable) return true
   if (name === '?' && only('shift') && !f.editable) return true
@@ -552,24 +555,26 @@ const SHELL_STATE = `(() => { const vis = (e) => { const r = e.getBoundingClient
  */
 function shellDiff(a, b, ref) {
   if (!a || !b) return ''
+  // check pass 1.2.1 P1-3: page strings go out through kind() and quote() (one line, capped); aria-expanded as true, false or none
+  const ex = (v) => (v === 'true' ? 'true' : v === 'false' ? 'false' : 'none')
   const out = []
   for (const t of a.toggles) {
     if (ref != null && t.ref === String(ref)) continue
     const m = b.toggles.find((x) => x.key === t.key)
     if (!m) continue
     if (m.label !== t.label) out.push(`${quote(t.label, 60)} → ${quote(m.label, 60)}`)
-    else if (m.expanded !== t.expanded) out.push(`${quote(t.label, 60)} expanded ${t.expanded} → ${m.expanded}`)
+    else if (m.expanded !== t.expanded) out.push(`${quote(t.label, 60)} expanded ${ex(t.expanded)} → ${ex(m.expanded)}`)
   }
-  const box = (x) => `${x[0]},${x[1]} ${x[2]}×${x[3]}`
+  const box = (x) => x.map((v) => Math.round(+v) || 0).slice(0, 4).join(',').replace(/^(\d+,\d+),/, '$1 ').replace(/,(\d+)$/, '×$1')
   const left = [...b.land]
   for (const l of a.land) {
     const i = left.findIndex((x) => x.kind === l.kind && x.label === l.label)
-    const named = `${l.kind}${l.label ? ' ' + quote(l.label, 40) : ''}`
+    const named = `${kind(l.kind)}${l.label ? ' ' + quote(l.label, 40) : ''}`
     if (i < 0) { out.push(`${named} ${box(l.box)} → gone`); continue }
     const [m] = left.splice(i, 1)
     if (m.box.some((v, j) => Math.abs(v - l.box[j]) > 24)) out.push(`${named} ${box(l.box)} → ${box(m.box)}`)
   }
-  for (const m of left) out.push(`${m.kind}${m.label ? ' ' + quote(m.label, 40) : ''} appeared at ${box(m.box)}`)
+  for (const m of left) out.push(`${kind(m.kind)}${m.label ? ' ' + quote(m.label, 40) : ''} appeared at ${box(m.box)}`)
   return out.join('; ')
 }
 
