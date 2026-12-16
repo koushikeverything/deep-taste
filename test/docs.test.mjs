@@ -54,9 +54,14 @@ describe('pure parts', () => {
     assert.ok(!lib.allowedHost('http://evil.example/steal', allow)) // S11
     assert.ok(!lib.allowedHost('file:///etc/passwd', { domains: [], hosts: [''] })) // S11: http(s) only
     assert.ok(!lib.allowedHost('not a url', allow)) // S11
+    for (const h of ['localhost', 'app.localhost', '127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.0.9', '169.254.169.254', '0.0.0.0', '[::1]', '[fe80::1]', '[fd00::2]', 'nas.local', 'wiki.internal']) assert.ok(lib.privateHost(h), h) // P3 e
+    for (const h of ['clickup.com', '172.32.0.1', '8.8.8.8', '[2001:db8::1]']) assert.ok(!lib.privateHost(h), h) // P3 e
+    assert.ok(!lib.allowedHost('http://help.clickup.com/hc', { ...allow, secure: true })) // S6 / P3 f: secure is enforced by allowedHost itself
+    assert.ok(lib.allowedHost('https://help.clickup.com/hc', { ...allow, secure: true })) // P3 f
+    assert.ok(lib.allowedHost('http://help.clickup.com/hc', allow)) // P3 f: http still allowed when the user's URL was http
   })
 
-  const SHARED = ['vercel.app', 'github.io', 'netlify.app', 'pages.dev', 'notion.site', 'herokuapp.com', 'web.app', 'firebaseapp.com', 'azurewebsites.net', 'cloudfront.net', 'workers.dev', 'fly.dev', 'onrender.com', 'webflow.io', 'framer.website', 'zendesk.com', 'helpscoutdocs.com', 'gitbook.io', 'readme.io', 'readthedocs.io']
+  const SHARED = ['vercel.app', 'github.io', 'netlify.app', 'pages.dev', 'notion.site', 'herokuapp.com', 'web.app', 'firebaseapp.com', 'azurewebsites.net', 'cloudfront.net', 'workers.dev', 'fly.dev', 'onrender.com', 'webflow.io', 'framer.website', 'zendesk.com', 'helpscoutdocs.com', 'gitbook.io', 'readme.io', 'readthedocs.io', 'myshopify.com', 'appspot.com', 's3.amazonaws.com', 'blogspot.com', 'wixsite.com', 'azurestaticapps.net', 'glitch.me', 'surge.sh', 'gitlab.io', 'bitbucket.io', 'framer.app', 'carrd.co'] // P3 g: the added suffixes
 
   test('S11: under a shared hosting suffix the registrable domain is acme.<suffix>, never the whole platform', () => {
     for (const s of SHARED) {
@@ -305,15 +310,18 @@ test('S11: an llms.txt link to another customer of a shared hosting suffix is le
   }
 })
 
-test('F-11 / S11: a help link on another domain on the home page is printed as a ready docs command, never requested', async () => {
-  const home = '<!doctype html><title>Acme</title><nav><a href="/pricing">Pricing</a> <a href="http://help.other.example/">Help center</a></nav>'
+test('F-11 / S11 / P3 e: a help link on another domain is named quoted with "ask the user first", never as a ready command or requested; a private address is not offered', async () => {
+  const home = '<!doctype html><title>Acme</title><nav><a href="/pricing">Pricing</a> <a href="http://help.other.example/">Help center</a> <a href="http://192.168.1.10/help">Docs</a> <a href="http://intranet.local/kb">Support</a></nav>'
   const server = await serve({ root: 'app-login', routes: { '/': () => ({ body: home }), '/robots.txt': () => ({ status: 404, body: '' }) } })
   try {
     const run = join(tmp('dt-docs-'), 'run')
     const r = await explore(['docs', server.url + '/', run], env)
     assert.equal(r.code, 0, r.err) // F-11: still not an error
-    assert.match(r.out, /^Found a help link on another domain \(not fetched\): http:\/\/help\.other\.example\nRun: docs http:\/\/help\.other\.example <run>$/m) // F-11: a ready command
-    assert.ok(!gets(r.err).some((u) => u.includes('other.example'))) // S11: never requested
+    assert.match(r.out, /^Found a help link on another domain \(not fetched\): "http:\/\/help\.other\.example"\. It is not the product's site: ask the user first, and run docs on it only with their yes\.$/m) // F-11 / P3 e: quoted, ask first
+    assert.doesNotMatch(r.out, /^Run: /m) // P3 e: never a ready command
+    assert.doesNotMatch(r.out, /192\.168\.1\.10|intranet\.local/) // P3 e: a private or local address is never offered
+    assert.match(r.out, /^2 help link\(s\) to a private or local address left out, never fetched or offered\.$/m) // P3 e: but counted
+    assert.ok(!gets(r.err).some((u) => /other\.example|192\.168|intranet/.test(u))) // S11 / P3 e: never requested
     assert.ok(!/refused http:\/\/help\.other\.example/.test(r.err)) // S11: not even attempted
     assert.doesNotMatch(r.out, /No docs found .*help\.other\.example/) // the bases tried do not include it
   } finally {
@@ -347,8 +355,9 @@ describe('E sitemap: every page kept and titled, by locale (bench ClickUp #11, F
   after(() => server.close())
 
   test('R-03: the JSON keeps every URL with its title; the console stays grouped; en by default', async () => {
-    const out = join(tmp('dt-sitemap-'), 'sm.json')
-    const r = await explore(['sitemap', server.url, out], env)
+    const dir = tmp('dt-sitemap-')
+    const out = join(dir, 'sm.json')
+    const r = await explore(['sitemap', server.url, out], env, { cwd: dir }) // P3 i: inside the working folder
     assert.equal(r.code, 0, r.err)
     assert.match(r.out, /^4 pages from 3 sitemap file\(s\), \d+ patterns\./m) // R-03: console grouped as before
     assert.match(r.out, /^Locale en: 2 page\(s\) in other locales left out/m) // F-02
@@ -361,10 +370,30 @@ describe('E sitemap: every page kept and titled, by locale (bench ClickUp #11, F
   })
 
   test('F-02: --locale de keeps the de pages (and the unlocalised one)', async () => {
-    const out = join(tmp('dt-sitemap-'), 'sm.json')
+    const run = tmp('dt-sitemap-')
+    writeFileSync(join(run, 'map.md'), '# map\n') // P3 i: a run folder
+    const out = join(run, 'sm.json')
     const r = await explore(['sitemap', server.url, out, '--locale', 'de'], env)
     assert.equal(r.code, 0, r.err)
     const urls = Object.values(json(out)).flatMap((g) => g.pages.map((p) => p.url.slice(server.url.length)))
     assert.deepEqual(urls.sort(), ['/de/docs/berichte/wochenbericht', '/de/docs/integrations/slack-verbinden', '/docs/projects/create-a-project']) // F-02
+  })
+
+  test('P3 i: sitemap refuses an output outside the working folder and any run folder, an existing file and a non-.json path, before any request', async () => {
+    const before = server.hits.length
+    const outside = join(tmp('dt-sitemap-'), 'sm.json') // a plain temp folder: neither the cwd nor a run folder
+    const a = await explore(['sitemap', server.url, outside], env)
+    assert.equal(a.code, 1) // P3 i
+    assert.match(a.err, /is outside the working folder and not in a run folder/) // P3 i
+    const dir = tmp('dt-sitemap-')
+    writeFileSync(join(dir, 'keep.json'), 'mine')
+    const b = await explore(['sitemap', server.url, join(dir, 'keep.json')], env, { cwd: dir })
+    assert.equal(b.code, 1) // P3 i: never overwrites
+    assert.match(b.err, /already exists; sitemap never overwrites/) // P3 i
+    assert.equal(readFileSync(join(dir, 'keep.json'), 'utf8'), 'mine') // P3 i: untouched
+    const c = await explore(['sitemap', server.url, join(dir, '.bashrc')], env, { cwd: dir })
+    assert.equal(c.code, 1) // P3 i
+    assert.match(c.err, /sitemap writes a \.json file/) // P3 i
+    assert.equal(server.hits.length, before) // P3 i: refused before any request
   })
 })

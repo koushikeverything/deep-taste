@@ -159,5 +159,5 @@ test('T5: the built-in-browser opt-in is strict: only on the user\'s explicit as
   assert.match(without, /single screens only/) // T5
   assert.match(without, /nothing enforces them in that browser, so ask before any click that could change something/) // T5
   assert.doesNotMatch(without, /walk the product with it the same way/) // T5
-  assert.match(walkMd, /Never `go` to the URL of a control `E` refused/) // T5 / S8
+  assert.match(walkMd, /Never `go` or `open` the URL of a control `E` refused/) // T5 / S8, P2-2: open is guarded like go
 })

@@ -42,6 +42,17 @@
   <button aria-label="Star">★</button>
   <div role="switch" aria-checked="false" tabindex="0" aria-label="Email notifications" style="display:inline-block;width:32px;height:18px;border:1px solid #d0d7de;border-radius:9px"></div>
   <div role="group" aria-label="Filter options"><label><input type="checkbox" aria-label="Show done"> Show done</label></div>
+  <!-- P2-4: label shapes: a leading symbol, a full-width plus, an unnamed icon whose testid says create -->
+  <button>+ New</button>
+  <button>＋ Add</button>
+  <button data-testid="create-task"><svg width="12" height="12" aria-hidden="true"><path d="M6 0v12M0 6h12" stroke="#000"/></svg></button>
+  <!-- P2-4: custom selects, toggle buttons and sliders change a value -->
+  <div role="listbox" aria-label="Assignee"><div role="option" tabindex="0" aria-selected="false">Ann Lee</div></div>
+  <button aria-pressed="false">Bold</button>
+  <div role="slider" tabindex="0" aria-label="Priority" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1" style="display:inline-block;width:60px;height:8px;background:#d0d7de"></div>
+  <input type="range" aria-label="Volume">
+  <!-- P2-4: a pressed button in a sort group only changes the view -->
+  <div role="group" aria-label="Sort options"><button aria-pressed="true">Newest first</button></div>
   <!-- still flagged: a write verb with no popup, and a submit inside a form -->
   <button>Archive</button>
 </div>

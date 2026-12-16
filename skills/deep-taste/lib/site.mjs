@@ -56,7 +56,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
       files.push(f)
     }
     console.log(md)
-    if (consent) console.log(consent.startsWith('declined: ') ? `\nDeclined a consent banner (clicked ${quote(consent.slice(10), 40)}) before capturing.` : '\nHid a consent banner with CSS before capturing (it had no decline button; nothing was accepted).')
+    if (consent) console.log(consent.startsWith('declined: ') ? `\nDeclined a consent banner (clicked ${quote(consent.slice(10), 40)}) before capturing.` : '\nHid a consent banner with CSS before capturing (no decline button on a recognised cookie banner; nothing was clicked or accepted).')
     if (hovers.length) console.log('\nHover, before and after (element · its transition):\n' + hovers.join('\n'))
     console.log('\nFocus, press, fields and disabled controls:\n' + more.join('\n'))
     console.log(`\nScreens (${height}px desktop page; ${slices} slices of 900px${height > slices * 900 ? ', rest not captured' : ''}):\n` + files.join('\n'))

@@ -35,9 +35,9 @@ export const E = join(SKILL, 'explore.mjs')
  * Runs `node explore.mjs …args` and resolves { code, out, err }. Asynchronous, so a fixture server in
  * the test's own process keeps answering Chrome. Pass env.DEEP_TASTE_PROFILES: a temp dir.
  */
-export function e(args, env = {}, { timeout = 120_000 } = {}) {
+export function e(args, env = {}, { timeout = 120_000, cwd = undefined } = {}) {
   return new Promise((ok) => {
-    const p = spawn(process.execPath, [E, ...args], { env: { ...process.env, ...env } })
+    const p = spawn(process.execPath, [E, ...args], { env: { ...process.env, ...env }, cwd })
     let out = ''
     let err = ''
     p.stdout.on('data', (d) => (out += d))
@@ -73,4 +73,15 @@ export function unrendered(s) {
   } catch {
     return s.replace(/ → rendered [^·\n]+?(?= · )/g, '')
   }
+}
+/**
+ * S18: the approval code flow, as the agent follows it after the user's yes: run the command once,
+ * read `approve: <code>` from the refusal, and run it again with `--ok <code>`. Resolves the second run's
+ * { code, out, err }, plus `first` (the refusal) and `approval` (the code, '' if the first run printed none).
+ */
+export async function approved(args, env = {}, opts = {}) {
+  const first = await e(args, env, opts)
+  const approval = (first.err.match(/^approve: ([a-z0-9]{6})$/m) || [])[1] ?? ''
+  const second = approval ? await e([...args, '--ok', approval], env, opts) : first
+  return { first, approval, ...second }
 }

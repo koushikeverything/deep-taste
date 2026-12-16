@@ -93,7 +93,11 @@ they exist. The full walk, its ground rules and every command are in
    `E login R` waits, then switches back to hidden. The user keeps their screen.
 3. **Walk module by module, read-only.** `E look`, `E click`, `E snap`, `E states`; `E docs R
    --search` for an unfamiliar screen. Every snap is 1440×900 at 1× and writes the digest,
-   `elements.json` and `icons.json`.
+   `elements.json` and `icons.json`. `E` presses only links, tabs, menu openers and a dialog's
+   Close, and types only into search boxes; `E look` marks everything else ⚠. A refused action
+   prints `approve: <code>`. Ask the user, naming the control and what it would do; only on their
+   yes, run the same command with `--ok <code>`. A code passes that one action once. Never ask for
+   a blanket yes.
 4. **Coverage gate.** `E coverage R` every 15 snaps: modules done, left, %. Done when every row is
    visited, `same as`, or skipped with a reason.
 5. **Merge.** `E merge R` → `R/app-digest.md`, split Light / Dark, with "Dark only", "Persistent
@@ -162,8 +166,9 @@ every piece adds something; the type scale uses its own copy.
   share of the page; below it, each colour's hex, role and where it appears.
 - **`Fonts · …`**: one specimen per family, set in the face: a large "Aa", the alphabet and
   digits, then one line per weight in use, saying what it is for. The family name, and its swap.
-- **`Type scale · …`**: every text style in use, largest first, each a line of real copy at its
-  real size, labelled `role · weight · size/line · tracking`.
+- **`Type scale · …`**: every text style in use, largest first, each a line of invented copy
+  shaped like the product's (never the account's own text) at its real size, labelled
+  `role · weight · size/line · tracking`.
 
 **Always one `Signature · …` piece**, up to 960 wide: the moment people remember from the source,
 rebuilt at full fidelity. The product on its band under the giant headline, the gradient that
@@ -197,7 +202,8 @@ the set and licence in `coverage.md`; otherwise draw your own in the measured st
 product's logo.
 
 **The persistent shell** (the app digest's "Persistent shell": sidebar rows and footer, account
-row, banners, badges, view bars) gets pieces, or a `coverage.md` line saying why not.
+row, banners, badges, view bars) gets pieces, or a `coverage.md` line saying why not. Cite an
+element by the place the digest gives it ("sidebar row 3 · skipped: …"), never by its label.
 
 **At most one `Layout · …` piece**, wider than 720 only if the rhythm needs it. No other piece is
 a section or a page. Whole product: up to three, one per distinct shell (the app's sidebar

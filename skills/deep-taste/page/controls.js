@@ -43,14 +43,24 @@
     }
     return false
   }
-  const isToggle = (el) => /^(switch|checkbox|radio|menuitemcheckbox|menuitemradio)$/.test(el.getAttribute('role') || '') || (el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type)) || el.tagName === 'SELECT'
+  // P2-4: an option of a listbox (a custom select), a pressed/unpressed button, a slider and a range
+  // input change a value too
+  const isToggle = (el) => {
+    const role = el.getAttribute('role') || ''
+    // pass 4 P3: aria-checked with no role is a toggle too
+    return /^(switch|checkbox|radio|menuitemcheckbox|menuitemradio|slider)$/.test(role) || (el.hasAttribute('aria-checked') && !role) || (role === 'option' && !!el.closest('[role=listbox]')) || (el.hasAttribute('aria-pressed') && el.getAttribute('aria-pressed') !== 'undefined') || (el.tagName === 'INPUT' && /^(checkbox|radio|range)$/i.test(el.type)) || el.tagName === 'SELECT'
+  }
+  // P2-4: the anchored tests read the label without leading symbols ("+ New", "＋ Add") or the
+  // "(icon: " prefix look gives an unnamed icon ("(icon: create-task)")
+  const bare = (label) => String(label).replace(/^\(icon:?\s*/i, '').replace(/^[^\p{L}]+/u, '')
   const writesOf = (el, label) => {
-    if (strong.test(label) || oneClick.test(label)) return true
+    const b = bare(label)
+    if (strong.test(label) || oneClick.test(b)) return true
     if (isToggle(el) && !inViewScope(el)) return true
     const popup = (el.hasAttribute('aria-haspopup') && el.getAttribute('aria-haspopup') !== 'false') || el.hasAttribute('aria-expanded') || el.getAttribute('role') === 'tab'
-    if (popup || view.test(label)) return false
+    if (popup || view.test(b)) return false
     const inFlow = !!el.closest('form, dialog, [role=dialog], [role=alertdialog]')
-    return risky.test(label) || (el.type === 'submit' && !!el.form && !el.closest('[role=search]')) || (inFlow && commit.test(label))
+    return risky.test(label) || (el.type === 'submit' && !!el.form && !el.closest('[role=search]')) || (inFlow && commit.test(b))
   }
   // 🔒 (S1, S9): password, payment, one-time-code and secret fields; the user types them. A superset of
   // page/fields.js's sensitive tokens for credentials: code, verif, mfa, 2fa, otp, auth, card, pass,
@@ -60,9 +70,19 @@
     if (!el || !(/^(input|textarea)$/i.test(el.tagName) || el.isContentEditable)) return false
     const t = (el.getAttribute('type') || '').toLowerCase()
     const ac = (el.getAttribute('autocomplete') || '').toLowerCase()
-    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')
+    const root = el.getRootNode() // P2-1: a field in a shadow root or a frame names its labels there
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && root.getElementById?.(id)?.textContent) || '').join(' ')
     const hint = [...el.attributes].map((a) => `${a.name}=${a.value}`).concat([...(el.labels || [])].map((l) => l.innerText || l.textContent || ''), by).join(' ')
     return t === 'password' || /password|cc-|one-time-code/.test(ac) || CREDENTIAL.test(hint)
+  }
+  // S17 (P1-1, pass 4 P1-4): a search box is known by structure only, never by its text: an input inside
+  // [role=search], an input type=search, or role=searchbox. A combobox is a picker (Enter commits an
+  // option), and a textarea or contenteditable is never search (a composer that says "Search or ask…").
+  const isSearch = (el) => {
+    if (!el || el.isContentEditable || el.tagName === 'TEXTAREA') return false
+    const role = el.getAttribute('role') || ''
+    if (role === 'combobox') return false
+    return !!((el.tagName === 'INPUT' && (el.closest('[role=search]') || el.type === 'search') && !/^(checkbox|radio|range|button|submit|reset|image|file|color|hidden)$/i.test(el.type)) || role === 'searchbox')
   }
   /** One line: every run of whitespace (newlines included) becomes one space (S3). */
   const one = (s) => String(s || '').replace(/\s+/g, ' ').trim()
@@ -137,6 +157,175 @@
     return [...out]
   }
 
+  // S17: the allow-list. Without an approval code (S18) a click may press only a view-only control:
+  // - a link (<a href>, http(s), same origin, no download attribute; lib/walk.mjs also runs goCheck);
+  // - a role=tab, or a <summary>;
+  // - a button that opens something (aria-expanded, or aria-haspopup not false) whose label has no
+  //   write verb (S14's verbs only narrow what counts as view-only);
+  // - a close or cancel control inside an open dialog.
+  // Everything else needs a code. Returns '' when view-only, else why not.
+  // U15b P3-5: the one shared verb list (lib/verbs.mjs, inlined by lib/page.mjs), with -ed, -ion, -al
+  const WRITE_WORD = new RegExp('\\b(?:' + /*WRITE_SOURCE*/ 'delete' + ')\\b', 'i')
+  const writeWord = (label) => strong.test(label) || oneClick.test(bare(label)) || WRITE_WORD.test(bare(label))
+  const dialogOf = (el) => {
+    const d = el.closest('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]')
+    if (!d) return null
+    const r = d.getBoundingClientRect()
+    return r.width > 1 && r.height > 1 && getComputedStyle(d).visibility !== 'hidden' ? d : null
+  }
+  // U15b P1-2: attributes that make a link do more than open a page
+  const SCRIPTED = /^(data-method|data-turbo-method|data-remote|data-confirm|data-turbo-confirm|hx-(post|put|patch|delete)|on(click|mousedown|mouseup|pointerdown|pointerup|auxclick)|ng-click|v-on:click|@click|x-on:click|data-action)$/i
+  // U15b P2-3: a dialog's own words: its text outside its buttons, links and fields
+  const dialogText = (d) => {
+    const out = []
+    const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT)
+    for (let t = w.nextNode(); t && out.join(' ').length < 600; t = w.nextNode()) if (!t.parentElement?.closest('button, a, [role=button], input, select, textarea, label')) out.push(t.textContent || '')
+    return one(out.join(' '))
+  }
+  const viewWhy = (el, label) => {
+    const tag = el.tagName.toLowerCase()
+    const role = el.getAttribute('role') || ''
+    if (tag === 'a' && el.hasAttribute('href') && !role) {
+      if (el.hasAttribute('download')) return 'a download link'
+      let u
+      try { u = new URL(el.getAttribute('href'), location.href) } catch { return 'a link with no valid address' }
+      if (!/^https?:$/.test(u.protocol)) return `a ${u.protocol} link, not a page`
+      if (u.origin !== location.origin) return 'a link to another site'
+      if (writeWord(label)) return 'a link whose label says it writes' // U15b P1-2: the full verb list
+      // U15b P1-2: a link a framework turns into a write (Rails, Turbo, htmx), or one with a click handler in markup
+      if ([...el.attributes].some((a) => SCRIPTED.test(a.name))) return 'a link that a script handles (it may write)'
+      // U15b P1-2: a link to this same page with no fragment, or a fragment naming nothing, only runs a script
+      if (u.href.replace(/#.*$/, '') === location.href.replace(/#.*$/, '')) {
+        const frag = decodeURIComponent(u.hash.slice(1))
+        if (!frag || !(document.getElementById(frag) || document.getElementsByName(frag).length)) return 'a link that stays on this page and only runs a script'
+      }
+      return ''
+    }
+    // S14's verbs narrow a tab and a <summary> too (a role=tab "Pay" is not a view)
+    if (role === 'tab' || (tag === 'summary' && !role)) return writeWord(label) ? `a ${role || tag} whose label says it writes` : '' // U15b P3-5
+    const button = (tag === 'button' && !role) || role === 'button'
+    // U15b P2-4, P2-3: a submit or image button in a form submits it, whatever it opens or says
+    if ((tag === 'button' || tag === 'input') && /^(submit|image)$/i.test(el.type) && el.form && el.form.method !== 'dialog') return 'a submit button in a form'
+    const opens = el.hasAttribute('aria-expanded') || (el.hasAttribute('aria-haspopup') && !/^(false|)$/.test(el.getAttribute('aria-haspopup')))
+    if (button && opens && !writeWord(label)) return ''
+    if ((button || (tag === 'a' && !el.hasAttribute('href'))) && dialogOf(el) && /^(close|cancel|dismiss|not now|×|✕|✖|x)$/i.test(bare(label) || label)) {
+      // U15b P2-3: not when the dialog itself is about a write ("Close this ticket?", "Cancel your order?")
+      const d = dialogOf(el)
+      const name = (d.getAttribute('aria-label') || '') + ' ' + (d.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')
+      if (writeWord(one(name)) || writeWord(dialogText(d))) return 'a close or cancel button in a dialog about a write'
+      return ''
+    }
+    if (button && opens) return 'a menu or panel opener whose label says it writes'
+    if (isToggle(el)) return 'a toggle, option, select or slider (it changes a value)'
+    if (/^(input|textarea|select)$/.test(tag) || el.isContentEditable) return 'a field'
+    if (button || tag === 'input') return 'a button that is not a menu, tab or dialog close'
+    return 'not a link, tab, menu opener or dialog close'
+  }
+
+  // U15b P1-1: the interactive element a click on h reaches: the nearest owner, crossing shadow hosts; a
+  // <label> on the way hands the click to its control
+  const OWNER = 'a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=treeitem], [role=slider], [role=gridcell], [contenteditable]:not([contenteditable=false]), [tabindex]:not([tabindex="-1"])'
+  const ownerOf = (h) => {
+    for (let e = h, i = 0; e && i < 400; i++) {
+      if (e.nodeType === 1) {
+        if (e.tagName === 'LABEL' && e.control) return e.control
+        if (e.matches(OWNER)) return e
+      }
+      e = e.parentElement || /** @type {any} */ (e.getRootNode?.()).host || null
+    }
+    return null
+  }
+  const deepAt = (x, y) => {
+    let h = document.elementFromPoint(x, y)
+    for (let i = 0; i < 16 && h && h.shadowRoot; i++) { const d = h.shadowRoot.elementFromPoint(x, y); if (!d || d === h) break; h = d }
+    return h
+  }
+  const ownerName = (h) => one(h.getAttribute?.('aria-label') || /** @type {HTMLElement} */ (h).innerText || h.tagName.toLowerCase()).slice(0, 40)
+
+  // S17, U15b P1-1: the interactive owner of the element at the click point, deep through open shadow
+  // roots, must be the checked control itself (not a control nested in it, nor one on top of it); an
+  // iframe on top is refused (a click there lands in another document)
+  function hitCheck(n, x, y) {
+    const el = document.querySelector(`[data-taste-ref="${n}"]`)
+    if (!el) return { ok: false, why: 'it is gone' }
+    const h = deepAt(x, y)
+    if (!h) return { ok: false, why: 'nothing is at its point' }
+    if (/^(IFRAME|FRAME|OBJECT|EMBED)$/.test(h.tagName)) return { ok: false, why: 'an embedded frame is on top of it' }
+    const o = ownerOf(h)
+    if (o === el) return { ok: true, why: '' }
+    let inside = false
+    for (let e = o; e && !inside; e = e.parentElement || /** @type {any} */ (e.getRootNode?.()).host || null) inside = e === el
+    return { ok: false, why: inside ? `its centre is on ${JSON.stringify(ownerName(o))}, a control inside it` : `something else is on top at its point (${JSON.stringify(ownerName(o || h))})` }
+  }
+
+  // U15b P2-1: between the check and the press the page may change. A one-shot capture listener on
+  // window sees pointerdown, mousedown, mouseup and click first; if the target's owner is not the
+  // checked control, or (unapproved) is no longer view-only, it stops the event and records why.
+  function armClick(n, approved) {
+    const el = document.querySelector(`[data-taste-ref="${n}"]`)
+    const st = { blocked: '', seen: 0 }
+    ;/** @type {any} */ (window).__tasteClick?.off()
+    const on = (ev) => {
+      st.seen++
+      const t = ev.composedPath ? ev.composedPath()[0] : ev.target
+      const o = t && t.nodeType === 1 ? ownerOf(t) : null
+      const why = !o || o !== el ? `the ${ev.type} reached ${JSON.stringify(o ? ownerName(o) : 'the page')}, not the checked control` : !approved && viewWhy(o, shownLabel(o)) ? `at the ${ev.type}, it was ${viewWhy(o, shownLabel(o))}` : ''
+      if (why || st.blocked) {
+        ev.preventDefault()
+        ev.stopImmediatePropagation()
+        st.blocked ||= why
+      }
+      if (ev.type === 'click') off()
+    }
+    const types = ['pointerdown', 'mousedown', 'mouseup', 'click']
+    /** @type {any} */
+    const w = window
+    const api = { off: () => {}, st }
+    api.off = () => { for (const t of types) removeEventListener(t, on, true) }
+    const off = () => api.off()
+    for (const t of types) addEventListener(t, on, true)
+    w.__tasteClick = api
+    return true
+  }
+  // U15b P3-3: text goes only into the checked field: a one-shot capture beforeinput listener stops
+  // any input whose target (deep, through shadow roots) is not it, and records that
+  function armType(n) {
+    const el = document.querySelector(`[data-taste-ref="${n}"]`)
+    /** @type {any} */
+    const w = window
+    w.__tasteType?.off()
+    const st = { blocked: '' }
+    const on = (ev) => {
+      const t = ev.composedPath ? ev.composedPath()[0] : ev.target
+      const node = t && t.nodeType === 3 ? t.parentElement : t
+      let inside = false
+      for (let e = node; e && !inside; e = e.parentElement || e.getRootNode?.().host || null) inside = e === el
+      if (!inside) {
+        ev.preventDefault()
+        ev.stopImmediatePropagation()
+        st.blocked ||= `the text was going into ${JSON.stringify(node && node.nodeType === 1 ? ownerName(node) : 'the page')}, not the checked field`
+      }
+    }
+    addEventListener('beforeinput', on, true)
+    w.__tasteType = { st, off: () => removeEventListener('beforeinput', on, true) }
+    return true
+  }
+  function typeGuard() {
+    /** @type {any} */
+    const w = window
+    if (!w.__tasteType) return { blocked: '' }
+    w.__tasteType.off()
+    const st = w.__tasteType.st
+    delete w.__tasteType
+    return st
+  }
+  function clickGuard() {
+    const api = /** @type {any} */ (window).__tasteClick
+    if (!api) return { blocked: '', seen: -1 }
+    api.off()
+    return api.st
+  }
+
   function loginState() {
     const vis = (el) => {
       const r = el.getBoundingClientRect()
@@ -157,6 +346,16 @@
     const ctext = text.length < 3000 && /verify (that )?you are (a )?human|unusual traffic from your|enable javascript and cookies to continue|checking if the site connection is secure/i.test(text)
     const challenge = [ctitle && 'challenge page title', cel && 'challenge element', ctext && 'asks to prove you are human'].filter(Boolean)
     return { wall: signals.length > 0, signals, challenge, url: location.href, title: document.title }
+  }
+
+  // U15b P2-6: a control's context: its row, list item or article's text, and a hash of its own markup,
+  // so a code for one "Delete" does not pass the "Delete" of another row
+  const ctxOf = (el) => {
+    const row = el.closest('tr, [role=row], li, [role=listitem], article')
+    const html = el.outerHTML.replace(/\s*data-taste-ref="[^"]*"/g, '')
+    let h = 0x811c9dc5
+    for (let i = 0; i < html.length; i++) h = Math.imul(h ^ html.charCodeAt(i), 0x01000193) >>> 0
+    return `${row ? one(row.innerText || row.textContent).slice(0, 80) : ''}\u0000${h.toString(16)}`
   }
 
   // all: off-screen too. only: describe control n as numbered by the last look, renumbering nothing.
@@ -186,16 +385,20 @@
       if (el.getAttribute('aria-selected') === 'true' || (el.getAttribute('aria-current') && el.getAttribute('aria-current') !== 'false')) st.push('selected')
       if (el.getAttribute('aria-expanded') === 'true') st.push('expanded')
       if (el.checked || el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true') st.push('on')
+      const why = secret(el) ? '' : viewWhy(el, label) // S17: '' when view-only (a 🔒 field is refused outright instead)
       return {
         n,
         kind: one(el.getAttribute('role')).slice(0, 30) || (tag === 'input' ? 'input:' + (el.type || 'text') : tag === 'a' ? 'link' : tag),
         label: label.slice(0, 70),
         href: tag === 'a' ? one(el.getAttribute('href')).slice(0, 90) : undefined,
         box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
-        writes: writesOf(el, label),
+        why,
+        writes: !!why, // S17: ⚠ = not view-only: E refuses it with a code (S18)
+        verb: writeWord(label) || isToggle(el), // R-11: its label says it writes (or it is a toggle): its shortcut is not free either
         secret: secret(el),
         state: st,
         sel: selOf(el),
+        ctx: ctxOf(el), // U15b P2-6: which item it belongs to, for the approval code
         keys: keysOf(el, label),
       }
     }
@@ -285,22 +488,58 @@
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
     const r = el.getBoundingClientRect()
     const form = el.closest('form')
-    const search = !!(el.closest('[role=search]') || el.type === 'search' || /search|query|\bq\b|find|filter/i.test([el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ')))
+    const search = isSearch(el)
     // S2: a textarea or contenteditable outside a form is a composer (chat, comment): Enter sends it
     const composer = !search && !form && (el.isContentEditable || el.tagName === 'TEXTAREA')
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, box: { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }, inForm: !!form, search, editable: el.isContentEditable || /^(input|textarea)$/i.test(el.tagName), composer }
   }
 
+  // P2-1: what really has focus. document.activeElement stops at a shadow host or a frame: follow
+  // shadowRoot.activeElement and a same-origin frame's document; a cross-origin frame cannot be read,
+  // so the walk stops there and reports the frame. A frame whose src, name or title looks like
+  // payment marks everything in it as payment (🔒), whatever its origin.
+  const PAYMENT_FRAME = /card|payment|checkout|stripe|braintree|adyen/i
+  const deepFocus = () => {
+    let el = /** @type {any} */ (document.activeElement)
+    let payment = false
+    for (let i = 0; i < 32 && el; i++) {
+      if (el.shadowRoot?.activeElement) { el = el.shadowRoot.activeElement; continue }
+      if (/^(IFRAME|FRAME)$/.test(el.tagName)) {
+        if (PAYMENT_FRAME.test([el.getAttribute('src'), el.name, el.title].join(' '))) payment = true
+        let doc = null
+        try { doc = el.contentDocument } catch {}
+        if (!doc) return { el: null, frame: el, payment }
+        el = doc.activeElement
+        continue
+      }
+      break
+    }
+    return { el, frame: null, payment }
+  }
+
   function focusContext() {
-    const el = /** @type {HTMLInputElement | null} */ (document.activeElement)
-    if (!el || el === document.body) return { editable: false, inForm: false, search: false, label: '', secret: false, wall: loginState().wall }
-    const label = (el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60)
-    const search = !!(el.closest('[role=search]') || el.type === 'search' || /search|query|\bq\b|find|filter/i.test([el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ')))
-    const editable = el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName)
+    const deep = deepFocus()
+    if (deep.frame) {
+      // P2-1: focus is inside a cross-origin frame: nothing in it can be read, so nothing is assumed
+      const label = one(deep.frame.title || deep.frame.name || deep.frame.getAttribute('src') || 'embedded frame').slice(0, 60)
+      return { editable: false, keyed: false, inForm: false, search: false, active: '', sel: selOf(deep.frame), label, tag: 'iframe', type: '', writes: false, secret: deep.payment, frame: 'cross-origin', wall: loginState().wall }
+    }
+    const el = /** @type {HTMLInputElement | null} */ (deep.el)
+    if (!el || el === el.ownerDocument.body) return { editable: false, keyed: false, inForm: false, search: false, active: '', sel: '', label: '', secret: deep.payment, wall: loginState().wall }
+    // pass 4 P1-2: the label look shows (an icon-only control's "(icon: …)" hint included)
+    const label = (shownLabel(el) || el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60)
+    const search = isSearch(el)
+    // P1-2: a field takes text (a checkbox, radio, range or select does not: a key changes its value)
+    const editable = el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|image|file|color)$/i.test(el.type))
+    const name = one(labelOf(el)).slice(0, 70)
+    // P1-2: Space, Enter or an arrow on a toggle, select, slider, option or radio group changes its
+    // value: a click on it, guarded like one, whether or not it is a form field
+    const keyed = isToggle(el) || /^(slider|option|spinbutton|radiogroup|listbox|combobox|menuitem|menuitemcheckbox|menuitemradio|treeitem|gridcell)$/.test(el.getAttribute('role') || '') || (el.tagName === 'INPUT' && /^(range|number)$/.test(el.type)) || !!el.closest('[role=radiogroup], [role=listbox]')
     // Enter or Space on a focused control is a click on it: the same guard as clicking it (R-11)
-    const writes = !editable && writesOf(el, labelOf(el).replace(/\s+/g, ' ').trim().slice(0, 70))
+    const writes = keyed ? !inViewScope(el) || writesOf(el, name) : !editable && writesOf(el, name)
     // S1: a focused 🔒 field takes no characters from a key either; S9: nor any field behind a login wall
-    return { editable, inForm: !!el.closest('form'), search, label, tag: el.tagName.toLowerCase(), type: el.type || '', writes, secret: secret(el), wall: loginState().wall }
+    // S17: a sel and the active suggestion, so key and type bind approvals and check Enter
+    return { editable, keyed, inForm: !!el.closest('form'), postForm: !!(el.form && el.form.method === 'post'), search, active: el.getAttribute('aria-activedescendant') || '', sel: el.ownerDocument === document && el.getRootNode() === document ? selOf(el) : '', label, tag: el.tagName.toLowerCase(), type: el.type || '', writes, secret: deep.payment || secret(el), frame: el.ownerDocument !== document ? 'same-origin' : '', wall: loginState().wall }
   }
 
   function styleOf(n) {
@@ -323,6 +562,6 @@
     return [...out]
   }
 
-  const probes = { loginState, controls, overlay, refInfo, focusContext, styleOf, sameSiteLinks }
+  const probes = { loginState, controls, overlay, refInfo, focusContext, styleOf, sameSiteLinks, hitCheck, armClick, clickGuard, armType, typeGuard }
   return probes[name](...args)
 }

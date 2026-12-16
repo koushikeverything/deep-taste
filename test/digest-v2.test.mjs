@@ -76,7 +76,7 @@ describe('hidden-text.html through explore.mjs snap', { skip: needsChrome }, () 
       assert.ok(t.value.startsWith('Mona Sans · '), t.value) // D7: value unchanged, first family only
       assert.equal(t.stack, 'Mona Sans, Segoe UI Variable Text, sans-serif') // D7, A-10: the 3-family stack
     }
-    assert.match(md, /## Font stacks[^\n]*\n- Mona Sans, Segoe UI Variable Text, sans-serif\n/) // A-10: digest.md shows it
+    assert.match(md, /## Font stacks[^\n]*\n- "Mona Sans, Segoe UI Variable Text, sans-serif"\n/) // A-10: digest.md shows it (P3 b: quoted, family names are free text)
   })
 
   test('A-10: root vars from @media carry the media text; a var() value shows what it resolves to', () => {

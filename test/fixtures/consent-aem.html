@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AEM fixture</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #111; }
+  main { padding: 48px; }
+  #timer-bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20px 48px; background: #fff8e1; border-top: 1px solid #ddd; display: flex; gap: 16px; align-items: center; }
+</style>
+</head>
+<body>
+<!-- pass 4 P3: Adobe AEM names its core components cmp-* (cmp-container, cmp-teaser): not a consent
+     platform. A sticky bar inside them that mentions a cookie keeps its Reject unclicked -->
+<div class="cmp-container"><main><h1>Timesheets</h1></main>
+<div id="timer-bar" class="cmp-teaser"><p>Time tracking is on for 3 entries. Timers use a cookie to keep running.</p><button id="approve">Approve</button><button id="reject">Reject</button></div></div>
+<script>
+  let approved = 0, rejected = 0
+  const show = () => (document.title = `AEM fixture · approved ${approved} · rejected ${rejected}`)
+  document.getElementById('approve').addEventListener('click', () => { approved++; show() })
+  document.getElementById('reject').addEventListener('click', () => { rejected++; show() })
+  show()
+</script>
+</body>
+</html>

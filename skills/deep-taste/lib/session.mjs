@@ -27,38 +27,59 @@
 // and the first page is classified `website` with an app or sign-in link (lib/classify.mjs), open
 // tries that URL once and says what it did.
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
 import { CLASSIFY, decide } from './classify.mjs'
 import { sameSite } from './hosts.mjs'
-import { DATA_NOTE, clean, quote } from './digest-format.mjs'
-import { CONSENT, probe } from './page.mjs'
+import { DATA_NOTE, clean, kind, quote } from './digest-format.mjs'
+import { consent as consentProbe, probe } from './page.mjs'
+import { goCheck, readRefs, writeVerb } from './urlguard.mjs'
+import { consume, refusal } from './approve.mjs'
 
 /** @typedef {import('./chrome.mjs').Send} Send */
 /**
  * @typedef {'headless' | 'visible-signin' | 'visible' | 'fallback'} Mode
  * @typedef {{ port: string, wsPath: string, profile: string, host: string, startUrl: string, pid?: number, started?: string, targetId?: string, mode?: Mode, show?: boolean, signedIn?: boolean }} Session
  * @typedef {(method: string, params?: object, sessionId?: string) => Promise<any>} Raw
- * @typedef {{ send: Send, raw: Raw, events: (method: string) => Promise<any>, errors: string[], s: Session, run: string }} Tab
+ * @typedef {{ send: Send, raw: Raw, events: (method: string) => Promise<any>, errors: string[], s: Session, run: string, nav?: NavGuard }} Tab
  */
 
-// DEEP_TASTE_PROFILES moves the profile root (tests point it at a temp dir, so real sign-ins are never touched)
-export const PROFILES = process.env.DEEP_TASTE_PROFILES ? resolve(process.env.DEEP_TASTE_PROFILES) : join(homedir(), '.cache', 'deep-taste', 'profiles')
+// DEEP_TASTE_PROFILES moves the profile root (tests point it at a temp dir, so real sign-ins are never touched).
+// P3 (h): it is accepted only under the system temp folder or ~/.cache/deep-taste; anywhere else every
+// profile use is refused (never a silent fall back to the real profiles).
+const CACHE = join(homedir(), '.cache', 'deep-taste')
+/** @param {string} p */
+const real = (p) => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return p
+  }
+}
+/** Is p inside one of the allowed roots (resolved, and with symlinks followed where it exists)? @param {string} p */
+const underAllowed = (p) => {
+  const roots = [tmpdir(), real(tmpdir()), CACHE, real(CACHE)].map((r) => resolve(r))
+  return [resolve(p), real(resolve(p))].every((x) => roots.some((r) => x.startsWith(r + sep)))
+}
+const envProfiles = process.env.DEEP_TASTE_PROFILES
+export const PROFILES_REFUSED = envProfiles && !underAllowed(envProfiles) ? `Refused: DEEP_TASTE_PROFILES=${JSON.stringify(envProfiles.slice(0, 200))} is not under the system temp folder or ${CACHE}. It is for tests; unset it to use the saved profiles. Nothing was created or deleted.` : ''
+export const PROFILES = envProfiles ? resolve(envProfiles) : join(CACHE, 'profiles')
 
 // S7: a profile folder is exactly one level under PROFILES, named by a plain host. Node's URL parser
 // accepts https://.. (hostname ".."), so the host is checked here, never trusted.
 const HOST_DIR = /^[a-z0-9][a-z0-9.-]*$/
 /** Is this a deep-taste profile folder that may be created or deleted? @param {string} p */
 export const safeProfile = (p) => {
-  if (typeof p !== 'string' || !p) return false
+  if (PROFILES_REFUSED || typeof p !== 'string' || !p) return false // P3 (h)
   const r = resolve(p)
   const name = basename(r)
   return dirname(r) === resolve(PROFILES) && HOST_DIR.test(name) && !name.includes('..')
 }
 /** The profile folder for a host, or a thrown refusal. @param {string} host */
 export function profileFor(host) {
+  if (PROFILES_REFUSED) throw new Error(PROFILES_REFUSED) // P3 (h)
   const h = String(host).toLowerCase()
   const p = join(PROFILES, h)
   if (!HOST_DIR.test(h) || h.includes('..') || !safeProfile(p)) throw new Error(`Refused: ${JSON.stringify(String(host).slice(0, 60))} is not a host deep-taste can keep a sign-in for (letters, digits, dots and dashes only). Nothing was created or deleted.`)
@@ -106,6 +127,8 @@ export async function browserWs(s) {
   })
   const pending = new Map()
   const waiters = new Map()
+  /** @type {Map<string, Set<(params: any, sessionId?: string) => void>>} */
+  const listeners = new Map()
   /** @type {string[]} */
   const errors = []
   let id = 0
@@ -113,6 +136,7 @@ export async function browserWs(s) {
     const msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8'))
     if (msg.method === 'Runtime.exceptionThrown') errors.push(String(msg.params?.exceptionDetails?.exception?.description ?? msg.params?.exceptionDetails?.text).split('\n')[0])
     if (msg.method) {
+      for (const f of listeners.get(msg.method) ?? []) f(msg.params, msg.sessionId)
       const w = waiters.get(msg.method)
       if (w) {
         waiters.delete(msg.method)
@@ -137,7 +161,9 @@ export async function browserWs(s) {
     })
   /** @param {string} method */
   const events = (method) => new Promise((ok) => waiters.set(method, [...(waiters.get(method) ?? []), ok]))
-  return { ws, raw, events, errors }
+  /** Every event of this method, with its session id, until the socket closes. @param {string} method @param {(params: any, sessionId?: string) => void} fn */
+  const on = (method, fn) => listeners.set(method, (listeners.get(method) ?? new Set()).add(fn))
+  return { ws, raw, events, errors, on }
 }
 
 /** @param {Raw} raw */
@@ -151,10 +177,10 @@ export const pageTargets = async (raw) =>
  * @template T
  * @param {string} run
  * @param {(c: Tab) => Promise<T>} fn
- * @param {{ pin?: boolean }} [o]
+ * @param {{ pin?: boolean, nav?: NavGuard }} [o]
  * @returns {Promise<T>}
  */
-export async function withTab(run, fn, { pin = true } = {}) {
+export async function withTab(run, fn, { pin = true, nav = undefined } = {}) {
   const s = readSession(run)
   const b = await browserWs(s)
   try {
@@ -171,14 +197,54 @@ export async function withTab(run, fn, { pin = true } = {}) {
     const sessionId = (await b.raw('Target.attachToTarget', { targetId: t.targetId, flatten: true })).sessionId
     /** @type {Send} */
     const send = (m, p = {}) => b.raw(m, p, sessionId)
+    if (nav) await guardNav(b, sessionId, t.targetId, nav)
     await send('Page.enable')
     await send('Runtime.enable')
     if (pin && s.mode !== 'visible-signin') await send('Emulation.setDeviceMetricsOverride', DESKTOP)
-    return await fn({ send, raw: b.raw, events: b.events, errors: b.errors, s, run })
+    return await fn({ send, raw: b.raw, events: b.events, errors: b.errors, s, run, nav })
   } finally {
     b.ws.close()
   }
 }
+
+/**
+ * @typedef {{ allow: (url: string) => boolean, blocked: string[] }} NavGuard
+ */
+// U15b P2-2: navigation is gated structurally, for walk commands only (never login, the sign-in window,
+// or open's first navigation). Every main-frame document request, redirect hops included, pauses at the
+// Request stage (Fetch.enable, Fetch.requestPaused; shapes verified 2026-12-16 against the protocol's
+// browser_protocol.json, ChromeDevTools/devtools-protocol master, and Chrome 159): it continues only if
+// nav.allow(url) says so, else it fails before the server sees it and the URL is recorded in
+// nav.blocked. Tabs the page opens while the command runs are attached paused (Target.setAutoAttach,
+// waitForDebuggerOnStart; its filter is experimental) and guarded the same way before they load.
+// A page target's main frame id is its target id.
+/** @param {Awaited<ReturnType<typeof browserWs>>} b @param {string} sessionId @param {string} targetId @param {NavGuard} nav */
+async function guardNav(b, sessionId, targetId, nav) {
+  /** @type {Map<string, string>} session id → its main frame (target) id */
+  const guarded = new Map([[sessionId, targetId]])
+  b.on('Fetch.requestPaused', (p, sid) => {
+    if (!sid || !guarded.has(sid)) return
+    const main = p.resourceType === 'Document' && p.frameId === guarded.get(sid)
+    const url = String(p.request?.url ?? '')
+    if (!main || nav.allow(url)) b.raw('Fetch.continueRequest', { requestId: p.requestId }, sid).catch(() => {})
+    else {
+      nav.blocked.push(url)
+      b.raw('Fetch.failRequest', { requestId: p.requestId, errorReason: NAV_BLOCK }, sid).catch(() => {})
+    }
+  })
+  const patterns = [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Request' }]
+  b.on('Target.attachedToTarget', (p, sid) => {
+    if (sid || !p.waitingForDebugger || p.targetInfo?.type !== 'page') return
+    guarded.set(p.sessionId, p.targetInfo.targetId)
+    b.raw('Fetch.enable', { patterns }, p.sessionId)
+      .catch(() => {})
+      .then(() => b.raw('Runtime.runIfWaitingForDebugger', {}, p.sessionId).catch(() => {}))
+  })
+  await b.raw('Fetch.enable', { patterns }, sessionId)
+  await b.raw('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'page', exclude: false }] }).catch(() => {})
+}
+/** How a blocked navigation fails: Aborted leaves the page where it was (BlockedByClient would commit an error page). */
+const NAV_BLOCK = 'Aborted'
 
 /** After an action: wait until the DOM stops growing (SPAs fire no load event). @param {Tab} c */
 export async function settle(c, max = 8000) {
@@ -221,7 +287,7 @@ export function describe(st, login, mode) {
   const lines = [DATA_NOTE, `${st.title ? quote(st.title, 100) : '(no title)'}\n${clean(st.url, 300)}`]
   if (login?.wall) lines.push(mode === 'headless' ? hiddenWall(login) : `LOGIN WALL (${login.signals.join(', ')}). Ask the user to sign in in the Chrome window themselves, then run: login <run>`)
   if (login?.challenge?.length) lines.push(`BOT CHECK (${login.challenge.join(', ')}). deep-taste never tries to pass one. Ask the user whether they want to complete it in a visible window themselves, or pick another page.`)
-  if (st.open?.length) lines.push(`Open on top: ${st.open.map((o) => clean(o, 30)).join(', ')}`)
+  if (st.open?.length) lines.push(`Open on top: ${st.open.map((o) => kind(o)).join(', ')}`) // P3 (a): a role is bare only when plain
   if (st.heads?.length) lines.push(`Headings: ${st.heads.map((h) => quote(h, 80)).join(' · ')}`)
   return lines.join('\n')
 }
@@ -337,14 +403,18 @@ async function fitWindow(s) {
   } catch {}
 }
 
-/** Settles the page the run just launched on, clears a consent banner, and reads it. @param {string} run */
-const arrive = (run) =>
+/**
+ * Settles the page the run just launched on, clears a consent banner, and reads it.
+ * @param {string} run @param {boolean} hideOnly a signed-in session: hide banners, never click (P2-5)
+ */
+const arrive = (run, hideOnly) =>
   withTab(
     run,
     async (c) => {
       await settle(c, 15_000)
-      // a consent banner covers every screen: decline it, else hide it with CSS; never accept (T8)
-      const consent = await evaluate(c.send, CONSENT).catch(() => '')
+      // a consent banner covers every screen: decline a real cookie banner, else hide it with CSS;
+      // never accept (T8), and never click anything on a signed-in session (P2-5)
+      const consent = await evaluate(c.send, consentProbe(hideOnly)).catch(() => '')
       return { ...(await pageState(c)), consent }
     },
     { pin: readSession(run).mode !== 'visible-signin' },
@@ -357,7 +427,7 @@ const arrive = (run) =>
 async function relaunch(run, s, mode, url) {
   await shutdown(s)
   await launch(run, { url, profile: s.profile, host: s.host, startUrl: s.startUrl, mode, show: s.show, signedIn: s.signedIn })
-  return arrive(run)
+  return arrive(run, !!s.signedIn || hasSavedSession(s.profile))
 }
 
 const SIGNIN_NOTE = `Opened a small sign-in window (520×760, top left) with the same profile. ${FOCUS_ONCE} Ask the user to sign in there themselves, then run: login <run>. Once signed in, the walk goes back to a hidden window.`
@@ -394,15 +464,24 @@ const toProduct = (run, url) =>
     const target = [v.appUrl, v.loginUrl].find((u) => u && !here.includes(u.replace(/\/$/, '')))
     if (!target) return said ? { ...(await pageState(c)), note: said } : null
     if (!sameSite(url, target)) return { ...(await pageState(c)), note: `Found an app or sign-in link on another site, not followed: ${quote(target, 300)}.` } // T1: defence in depth
+    // P3 (d): nor a link whose path says it writes (a /logout, /delete or /new found on the page)
+    const verb = writeVerb(new URL(target))
+    if (verb) return { ...(await pageState(c)), note: `Found an app or sign-in link whose address says "${verb}", not followed: ${quote(target, 300)}.` }
     await navigate(c, target)
     const ps = await pageState(c)
     return { ...ps, note: `The saved profile landed on the marketing site (${clean(page.url, 300)}). Tried the product's ${target === v.appUrl ? 'app' : 'sign-in'} URL once: ${clean(target, 300)}, now at ${clean(ps.st.url, 300)}.` }
   })
 
-/** @param {string} url @param {string} run @param {boolean} [fresh] @param {{ show?: boolean }} [o] */
-export async function open(url, run, fresh, { show = false } = {}) {
+/** @param {string} url @param {string} run @param {boolean} [fresh] @param {{ show?: boolean, ok?: unknown }} [o] */
+export async function open(url, run, fresh, { show = false, ok = undefined } = {}) {
   mkdirSync(run, { recursive: true })
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url
+  // P2-2, S17: open is a go too: never a ⚠ control's link (the run's latest look) or a write path
+  // without the user's code for this URL (S18), live session or fresh launch, checked before anything is requested
+  const g = goCheck(url, Object.values(readRefs(run)))
+  if (g.refuse === 'scheme') throw new Error(g.why)
+  const action = { cmd: 'open', label: '', sel: '', url }
+  if (g.refuse && !consume(run, ok, action)) throw refusal(run, action, `${g.why} Never open the link of a control look flagged ⚠ to get around the guard.`, ok)
   const host = new URL(url).hostname.replace(/^www\./, '')
   if (existsSync(sessionFile(run))) {
     try {
@@ -428,7 +507,7 @@ export async function open(url, run, fresh, { show = false } = {}) {
   const saved = hasSavedSession(profile)
   const mode = show ? 'visible' : 'headless'
   await launch(run, { url, profile, host, startUrl: url, mode, show })
-  let { st, login, consent } = await arrive(run)
+  let { st, login, consent } = await arrive(run, saved) // P2-5: a profile with a saved session hides banners only
   let tried = ''
   let at = url
   if (saved && !login.wall && !login.challenge.length) {
@@ -447,7 +526,7 @@ export async function open(url, run, fresh, { show = false } = {}) {
     note = fallbackNote(why)
   }
   // T4: the tool's line first, then describe() (which starts with DATA_NOTE), then page-derived notes
-  console.log(`Chrome is open at ${clean(url, 300)} (profile: ${profile}, mode: ${now}). ${note}\n` + describe(st, login, now) + (tried ? '\n' + tried : '') + (consent ? `\nConsent banner: ${consent.startsWith('declined: ') ? 'declined, clicked ' + quote(consent.slice(10), 40) : 'hidden with CSS (no decline button; nothing accepted)'}.` : ''))
+  console.log(`Chrome is open at ${clean(url, 300)} (profile: ${profile}, mode: ${now}). ${note}\n` + describe(st, login, now) + (tried ? '\n' + tried : '') + (consent ? `\nConsent banner: ${consent.startsWith('declined: ') ? 'declined, clicked ' + quote(consent.slice(10), 40) : saved ? 'hidden with CSS (a signed-in session: nothing clicked, nothing accepted)' : 'hidden with CSS (no decline button on a recognised cookie banner; nothing clicked, nothing accepted)'}.` : ''))
   if (!login.wall)
     console.log(now === 'headless' ? 'No login wall seen. If the app still needs a sign-in, open its sign-in page instead (open <sign-in-url> <run>): a small window appears for the user.' : 'No login wall seen. If the app needs one anyway, ask the user to sign in in the window, then run: login <run>')
 }

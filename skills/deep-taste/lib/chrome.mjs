@@ -61,7 +61,7 @@ const hook = () => {
   for (const sig of /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP']))
     process.once(sig, () => {
       sweep()
-      process.exit(sig === 'SIGINT' ? 130 : 143)
+      process.exit(128 + { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 }[sig]) // P3 (j): 129, 130, 143, as a shell reports them
     })
 }
 

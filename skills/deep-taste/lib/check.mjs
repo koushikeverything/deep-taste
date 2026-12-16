@@ -49,7 +49,7 @@ export function findDigest(file, run) {
 
 /**
  * T6: what the walk read from the user's account: element labels (every snap's elements.json and the
- * digest's shell) and the snapped URLs (snaps.jsonl). Missing or broken files count as empty.
+ * digest's shell), the type samples and screen titles (P2-6), and the snapped URLs (snaps.jsonl). Missing or broken files count as empty.
  * docs.json's article titles and sections are the product's public words.
  * @param {string} run the run folder @returns {{ labels: string[], urls: string[], publicWords: string[] }}
  */
@@ -60,9 +60,15 @@ export function accountStrings(run) {
   if (existsSync(snaps)) for (const d of readdirSync(snaps)) { const els = read(join(snaps, d, 'elements.json')); if (Array.isArray(els)) for (const e of els) if (e && typeof e.label === 'string') labels.push(e.label) }
   const app = read(join(run, 'app-digest.json'))
   if (Array.isArray(app?.shell)) for (const s of app.shell) if (s && typeof s.label === 'string') labels.push(s.label)
+  // P2-6: the text samples the digests kept for each type style (headings, names, rows the user wrote)
+  // and the screens' titles are the account's words too
+  const samples = (d) => [d?.type, d?.themes?.light?.type, d?.themes?.dark?.type].flatMap((rows) => (Array.isArray(rows) ? rows : [])).map((r) => r?.sample).filter((x) => typeof x === 'string')
+  labels.push(...samples(app))
+  if (Array.isArray(app?.screens)) for (const s of app.screens) if (typeof s?.title === 'string') labels.push(s.title)
+  if (existsSync(snaps)) for (const d of readdirSync(snaps)) labels.push(...samples(read(join(snaps, d, 'digest.json'))))
   const urls = []
   const jl = join(run, 'snaps.jsonl')
-  if (existsSync(jl)) for (const line of readFileSync(jl, 'utf8').split('\n')) { try { const o = JSON.parse(line); if (typeof o?.url === 'string') urls.push(o.url) } catch {} }
+  if (existsSync(jl)) for (const line of readFileSync(jl, 'utf8').split('\n')) { try { const o = JSON.parse(line); if (typeof o?.url === 'string') urls.push(o.url); if (typeof o?.title === 'string') labels.push(o.title) } catch {} }
   const docs = read(join(run, 'docs.json'))
   const publicWords = Array.isArray(docs?.articles) ? docs.articles.flatMap((a) => [a?.title, a?.section].filter((x) => typeof x === 'string')) : []
   return { labels, urls, publicWords }
@@ -116,12 +122,13 @@ export async function check(file, out, opts = {}) {
     if (r.app && !existsSync(join(dir, 'coverage.md'))) r.problems.push('The header has a Screens: line but there is no coverage.md beside the canvas: write the map with what was captured, what was skipped and why.')
     if (r.app && existsSync(join(dir, 'coverage.md')) && /\b(TODO|unvisited)\b/i.test(readFileSync(join(dir, 'coverage.md'), 'utf8'))) r.problems.push('coverage.md still has TODO or unvisited rows: visit them, or mark them skipped with a reason.')
     r.warnings.push(...canvasChecks({ html, dir: show(dir) }).warnings)
-    if (found.path) {
-      // T6: the run's own strings (labels, URL ids) and any email address never ship in the canvas
-      const cov = join(dir, 'coverage.md')
-      const files = [{ name: 'index.html', text: html }, ...(existsSync(cov) ? [{ name: 'coverage.md', text: readFileSync(cov, 'utf8') }] : [])]
-      r.problems.push(...leaks({ files, ...accountStrings(dirname(found.path)) }))
-    }
+    // T6: the run's own strings (labels, samples, titles, URL ids) and any email address never ship in
+    // the canvas. P2-6: the email check runs always; an app capture (a Screens: line) must be checked
+    // against its run, so without --run or an app digest beside it, check fails
+    const cov = join(dir, 'coverage.md')
+    const files = [{ name: 'index.html', text: html }, ...(existsSync(cov) ? [{ name: 'coverage.md', text: readFileSync(cov, 'utf8') }] : [])]
+    r.problems.push(...leaks({ files, ...(found.path ? accountStrings(dirname(found.path)) : {}) }))
+    if (r.app && !found.path) r.problems.push('The header has a Screens: line (an app capture) but there is no run to check it against: run check again with --run <R> (the walk’s run folder), so the canvas is checked for the account’s names, text and ids.')
     if (digest) {
       const cov = join(dir, 'coverage.md')
       const a = audit({ html, digest, pairs: r.items, coverage: existsSync(cov) ? readFileSync(cov, 'utf8') : '' })

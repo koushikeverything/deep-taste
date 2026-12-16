@@ -46,17 +46,18 @@ describe('E classify through explore.mjs, on fixtures', { skip: needsChrome }, (
     assert.deepEqual(readdirSync(tdir).filter((n) => n.startsWith('taste-')), []) // T7: the browser exited before its profile was removed
   })
 
-  test('T7: Ctrl-C during classify removes the throwaway profile too', async () => {
+  for (const [sig, code] of [['SIGINT', 130], ['SIGHUP', 129]])
+  test(`T7 / P3 j: ${sig} during classify removes the throwaway profile too, and exits ${code}`, async () => {
     const tdir = tmp('dt-tmpdir-')
     const p = spawn(process.execPath, [join(SKILL, 'explore.mjs'), 'classify', server.url + '/slow'], { env: { ...process.env, ...env, TMPDIR: tdir, TMP: tdir, TEMP: tdir }, stdio: 'ignore' })
     const until = Date.now() + 15000
     while (!readdirSync(tdir).some((n) => n.startsWith('taste-')) && Date.now() < until) await new Promise((r) => setTimeout(r, 100))
     assert.ok(readdirSync(tdir).some((n) => n.startsWith('taste-')), 'the profile was created')
     await new Promise((r) => setTimeout(r, 1500))
-    const closed = new Promise((r) => p.once('close', r))
-    p.kill('SIGINT')
-    await closed
-    assert.deepEqual(readdirSync(tdir).filter((n) => n.startsWith('taste-')), []) // T7: SIGINT cleanup
+    const closed = new Promise((r) => p.once('close', (c) => r(c)))
+    p.kill(sig)
+    assert.equal(await closed, code) // P3 j: 128 + the signal's number
+    assert.deepEqual(readdirSync(tdir).filter((n) => n.startsWith('taste-')), []) // T7: cleanup on the signal
   })
 
   test('A-01 / S16: a marketing page with a Log in link is a website, ask: true, with its loginUrl', () => {
@@ -182,6 +183,7 @@ describe('T1: E open with a saved profile never follows an app or sign-in link o
         '/evil': () => ({ body: page('<a href="https://evil.test/">Open app</a>') }),
         '/file': () => ({ body: page('<a href="file:///etc/hosts">Log in</a>') }),
         '/same': () => ({ body: page('<a href="/login">Log in</a>') }),
+        '/writes': () => ({ body: page('<a href="/logout">Log in</a>') }), // P3 d: a same-site link whose path writes
         // the app itself, not a password page: a wall here would open a visible sign-in window
         '/login': async () => ({ body: await fixture('classify', 'space.html') }),
       },
@@ -203,6 +205,18 @@ describe('T1: E open with a saved profile never follows an app or sign-in link o
         await closeRun(run, openEnv)
       }
     })
+
+  test('S4 / P3 d: a same-site app or sign-in link whose path says it writes (/logout) is not followed, and the output says so', async () => {
+    const run = join(tmp('dt-t1-'), 'run')
+    try {
+      const r = await explore(['open', server.url + '/writes', run], openEnv)
+      assert.equal(r.code, 0, r.err)
+      assert.ok(r.out.includes(`whose address says "logout", not followed: "${server.url}/logout"`), r.out) // P3 d: said
+      assert.ok(!server.hits.includes('/logout'), server.hits.join(' ')) // P3 d: never requested
+    } finally {
+      await closeRun(run, openEnv)
+    }
+  })
 
   test('T1: a same-domain /login link still works', async () => {
     const run = join(tmp('dt-t1-'), 'run')

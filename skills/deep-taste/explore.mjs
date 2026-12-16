@@ -4,21 +4,21 @@
 // only for signing in (R-02, lib/session.mjs). Node 22+ (built-in WebSocket) and Chrome,
 // Chromium, Edge or Brave.
 //
-//   node explore.mjs open    <url> <run> [--fresh] [--show]   Chrome with its own saved profile: hidden, a small
+//   node explore.mjs open    <url> <run> [--fresh] [--show] [--ok <code>]   Chrome with its own saved profile: hidden, a small
 //                                                          sign-in window on a login wall; --show keeps a visible window
 //   node explore.mjs login   <run> [--timeout 600]         wait while the user signs in in that window, then hide it
 //   node explore.mjs status  <run>                         headless, visible-signin, visible or fallback; signed in or not
 //   node explore.mjs look    <run> [--all]                 where we are: numbered controls + look.png
-//   node explore.mjs click   <run> <n|"text"> [--ok]       a real mouse click on control n (or by its label)
-//   node explore.mjs type    <run> <n> <text> [--enter] [--ok]   type into a field (never secrets)
-//   node explore.mjs key     <run> <Escape|Enter|Tab|Meta+k|/ …> [--ok]
+//   node explore.mjs click   <run> <n|"text"> [--ok <code>]   a real mouse click on a view-only control (S17)
+//   node explore.mjs type    <run> <n> <text> [--enter] [--ok <code>]   type into a search box (never secrets)
+//   node explore.mjs key     <run> <Escape|Tab|Meta+k|/ …> [--ok <code>]
 //   node explore.mjs hover   <run> <n>
 //   node explore.mjs scroll  <run> [down|up|top|bottom|<px>] [--in <n>]
-//   node explore.mjs go      <run> <url|back|forward|reload> [--ok]   http(s) only; a ⚠ link or write path needs --ok
+//   node explore.mjs go      <run> <url|back|forward|reload> [--ok <code>]   http(s) only; a ⚠ link or write path needs a code
 //   node explore.mjs snap    <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"]
 //   node explore.mjs states  <run> <n> [<name>]            rest, hover, active, focus-visible of one control
 //   node explore.mjs links   <run>                         same-site links here, grouped, marked if snapped
-//   node explore.mjs sitemap <url> [<out.json>] [--max 3000] [--locale en]   a public site's pages, grouped by template, each titled
+//   node explore.mjs sitemap <url> [<out.json>] [--max 3000] [--locale en]   a public site's pages, grouped by template, each titled (out.json: a new file in the working folder or a run folder)
 //   node explore.mjs merge   <run>                         every snap into one app-wide digest
 //   node explore.mjs close   <run> [--forget]              close Chrome; --forget deletes the saved sign-in
 //   node explore.mjs classify <url>                        website, product-entry, product or unknown, with evidence (R-01)
@@ -27,8 +27,9 @@
 //   node explore.mjs coverage <run>                        map.md rows visited, skipped, unvisited; what next
 //
 // Safety, enforced here and not only in SKILL.md:
-// - Controls that look like they change real data (delete, send, pay, publish, save, invite…) are
-//   refused without --ok. Use --ok only after the user said yes to that exact action.
+// - S17, deny by default: only view-only controls, search boxes, a few navigation keys and URLs that
+//   pass goCheck go through. Anything else is refused with `approve: <code>`; S18: after the user's yes
+//   to that exact action, `--ok <code>` passes it once. A bare --ok approves nothing.
 // - Password, payment, one-time-code and secret fields are refused outright: the user types them.
 // - The sign-in lives in a Chrome profile under ~/.cache/deep-taste/profiles/<host> (or under
 //   $DEEP_TASTE_PROFILES/<host>), never in the run folder or the canvas. `close --forget` deletes the saved sign-in.
@@ -42,6 +43,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CODE } from './lib/approve.mjs'
 import { classify } from './lib/classify.mjs'
 import { coverage } from './lib/coverage.mjs'
 import { docs, searchDocs, sitemap } from './lib/docs.mjs'
@@ -106,27 +108,29 @@ export function runPath(p) {
 
 const main = !!process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))
 const argv = main ? process.argv.slice(2) : []
-const flags = new Set(['ok', 'all', 'still', 'phone', 'fresh', 'forget', 'enter', 'show'])
+const flags = new Set(['all', 'still', 'phone', 'fresh', 'forget', 'enter', 'show'])
 const opts = {}
 const pos = []
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i]
   if (a.startsWith('--')) {
     const k = a.slice(2)
-    if (flags.has(k)) opts[k] = true
+    // S18: --ok takes the approval code a refusal printed; a bare --ok stays true, which approves nothing
+    if (k === 'ok') opts.ok = argv[i + 1] !== undefined && CODE.test(argv[i + 1]) ? argv[++i] : true
+    else if (flags.has(k)) opts[k] = true
     else opts[k] = argv[++i]
   } else pos.push(a)
 }
 const [cmd, a, b, c] = pos
 // close and status only read the run, and close must always be able to end its Chrome
 const run = (p) => (cmd === 'close' || cmd === 'status' ? resolve(expandHome(p)) : runPath(p))
-const usage = `node explore.mjs open <url> <run> [--fresh] [--show] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok] | type <run> <n> <text> [--enter] [--ok] | key <run> <combo> [--ok] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> [--ok] | snap <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
+const usage = `node explore.mjs open <url> <run> [--fresh] [--show] [--ok <code>] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok <code>] | type <run> <n> <text> [--enter] [--ok <code>] | key <run> <combo> [--ok <code>] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> [--ok <code>] | snap <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
 if (main) {
   try {
     const old = nodeTooOld(cmd)
     if (old) throw new Error(old)
     if (cmd === 'docs' && a && Object.hasOwn(opts, 'search') && !String(opts.search ?? '').trim()) throw new Error('docs --search needs a search term')
-    if (cmd === 'open' && a && b) await open(a, run(b), opts.fresh, { show: opts.show })
+    if (cmd === 'open' && a && b) await open(a, run(b), opts.fresh, { show: opts.show, ok: opts.ok })
     else if (cmd === 'login' && a) await login(run(a), Number(opts.timeout ?? 600))
     else if (cmd === 'status' && a) await status(run(a))
     else if (cmd === 'look' && a) await look(run(a), opts.all)
