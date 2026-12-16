@@ -4,7 +4,7 @@ description: 'Capture a product''s look and feel, a signed-in app or a public si
 compatibility: 'Node 18+ (22+ for whole-product walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
@@ -94,7 +94,7 @@ they exist. The full walk, its ground rules and every command are in
 3. **Walk module by module, read-only.** `E look`, `E click`, `E snap`, `E states`; `E docs R
    --search` for an unfamiliar screen. Every snap is 1440×900 at 1× and writes the digest,
    `elements.json` and `icons.json`. `E` presses only links, tabs, menu openers and a dialog's
-   Close, and types only into search boxes; `E look` marks everything else ⚠. A refused action
+   Close, and types only into search boxes and search lists; `E look` marks everything else ⚠. A refused action
    prints `approve: <code>`. Ask the user, naming the control and what it would do; only on their
    yes, run the same command with `--ok <code>`. A code passes that one action once. Never ask for
    a blanket yes.

@@ -242,14 +242,22 @@ export async function click(run, target, ok) {
       await press(c, k, at, !!appr)
       const before = (await pageTargets(c.raw)).map((p) => p.targetId)
       const was = await evaluate(c.send, VIEW(k.n))
+      const shellWas = await evaluate(c.send, SHELL_STATE).catch(() => null)
       await mouseClick(c, at.x, at.y)
       const g = await evaluate(c.send, probe('clickGuard'))
-      if (g.blocked) throw new Error(`Not clicked: [${k.n}] ${lab(k.label)}: ${g.blocked}. The page changed between the check and the press; the press was stopped. Run look again.`)
+      // 1.2.1 U1: say "not clicked" only when no event of the press reached the page
+      if (g.blocked && !(g.passed || []).length) throw new Error(`Not clicked: [${k.n}] ${lab(k.label)}: ${g.blocked}. The page changed between the check and the press; no part of the press reached the page. Run look again.`)
+      if (g.blocked) {
+        await settle(c)
+        throw new Error(`Partly pressed: [${k.n}] ${lab(k.label)}: the ${g.passed.join(' and ')} reached it, then ${g.blocked}, and the rest of the press was stopped. The page may already have acted on the ${g.passed[0]}. Run look again to see what changed, and tell the user if anything did.`)
+      }
       await settle(c)
+      const shellNote = shellWas ? shellDiff(shellWas, await evaluate(c.send, SHELL_STATE).catch(() => null), k.n) : ''
       const moved = await followNewTab(c, before)
       const same = !moved && (await evaluate(c.send, VIEW(k.n)).catch(() => '')) === was
       const what = `[${k.n}] ${kind(k.kind)} ${lab(k.label)}`
       console.log(same ? `Clicked ${what}: no visible change (same address, open layers, page size and control state). The click may not have reached it: try another way in, such as its link with go.` : `Clicked ${what}.${moved}`)
+      if (shellNote) console.log(`⚠ The click changed the product's layout: ${shellNote}. Apps often remember this between visits. Tell the user; deep-taste has not clicked anything to change it back.`)
     },
     { ok },
   )
@@ -291,7 +299,9 @@ export async function type(run, n, text, enter, ok) {
       // its form (if any) does not POST. S18: a code binds the control, its item, the page, the text and --enter
       const post = await evaluate(c.send, `document.querySelector('[data-taste-ref="${k.n}"]')?.form?.method === 'post'`)
       const action = { cmd: 'type', label: k.label, sel: k.sel, url, ctx: k.ctx, extra: JSON.stringify([text, !!enter]) }
-      const why = !at.search
+      const why = at.searchCombo && !at.search
+        ? enter ? `${lab(k.label)} is a search list: Enter picks its active option (it may open, run or assign it).` : ''
+        : !at.search
         ? `${lab(k.label)} is not a search box: typing there may send or save it (a composer, a comment, an autosaving field).${enter ? ' And Enter may submit it.' : ''}`
         : enter && post
           ? `${lab(k.label)} is a search box in a form that posts: Enter would submit it.`
@@ -300,7 +310,7 @@ export async function type(run, n, text, enter, ok) {
       if (why && !appr) throw refusal(run, action, `${why} E types only into search boxes without the user's yes.`, ok)
       c.approve(action, appr)
       const approved = !!appr
-      if (approved && !at.search) {
+      if (approved && !at.search && !at.searchCombo) {
         // the approved field is clicked as a person would, with the same hit tests and press guard as click
         await press(c, k, at, true)
         await mouseClick(c, at.x, at.y)
@@ -314,7 +324,7 @@ export async function type(run, n, text, enter, ok) {
       const f = await evaluate(c.send, probe('focusContext'))
       if (f.secret) throw new Error(secretRefusal(f.label || k.label))
       if (f.frame === 'cross-origin') throw new Error(`Not typed: focus moved into an embedded frame from another site (${lab(f.label)}). Run look again.`)
-      if (!approved && !f.search) throw new Error(`Not typed: focus moved from ${lab(k.label)} to ${lab(f.label || f.tag)}, which is not a search box. Run look again.`)
+      if (!approved && !f.search && !f.searchCombo) throw new Error(`Not typed: focus moved from ${lab(k.label)} to ${lab(f.label || f.tag)}, which is not a search box. Run look again.`)
       // U15b P3-3: the text may go only into this field (a capture beforeinput guard)
       await evaluate(c.send, probe('armType', k.n))
       await c.send('Input.insertText', { text })
@@ -531,21 +541,55 @@ const OPEN_LAYERS = `[...new Set([...document.querySelectorAll('dialog[open], [r
 // R-11: buttons and links that would bring a collapsed shell back (open, expand or show the sidebar…)
 const RESTORERS = `[...document.querySelectorAll('button, a[href], [role=button], summary')].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && +cs.opacity !== 0 }).map((e) => ({ kind: e.getAttribute('role') || (e.tagName === 'A' ? 'link' : e.tagName.toLowerCase()), label: (e.getAttribute('aria-label') || e.innerText || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 60), expanded: e.getAttribute('aria-expanded'), controls: e.getAttribute('aria-controls') })).filter((k) => /\\b(open|expand|show|toggle|dock|pin|restore)\\b[^]*\\b(side ?bar|sidebar|menu|nav|navigation|panel|drawer)\\b|^(side ?bar|menu|navigation)$/i.test(k.label) || (k.expanded === 'false' && k.controls))`
 
+// 1.2.1 U6: the shell as a person sees it: visible landmarks outside main (kind, name, box) and the
+// sidebar, menu and panel toggles (label, aria-expanded), with the look number of each toggle
+const SHELL_STATE = `(() => { const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity !== 0 }; const name = (e) => (e.getAttribute('aria-label') || e.innerText || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 60); const land = [...document.querySelectorAll('nav, header, aside, [role=navigation], [role=banner], [role=complementary]')].filter((e) => vis(e) && !e.closest('main, [role=main]')).map((e) => { const r = e.getBoundingClientRect(); return { kind: e.getAttribute('role') || e.tagName.toLowerCase(), label: (e.getAttribute('aria-label') || '').slice(0, 40), box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] } }); const toggles = [...document.querySelectorAll('button, a[href], [role=button], summary')].filter((e) => vis(e) && /\\b(open|close|expand|collapse|show|hide|toggle|dock|undock|pin|unpin)\\b[^]*\\b(side ?bar|sidebar|menu|nav|navigation|panel|drawer)\\b|^(side ?bar|sidebar|navigation)$/i.test(name(e))).map((e, i) => ({ key: e.getAttribute('aria-controls') || e.id || '#' + i, label: name(e), expanded: e.getAttribute('aria-expanded'), ref: e.getAttribute('data-taste-ref') })); return { land, toggles } })()`
+
+/**
+ * 1.2.1 U6: what changed in the shell between two SHELL_STATE readings, as one line ('' when nothing did).
+ * A toggle that is the clicked control itself (ref) is left out: opening its own menu is the click's point.
+ * @param {any} a @param {any} b @param {string | number} [ref]
+ */
+function shellDiff(a, b, ref) {
+  if (!a || !b) return ''
+  const out = []
+  for (const t of a.toggles) {
+    if (ref != null && t.ref === String(ref)) continue
+    const m = b.toggles.find((x) => x.key === t.key)
+    if (!m) continue
+    if (m.label !== t.label) out.push(`${quote(t.label, 60)} → ${quote(m.label, 60)}`)
+    else if (m.expanded !== t.expanded) out.push(`${quote(t.label, 60)} expanded ${t.expanded} → ${m.expanded}`)
+  }
+  const box = (x) => `${x[0]},${x[1]} ${x[2]}×${x[3]}`
+  const left = [...b.land]
+  for (const l of a.land) {
+    const i = left.findIndex((x) => x.kind === l.kind && x.label === l.label)
+    const named = `${l.kind}${l.label ? ' ' + quote(l.label, 40) : ''}`
+    if (i < 0) { out.push(`${named} ${box(l.box)} → gone`); continue }
+    const [m] = left.splice(i, 1)
+    if (m.box.some((v, j) => Math.abs(v - l.box[j]) > 24)) out.push(`${named} ${box(l.box)} → ${box(m.box)}`)
+  }
+  for (const m of left) out.push(`${m.kind}${m.label ? ' ' + quote(m.label, 40) : ''} appeared at ${box(m.box)}`)
+  return out.join('; ')
+}
+
 /**
  * R-11, S15: compares the shell (nav, header, aside landmarks of elements.json) before the phone pass
  * with the page now, back at 1440, and names the control that would restore a change. Reports only:
  * it never clicks anything.
  * @param {Tab} c @param {any[]} before elements.json of the desktop snap @returns {Promise<string>}
  */
-async function shellChange(c, before) {
+async function shellChange(c, before, shellWas) {
   const shellOnly = (list) => list.filter((e) => /^(nav|header|aside)$/.test(e.kind) || /^(navigation|banner|complementary)$/.test(e.role))
   const was = shellOnly(before)
-  if (!was.length) return ''
-  const now = shellOnly(await evaluate(c.send, ELEMENTS))
+  // 1.2.1 U6: elements.json may hold no shell (the screen's content comes first, capped), so the live
+  // shell state before and after the phone pass is compared too: landmarks and sidebar toggles
+  const live = shellWas ? shellDiff(shellWas, await evaluate(c.send, SHELL_STATE).catch(() => null)) : ''
+  const now = was.length ? shellOnly(await evaluate(c.send, ELEMENTS)) : []
   const box = (b) => `${b[0]},${b[1]} ${b[2]}×${b[3]}`
-  const changes = []
+  const changes = live ? [live] : []
   const left = [...now]
-  for (const e of was) {
+  for (const e of live ? [] : was) {
     const i = left.findIndex((x) => x.kind === e.kind && x.label === e.label)
     if (i < 0) {
       changes.push(`${kind(e.kind)}${e.label ? ' ' + quote(e.label, 40) : ''} ${box(e.box)} → gone`)
@@ -638,6 +682,7 @@ export async function snap(run, name, o) {
     const hovers = still ? [] : await hoverShots(c.send, dir)
     let phoneNote = ''
     if (o.phone) {
+      const shellWas = await evaluate(c.send, SHELL_STATE).catch(() => null)
       const { userAgent } = await c.raw('Browser.getVersion')
       await c.send('Emulation.setDeviceMetricsOverride', PHONE)
       await c.send('Emulation.setTouchEmulationEnabled', { enabled: true })
@@ -661,7 +706,7 @@ export async function snap(run, name, o) {
       await settle(c)
       // R-11, S15: did the phone pass leave the product changed at 1440 (a sidebar it remembers as
       // collapsed)? Report it and the control that would restore it; never click it.
-      phoneNote = await shellChange(c, elements)
+      phoneNote = await shellChange(c, elements, shellWas)
     }
     appendFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index, name, dir, url: digest.url, pattern: pattern(new URL(digest.url).pathname), title: digest.title, open: st.open, theme: themeRequested, note: o.note || null, viewport: [vp.w, vp.h], dpr: vp.dpr, still, themeRequested, themeApplied, at: new Date().toISOString() }) + '\n')
     // S3, S10: the digest values are page strings: one line each, capped, under the data line

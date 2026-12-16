@@ -2,7 +2,7 @@
 // The in-page scripts, read from page/*.js. Each file's leading // comment lines are dropped, so the
 // string handed to Runtime.evaluate (and inlined by pane-probes.src.mjs) is the script alone.
 import { readFileSync } from 'node:fs'
-import { WRITE_SOURCE } from './verbs.mjs'
+import { BASE_SOURCE, WRITE_SOURCE } from './verbs.mjs'
 
 /** @param {string} name file name in page/, without .js @returns {string} */
 export const load = (name) =>
@@ -28,7 +28,8 @@ export const FIELDS = load('fields')
 // U15b P3-5: the shared write-verb list goes into the page script
 const CONTROLS_SRC = load('controls')
 if (!CONTROLS_SRC.includes("/*WRITE_SOURCE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_SOURCE placeholder')
-export const CONTROLS = CONTROLS_SRC.replace("/*WRITE_SOURCE*/ 'delete'", JSON.stringify(WRITE_SOURCE))
+if (!CONTROLS_SRC.includes("/*BASE_SOURCE*/ 'delete'")) throw new Error('page/controls.js lost its BASE_SOURCE placeholder')
+export const CONTROLS = CONTROLS_SRC.replace("/*WRITE_SOURCE*/ 'delete'", JSON.stringify(WRITE_SOURCE)).replace("/*BASE_SOURCE*/ 'delete'", JSON.stringify(BASE_SOURCE))
 
 /**
  * One call into page/controls.js, as an expression for Runtime.evaluate. Arguments are JSON, and a

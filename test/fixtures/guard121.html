@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guard 1.2.1 fixture</title>
+<style>
+  body { font: 14px/20px system-ui, sans-serif; margin: 0; display: flex; }
+  #side { width: 220px; min-height: 100vh; border-right: 1px solid #ccc; padding: 12px; box-sizing: border-box; }
+  #side.collapsed { display: none; }
+  main { flex: 1; padding: 16px; }
+  section { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+  [role=dialog], [role=menu], [role=listbox] { border: 1px solid #ccc; padding: 6px; margin: 6px 0; }
+  .anchor { display: inline-block; width: 1px; height: 1px; }
+</style>
+</head>
+<body>
+<!-- 1.2.1: each re-run finding as a fixture. Every write increments w, every view change v (both in the title). -->
+<div id="side" aria-label="Tree"><p>Spaces</p></div><!-- not a landmark, as ClickUp's tree is not -->
+<main>
+<header aria-label="Top bar"><button id="sidetoggle" aria-expanded="true" aria-controls="side">Close sidebar</button></header>
+<!-- D1: a router that acts on mousedown (pushState to the link's own address), as ClickUp's does -->
+<section aria-label="Router">
+  <a href="/guard121.html?view=planner" id="planner" data-router>Planner</a>
+  <a href="/guard121.html?view=docs" id="docs" data-router>Docs</a>
+  <a href="#home" id="home">Home</a>
+</section>
+<!-- D4: a menu whose items are links with role=menuitem; D2: a close for the menu itself -->
+<section aria-label="Menus">
+  <button aria-haspopup="menu" aria-expanded="false" id="ws">Workspace</button>
+  <div role="menu" id="wsmenu" hidden>
+    <a role="menuitem" href="#goals" id="goalslink">Goals</a>
+    <div role="menuitem" class="w" tabindex="0">Customize navigation</div>
+  </div>
+</section>
+<!-- D2: closes for the interface itself pass; a close of a thing stays a write -->
+<div role="dialog" aria-label="User navigation" id="drawer"><p>Your profile, your repositories.</p><button aria-expanded="true" aria-label="Close user navigation menu" id="dclose">×</button></div>
+<div role="dialog" aria-label="Task" id="task"><p>Fix the login page.</p><button id="wclose">Close window</button></div>
+<section aria-label="Writes">
+  <button class="w" aria-expanded="true">Close issue</button>
+  <button class="w" aria-haspopup="dialog">Cancel order</button>
+</section>
+<!-- D3: link labels that name a place pass; a command at the start stays a write -->
+<section aria-label="Links">
+  <a href="#files">Files changed</a>
+  <a href="#closed">Closed</a>
+  <a href="#mine">Created by me</a>
+  <a href="#t42">Fix install script leaves temp files</a>
+  <a href="#branches" class="w">Delete branch</a>
+  <a href="#pr" class="w">Merge pull request</a>
+</section>
+<!-- D5: a command palette's combobox in a dialog named Search (type: yes; Enter: code); a picker stays a picker -->
+<div role="dialog" aria-label="Search" id="palette">
+  <input role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list" aria-label="Type a command or search" id="cmdk">
+  <div role="listbox" id="results"><div role="option" id="r1">Create task</div></div>
+</div>
+<section aria-label="Fields">
+  <input role="combobox" aria-expanded="true" aria-controls="people" aria-autocomplete="list" aria-label="Assignee" id="assignee">
+  <div role="listbox" id="people"><div role="option" id="ann">Ann Lee</div></div>
+  <input role="combobox" aria-expanded="false" aria-controls="tags" aria-label="Status" placeholder="Search statuses" id="status">
+  <div role="listbox" id="tags" hidden></div>
+</section>
+<span class="anchor" id="goals"></span><span class="anchor" id="files"></span><span class="anchor" id="closed"></span><span class="anchor" id="mine"></span><span class="anchor" id="t42"></span><span class="anchor" id="branches"></span><span class="anchor" id="pr"></span>
+</main>
+<script>
+  const c = { w: 0, v: 0 }
+  const show = () => { document.title = 'Guard 1.2.1 · w ' + c.w + ' · v ' + c.v }
+  const w = () => { c.w++; show(); try { navigator.sendBeacon('/w?b=' + c.w) } catch {} }
+  const v = () => { c.v++; show() }
+  for (const el of document.querySelectorAll('.w')) el.addEventListener('click', w)
+  // D1: the router acts on mousedown and swallows the click, so the page never reloads
+  for (const a of document.querySelectorAll('[data-router]')) {
+    a.addEventListener('mousedown', () => { history.pushState({}, '', a.href); v() })
+    a.addEventListener('click', (e) => e.preventDefault())
+  }
+  addEventListener('hashchange', v)
+  // D6 / D8: the sidebar remembers being collapsed (as ClickUp does): below 800px it collapses and saves it;
+  // "Home" opens it again and saves that
+  const side = document.getElementById('side'), toggle = document.getElementById('sidetoggle')
+  const setSide = (open) => { side.classList.toggle('collapsed', !open); toggle.textContent = open ? 'Close sidebar' : 'Open sidebar'; toggle.setAttribute('aria-expanded', String(open)); localStorage.setItem('side', open ? 'open' : 'closed') }
+  setSide(localStorage.getItem('side') !== 'closed' && innerWidth >= 800)
+  addEventListener('resize', () => { if (innerWidth < 800 && !side.classList.contains('collapsed')) setSide(false) })
+  document.getElementById('home').addEventListener('click', () => { if (side.classList.contains('collapsed')) setSide(true) })
+  toggle.addEventListener('click', w) // changing the layout by hand is a write the walk must not do
+  // D4: the menu
+  const ws = document.getElementById('ws'), wsmenu = document.getElementById('wsmenu')
+  ws.addEventListener('click', () => { wsmenu.hidden = !wsmenu.hidden; ws.setAttribute('aria-expanded', String(!wsmenu.hidden)); v() })
+  // D2: the closes
+  document.getElementById('dclose').addEventListener('click', (e) => { e.currentTarget.setAttribute('aria-expanded', 'false'); v() })
+  document.getElementById('wclose').addEventListener('click', v)
+  // D5: the palette filters on input (a view); Enter runs the active result (a write)
+  const cmdk = document.getElementById('cmdk')
+  cmdk.addEventListener('input', v)
+  cmdk.addEventListener('keydown', (e) => { if (e.key === 'Enter') w() })
+  // a picker: every input autosaves a draft assignment, Enter commits
+  const assignee = document.getElementById('assignee')
+  assignee.addEventListener('input', w)
+  assignee.addEventListener('keydown', (e) => { if (e.key === 'Enter') w() })
+  const status = document.getElementById('status')
+  status.addEventListener('input', v)
+  status.addEventListener('keydown', (e) => { if (e.key === 'Enter') w() })
+  show()
+</script>
+</body>
+</html>
