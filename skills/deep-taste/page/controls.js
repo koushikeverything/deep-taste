@@ -164,8 +164,9 @@
   //   write verb (S14's verbs only narrow what counts as view-only);
   // - a close or cancel control inside an open dialog.
   // Everything else needs a code. Returns '' when view-only, else why not.
-  const WRITE_VERB = /\b(authori[sz]e|run|enable|disable|block|unblock|accept|join|trash|mute|unmute|vote|react|close (issue|pull request|pr|ticket|task)|reopen|resolve|lock|unlock|hide (comment|post)|report|mark|set|change|connect|install|uninstall|grant|allow|generate|convert|transfer|copy|clone|fork|rename|move|edit|save|apply|create|add|new|import|upload)\b/i
-  const writeWord = (label) => strong.test(label) || oneClick.test(bare(label)) || WRITE_VERB.test(bare(label))
+  // U15b P3-5: the one shared verb list (lib/verbs.mjs, inlined by lib/page.mjs), with -ed, -ion, -al
+  const WRITE_WORD = new RegExp('\\b(?:' + /*WRITE_SOURCE*/ 'delete' + ')\\b', 'i')
+  const writeWord = (label) => strong.test(label) || oneClick.test(bare(label)) || WRITE_WORD.test(bare(label))
   const dialogOf = (el) => {
     const d = el.closest('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]')
     if (!d) return null
@@ -181,11 +182,11 @@
       try { u = new URL(el.getAttribute('href'), location.href) } catch { return 'a link with no valid address' }
       if (!/^https?:$/.test(u.protocol)) return `a ${u.protocol} link, not a page`
       if (u.origin !== location.origin) return 'a link to another site'
-      if (strong.test(label)) return 'a link whose label says it writes'
+      if (writeWord(label)) return 'a link whose label says it writes' // U15b P1-2: the full verb list
       return ''
     }
     // S14's verbs narrow a tab and a <summary> too (a role=tab "Pay" is not a view)
-    if (role === 'tab' || (tag === 'summary' && !role)) return strong.test(label) || oneClick.test(bare(label)) ? `a ${role || tag} whose label says it writes` : ''
+    if (role === 'tab' || (tag === 'summary' && !role)) return writeWord(label) ? `a ${role || tag} whose label says it writes` : '' // U15b P3-5
     const button = (tag === 'button' && !role) || role === 'button'
     const opens = el.hasAttribute('aria-expanded') || (el.hasAttribute('aria-haspopup') && !/^(false|)$/.test(el.getAttribute('aria-haspopup')))
     if (button && opens && !writeWord(label)) return ''

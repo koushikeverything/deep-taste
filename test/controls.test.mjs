@@ -74,9 +74,10 @@ describe('toolbar.html through explore.mjs', { skip: needsChrome }, () => {
     assert.match(after.out, /^"Toolbar fixture · clicks 0 · published 0"$/m) // P2-4: nothing clicked
   })
 
-  test('S17: More, Open sidebar, Share (popup openers) and a tab are view-only; plain buttons (Search, Filter, Planner, My Work) are not', () => {
+  test('S17: More, Open sidebar (popup openers) and a tab are view-only; Share and plain buttons (Search, Filter, Planner, My Work) are not', () => {
     const f = flags(look.out)
-    for (const l of ['More', 'Open sidebar', 'Share', 'Overview']) assert.equal(f[l], false, `S17: ${l} only changes the view`) // S17
+    for (const l of ['More', 'Open sidebar', 'Overview']) assert.equal(f[l], false, `S17: ${l} only changes the view`) // S17
+    assert.equal(f.Share, true) // U15b P3-5: "share" is a write verb, so its opener needs a code
     for (const l of ['Search ⌘ K', 'Filter', 'Planner', 'My Work']) assert.equal(f[l], true, `S17: ${l} is a plain button: deny by default`) // S17
   })
 

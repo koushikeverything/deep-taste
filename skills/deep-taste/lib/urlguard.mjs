@@ -4,14 +4,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clean, quote } from './digest-format.mjs'
+import { WRITE_PATH } from './verbs.mjs'
 
 /** @param {unknown} s */
 const lab = (s) => quote(s, 70)
 
-// S4: words in a URL path or query that say it writes (the strong ⚠ verbs, as URL words)
-// P3 (c): plus the one-click writes (follow, star, pin, new, create, mark, duplicate, assign)
-// pass 4 P3: plus accept, join, trash and the verb gaps (authorize, enable, block, run…)
-export const WRITE_PATH = /^(delete|remove|destroy|send|publish|invite|pay|buy|purchase|checkout|subscribe|unsubscribe|archive|submit|transfer|deploy|merge|revoke|leave|logout|signout|logoff|approve|reject|confirm|reset|restore|rotate|regenerate|disconnect|deactivate|cancel|follow|unfollow|star|unstar|pin|unpin|new|create|mark|duplicate|assign|unassign|accept|decline|join|trash|authorize|authorise|oauth|grant|enable|disable|block|unblock|run|trigger|execute|install|uninstall|close|reopen|lock|unlock|mute|unmute|vote|upvote|downvote|like|unlike|react|report|import|upload|fork|clone|move|rename|update|edit|save|add)$/i
+// S4, U15b P3-5: the words in a URL path or query that say it writes come from the one shared list
+export { WRITE_PATH }
 /** P3 (c): a URL as compared with a ⚠ link: no hash, no trailing slash, no empty query. @param {URL} u */
 const same = (u) => `${u.origin}${u.pathname.replace(/\/+$/, '') || '/'}${u.search === '?' ? '' : u.search}`
 /** P3 (c, d): the write verb a URL's path or query says, if any. @param {URL} u */
