@@ -30,8 +30,6 @@ const inflect = (w) => {
 }
 /** The alternation, longest first, for a regex body. */
 export const WRITE_SOURCE = [...new Set(WRITE_WORDS)].sort((a, b) => b.length - a.length).map(inflect).join('|')
-/** 1.2.1 U3: base forms only, longest first, phrases with any spacing: a link label that starts with a command. */
-export const BASE_SOURCE = [...new Set(WRITE_WORDS)].sort((a, b) => b.length - a.length).map((w) => w.split(' ').join('\\s+')).join('|')
 /** A label (or text) that says it writes. */
 export const WRITE_WORD = new RegExp(`\\b(?:${WRITE_SOURCE})\\b`, 'i')
 /**

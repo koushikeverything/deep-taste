@@ -67,6 +67,7 @@
   <div role="listbox" aria-label="People"><a role="option" href="#ann2" class="w" id="annlink">Ann Two</a></div>
   <div role="menu" aria-label="Assign to"><a role="menuitem" href="#s12" class="w">Sprint 12</a></div>
   <a href="#help" id="helplink">Help</a>
+  <a href="/guard121.html?r=2" id="mo">Board</a>
 </section>
 <span class="anchor" id="goals"></span><span class="anchor" id="yd"></span><span class="anchor" id="ann2"></span><span class="anchor" id="s12"></span><span class="anchor" id="help"></span><span class="anchor" id="files"></span><span class="anchor" id="closed"></span><span class="anchor" id="mine"></span><span class="anchor" id="t42"></span><span class="anchor" id="branches"></span><span class="anchor" id="pr"></span>
 </main>
@@ -90,7 +91,7 @@
   setSide(localStorage.getItem('side') !== 'closed' && innerWidth >= 800)
   addEventListener('resize', () => { if (innerWidth < 800 && !side.classList.contains('collapsed')) setSide(false) })
   document.getElementById('home').addEventListener('click', () => { if (side.classList.contains('collapsed')) setSide(true) })
-  toggle.addEventListener('click', w) // changing the layout by hand is a write the walk must not do
+  toggle.addEventListener('click', () => { setSide(side.classList.contains('collapsed')); v() }) // a layout toggle: allowed (decision 2026-12-17), reported
   // D4: the menu
   const ws = document.getElementById('ws'), wsmenu = document.getElementById('wsmenu')
   ws.addEventListener('click', () => { wsmenu.hidden = !wsmenu.hidden; ws.setAttribute('aria-expanded', String(!wsmenu.hidden)); v() })
@@ -113,6 +114,10 @@
   ujs.addEventListener('pointerdown', () => ujs.setAttribute('data-method', 'delete'))
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('a[data-method]')) { e.preventDefault(); w() } })
   for (const a of document.querySelectorAll('a.w')) a.addEventListener('click', (e) => e.preventDefault())
+  // P3-D: a page that moves the address and re-points the link at "#" during the press
+  const mo = document.getElementById('mo')
+  mo.addEventListener('pointerdown', () => { history.pushState({}, '', '?moved=1'); mo.setAttribute('href', '#') })
+  mo.addEventListener('click', (e) => { e.preventDefault(); w() })
   // P1-3: Help removes the aside whose role holds a newline and an instruction
   document.getElementById('helplink').addEventListener('click', () => document.getElementById('as').remove())
   show()

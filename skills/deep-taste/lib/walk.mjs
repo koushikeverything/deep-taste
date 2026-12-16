@@ -253,7 +253,7 @@ export async function click(run, target, ok) {
         throw new Error(`Partly pressed: [${k.n}] ${lab(k.label)}: the ${g.passed.join(' and ')} reached it, then ${g.blocked}, and E stopped the rest of it. The page may already have acted on the ${g.passed[0]}. Run look again to see what changed, and tell the user if anything did.`)
       }
       await settle(c)
-      const shellNote = shellWas ? shellDiff(shellWas, await evaluate(c.send, SHELL_STATE).catch(() => null), k.n) : ''
+      const shellNote = shellWas ? shellDiff(shellWas, await evaluate(c.send, SHELL_STATE).catch(() => null)) : ''
       const moved = await followNewTab(c, before)
       const same = !moved && (await evaluate(c.send, VIEW(k.n)).catch(() => '')) === was
       const what = `[${k.n}] ${kind(k.kind)} ${lab(k.label)}`
@@ -262,8 +262,11 @@ export async function click(run, target, ok) {
     },
     { ok },
   )
-  if (!process.exitCode) await look(run, false)
-  if (layoutNote) console.log(layoutNote)
+  try {
+    if (!process.exitCode) await look(run, false)
+  } finally {
+    if (layoutNote) console.log(layoutNote) // printed even if look fails (check pass 2 P3)
+  }
 }
 
 /**
@@ -404,7 +407,7 @@ export function canonKey(combo) {
  * S17: may this key be pressed without a code? Escape, Tab, Shift+Tab; / and ? off fields; Meta or
  * Control+K and +F; arrows and paging keys while focus is not on a toggle, option, select, slider or
  * field (arrows are fine in a search box). Pure.
- * @param {string} combo @param {{ editable?: boolean, keyed?: boolean, search?: boolean, frame?: string, active?: string, expanded?: boolean }} f focusContext
+ * @param {string} combo @param {{ editable?: boolean, keyed?: boolean, search?: boolean, frame?: string, active?: string, picks?: boolean }} f focusContext
  */
 export function freeKey(combo, f) {
   const parts = combo.split('+')
@@ -412,8 +415,8 @@ export function freeKey(combo, f) {
   const mods = parts.map((m) => m.toLowerCase()).map((m) => ({ cmd: 'meta', command: 'meta', ctrl: 'control', option: 'alt', mod: process.platform === 'darwin' ? 'meta' : 'control' })[m] || m)
   const only = (...ok) => mods.every((m) => ok.includes(m))
   if (/^(Escape|Esc)$/.test(name) && !mods.length) return true
-  // check pass 1.2.1 P1-2: Tab picks the active option in a combobox or an open list: not free there
-  if (name === 'Tab' && only('shift') && mods.length <= 1) return !f.keyed && !f.active && !f.expanded
+  // check pass 1.2.1 P1-2: Tab may pick the active option of an open combobox or list: not free there
+  if (name === 'Tab' && only('shift') && mods.length <= 1) return !f.picks
   if (f.frame === 'cross-origin') return false
   if (name === '/' && !mods.length && !f.editable) return true
   if (name === '?' && only('shift') && !f.editable) return true
@@ -546,20 +549,20 @@ const RESTORERS = `[...document.querySelectorAll('button, a[href], [role=button]
 
 // 1.2.1 U6: the shell as a person sees it: visible landmarks outside main (kind, name, box) and the
 // sidebar, menu and panel toggles (label, aria-expanded), with the look number of each toggle
-const SHELL_STATE = `(() => { const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity !== 0 }; const name = (e) => (e.getAttribute('aria-label') || e.innerText || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 60); const land = [...document.querySelectorAll('nav, header, aside, [role=navigation], [role=banner], [role=complementary]')].filter((e) => vis(e) && !e.closest('main, [role=main]')).map((e) => { const r = e.getBoundingClientRect(); return { kind: e.getAttribute('role') || e.tagName.toLowerCase(), label: (e.getAttribute('aria-label') || '').slice(0, 40), box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] } }); const toggles = [...document.querySelectorAll('button, a[href], [role=button], summary')].filter((e) => vis(e) && /\\b(open|close|expand|collapse|show|hide|toggle|dock|undock|pin|unpin)\\b[^]*\\b(side ?bar|sidebar|menu|nav|navigation|panel|drawer)\\b|^(side ?bar|sidebar|navigation)$/i.test(name(e))).map((e, i) => ({ key: e.getAttribute('aria-controls') || e.id || '#' + i, label: name(e), expanded: e.getAttribute('aria-expanded'), ref: e.getAttribute('data-taste-ref') })); return { land, toggles } })()`
+const SHELL_STATE = `(() => { const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity !== 0 }; const name = (e) => (e.getAttribute('aria-label') || e.innerText || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 60); const land = [...document.querySelectorAll('nav, header, aside, [role=navigation], [role=banner], [role=complementary]')].filter((e) => vis(e) && !e.closest('main, [role=main]')).map((e) => { const r = e.getBoundingClientRect(); return { kind: e.getAttribute('role') || e.tagName.toLowerCase(), label: (e.getAttribute('aria-label') || '').slice(0, 40), box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] } }); const toggles = [...document.querySelectorAll('button, a[href], [role=button], summary')].filter((e) => vis(e) && !/^(menu|listbox|dialog|true|grid|tree)$/.test(e.getAttribute('aria-haspopup') || '') && /\\b(open|close|expand|collapse|show|hide|toggle|dock|undock|pin|unpin)\\b[^]*\\b(side ?bar|sidebar|nav|navigation|panel|drawer|tree|rail)\\b|^(side ?bar|sidebar|navigation)$/i.test(name(e))).map((e, i) => ({ key: e.getAttribute('aria-controls') || e.id || '#' + i, label: name(e), expanded: e.getAttribute('aria-expanded'), ref: e.getAttribute('data-taste-ref') })); return { land, toggles } })()`
 
 /**
  * 1.2.1 U6: what changed in the shell between two SHELL_STATE readings, as one line ('' when nothing did).
- * A toggle that is the clicked control itself (ref) is left out: opening its own menu is the click's point.
- * @param {any} a @param {any} b @param {string | number} [ref]
+ * Layout toggles only (popup openers are left out), the clicked one included: a sidebar the app remembers
+ * is reported however it changed.
+ * @param {any} a @param {any} b
  */
-function shellDiff(a, b, ref) {
+function shellDiff(a, b) {
   if (!a || !b) return ''
   // check pass 1.2.1 P1-3: page strings go out through kind() and quote() (one line, capped); aria-expanded as true, false or none
   const ex = (v) => (v === 'true' ? 'true' : v === 'false' ? 'false' : 'none')
   const out = []
   for (const t of a.toggles) {
-    if (ref != null && t.ref === String(ref)) continue
     const m = b.toggles.find((x) => x.key === t.key)
     if (!m) continue
     if (m.label !== t.label) out.push(`${quote(t.label, 60)} → ${quote(m.label, 60)}`)
