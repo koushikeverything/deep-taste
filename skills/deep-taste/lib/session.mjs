@@ -43,7 +43,7 @@ import { consume, refusal } from './approve.mjs'
  * @typedef {'headless' | 'visible-signin' | 'visible' | 'fallback'} Mode
  * @typedef {{ port: string, wsPath: string, profile: string, host: string, startUrl: string, pid?: number, started?: string, targetId?: string, mode?: Mode, show?: boolean, signedIn?: boolean }} Session
  * @typedef {(method: string, params?: object, sessionId?: string) => Promise<any>} Raw
- * @typedef {{ send: Send, raw: Raw, events: (method: string) => Promise<any>, errors: string[], s: Session, run: string }} Tab
+ * @typedef {{ send: Send, raw: Raw, events: (method: string) => Promise<any>, errors: string[], s: Session, run: string, nav?: NavGuard }} Tab
  */
 
 // DEEP_TASTE_PROFILES moves the profile root (tests point it at a temp dir, so real sign-ins are never touched).
@@ -127,6 +127,8 @@ export async function browserWs(s) {
   })
   const pending = new Map()
   const waiters = new Map()
+  /** @type {Map<string, Set<(params: any, sessionId?: string) => void>>} */
+  const listeners = new Map()
   /** @type {string[]} */
   const errors = []
   let id = 0
@@ -134,6 +136,7 @@ export async function browserWs(s) {
     const msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8'))
     if (msg.method === 'Runtime.exceptionThrown') errors.push(String(msg.params?.exceptionDetails?.exception?.description ?? msg.params?.exceptionDetails?.text).split('\n')[0])
     if (msg.method) {
+      for (const f of listeners.get(msg.method) ?? []) f(msg.params, msg.sessionId)
       const w = waiters.get(msg.method)
       if (w) {
         waiters.delete(msg.method)
@@ -158,7 +161,9 @@ export async function browserWs(s) {
     })
   /** @param {string} method */
   const events = (method) => new Promise((ok) => waiters.set(method, [...(waiters.get(method) ?? []), ok]))
-  return { ws, raw, events, errors }
+  /** Every event of this method, with its session id, until the socket closes. @param {string} method @param {(params: any, sessionId?: string) => void} fn */
+  const on = (method, fn) => listeners.set(method, (listeners.get(method) ?? new Set()).add(fn))
+  return { ws, raw, events, errors, on }
 }
 
 /** @param {Raw} raw */
@@ -172,10 +177,10 @@ export const pageTargets = async (raw) =>
  * @template T
  * @param {string} run
  * @param {(c: Tab) => Promise<T>} fn
- * @param {{ pin?: boolean }} [o]
+ * @param {{ pin?: boolean, nav?: NavGuard }} [o]
  * @returns {Promise<T>}
  */
-export async function withTab(run, fn, { pin = true } = {}) {
+export async function withTab(run, fn, { pin = true, nav = undefined } = {}) {
   const s = readSession(run)
   const b = await browserWs(s)
   try {
@@ -192,14 +197,54 @@ export async function withTab(run, fn, { pin = true } = {}) {
     const sessionId = (await b.raw('Target.attachToTarget', { targetId: t.targetId, flatten: true })).sessionId
     /** @type {Send} */
     const send = (m, p = {}) => b.raw(m, p, sessionId)
+    if (nav) await guardNav(b, sessionId, t.targetId, nav)
     await send('Page.enable')
     await send('Runtime.enable')
     if (pin && s.mode !== 'visible-signin') await send('Emulation.setDeviceMetricsOverride', DESKTOP)
-    return await fn({ send, raw: b.raw, events: b.events, errors: b.errors, s, run })
+    return await fn({ send, raw: b.raw, events: b.events, errors: b.errors, s, run, nav })
   } finally {
     b.ws.close()
   }
 }
+
+/**
+ * @typedef {{ allow: (url: string) => boolean, blocked: string[] }} NavGuard
+ */
+// U15b P2-2: navigation is gated structurally, for walk commands only (never login, the sign-in window,
+// or open's first navigation). Every main-frame document request, redirect hops included, pauses at the
+// Request stage (Fetch.enable, Fetch.requestPaused; shapes verified 2026-12-16 against the protocol's
+// browser_protocol.json, ChromeDevTools/devtools-protocol master, and Chrome 159): it continues only if
+// nav.allow(url) says so, else it fails before the server sees it and the URL is recorded in
+// nav.blocked. Tabs the page opens while the command runs are attached paused (Target.setAutoAttach,
+// waitForDebuggerOnStart; its filter is experimental) and guarded the same way before they load.
+// A page target's main frame id is its target id.
+/** @param {Awaited<ReturnType<typeof browserWs>>} b @param {string} sessionId @param {string} targetId @param {NavGuard} nav */
+async function guardNav(b, sessionId, targetId, nav) {
+  /** @type {Map<string, string>} session id → its main frame (target) id */
+  const guarded = new Map([[sessionId, targetId]])
+  b.on('Fetch.requestPaused', (p, sid) => {
+    if (!sid || !guarded.has(sid)) return
+    const main = p.resourceType === 'Document' && p.frameId === guarded.get(sid)
+    const url = String(p.request?.url ?? '')
+    if (!main || nav.allow(url)) b.raw('Fetch.continueRequest', { requestId: p.requestId }, sid).catch(() => {})
+    else {
+      nav.blocked.push(url)
+      b.raw('Fetch.failRequest', { requestId: p.requestId, errorReason: NAV_BLOCK }, sid).catch(() => {})
+    }
+  })
+  const patterns = [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Request' }]
+  b.on('Target.attachedToTarget', (p, sid) => {
+    if (sid || !p.waitingForDebugger || p.targetInfo?.type !== 'page') return
+    guarded.set(p.sessionId, p.targetInfo.targetId)
+    b.raw('Fetch.enable', { patterns }, p.sessionId)
+      .catch(() => {})
+      .then(() => b.raw('Runtime.runIfWaitingForDebugger', {}, p.sessionId).catch(() => {}))
+  })
+  await b.raw('Fetch.enable', { patterns }, sessionId)
+  await b.raw('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'page', exclude: false }] }).catch(() => {})
+}
+/** How a blocked navigation fails: Aborted leaves the page where it was (BlockedByClient would commit an error page). */
+const NAV_BLOCK = 'Aborted'
 
 /** After an action: wait until the DOM stops growing (SPAs fire no load event). @param {Tab} c */
 export async function settle(c, max = 8000) {
