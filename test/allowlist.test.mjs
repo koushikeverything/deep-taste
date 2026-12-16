@@ -121,6 +121,7 @@ const ROWS = [
   { id: 'P3 WRITE_PATH', what: 'go /join', args: ['go', '/teams/7/join'], want: REFUSED, err: /says "join"/ },
   { id: 'P3 WRITE_PATH', what: 'go /trash/5', args: ['go', '/trash/5'], want: REFUSED, err: /says "trash"/ },
   { id: 'P2 verbs', what: 'go /oauth/authorize', args: ['go', '/oauth/authorize?app=1'], want: REFUSED, err: /says "(oauth|authorize)"/ },
+  { id: 'U15b P3-5', what: 'a state filter in a URL (?state=closed) is not a write: URL words are base forms only', args: ['go', '/allowlist.html?state=closed'], want: PASSES },
   { id: 'S17', what: 'go to a plain page passes', args: ['go', '/allowlist.html'], want: PASSES },
 ]
 

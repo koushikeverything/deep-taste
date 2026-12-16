@@ -1,8 +1,8 @@
 // @ts-check
 // U15b P3-5: one list of write verbs for the whole walk guard. page/controls.js (a control's label:
 // lib/page.mjs inlines WRITE_SOURCE into it) and lib/urlguard.mjs (a URL's words) both read it.
-// A verb matches with simple inflections: -ed, -ion and -al (delete → deleted, deletion; approve →
-// approval; copy → copied). A phrase matches with any spacing; in a URL two neighbouring words are read
+// In a label a verb matches with simple inflections: -ed, -ion and -al (delete → deleted, deletion;
+// approve → approval; copy → copied); in a URL only the base form does. A phrase matches with any spacing; in a URL two neighbouring words are read
 // together, so "signout", "logout", "optout" and "checkout" are listed as one word too.
 
 export const WRITE_WORDS = [
@@ -32,5 +32,8 @@ const inflect = (w) => {
 export const WRITE_SOURCE = [...new Set(WRITE_WORDS)].sort((a, b) => b.length - a.length).map(inflect).join('|')
 /** A label (or text) that says it writes. */
 export const WRITE_WORD = new RegExp(`\\b(?:${WRITE_SOURCE})\\b`, 'i')
-/** One URL word (lowercase letters) that says it writes. */
-export const WRITE_PATH = new RegExp(`^(?:${WRITE_SOURCE})$`, 'i')
+/**
+ * One URL word (lowercase letters) that says it writes: base forms only. In a URL a past participle
+ * names a state to filter by (?state=closed, ?status=archived, /resolved), not an action.
+ */
+export const WRITE_PATH = new RegExp(`^(?:${[...new Set(WRITE_WORDS)].filter((w) => !w.includes(' ')).join('|')})$`, 'i')
