@@ -11,7 +11,7 @@ zero=0000000000000000000000000000000000000000
 status=0
 while read -r lref lsha rref rsha; do
   [ "$lsha" = "$zero" ] && continue # deleting a remote branch is always allowed
-  files=$(git ls-tree -r --name-only "$lsha" | grep -E '^(docs/|SPEC\.md$|CONCEPTS\.md$|\.koushik-jr/|\.githooks/|\.claude/)' | head -5)
+  files=$(git ls-tree -r --name-only "$lsha" | grep -E '^(docs/|SPEC\.md$|CONCEPTS\.md$|CLAUDE\.md$|\.koushik-jr/|\.githooks/|\.claude/)' | head -5)
   names=$(git grep -l -i -E 'nexus|momentum91' "$lsha" -- . 2>/dev/null | sed "s/^$lsha://" | head -5)
   if [ -n "$files$names" ]; then
     echo "pre-push: refused $lref -> $rref. The public repo takes only the public tree." >&2
