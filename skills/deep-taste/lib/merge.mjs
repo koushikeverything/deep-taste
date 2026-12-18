@@ -4,7 +4,7 @@
 // recorded by snap since U6) or when the page's own color-scheme is dark; a dark that was requested
 // but had no effect counts as light, and "Colour schemes seen" says it was not applied.
 // R-08: the persistent shell is the elements (elements.json) on half the light snaps or more, matched
-// by kind, normalised label and box x / width rounded to 8px.
+// by kind, normalised label and box x / width rounded to 8px. Component entries (loop 3) are not shell.
 // R-07: icon styles are ranked across snaps.
 // app-digest.json keeps every top-level aggregate it always had (all snaps), and adds:
 //   themes:    { light: { <cat>: rows, screens: N }, dark: { … } }   rows { value, weight, screens, only?, sample?, stack? }
@@ -13,6 +13,7 @@
 //   icons:     { styles: [{ value, weight, screens }], sets: { <set>: count } }
 //   regions:   { light: [{ name, how, box, share, surface, ownFill, edges, spans, tint?, of?, gap?, screens, N }], dark: [...] }
 //   bars:      { light: [{ kind, label, in, height, width, screens, N }], dark: [...] }
+//   components: [{ kind: table|bar|code, screens, N, count, snaps, headAlign? | height?, segments?, radius? | fill?, radius? }]
 // Page strings (titles, labels, values) are data: cleaned to one line and capped here.
 import { shellPlaces } from './shellplace.mjs'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -90,7 +91,7 @@ function shellOf(snaps) {
   for (const s of withEls) {
     const mine = new Set()
     for (const raw of s.elements) {
-      if (!raw || typeof raw !== 'object' || raw.role === 'main' || !Array.isArray(raw.box)) continue
+      if (!raw || typeof raw !== 'object' || raw.role === 'main' || raw.component || !Array.isArray(raw.box)) continue
       const e = { ...raw, kind: String(raw.kind ?? ''), label: String(raw.label ?? ''), box: boxOf(raw.box) }
       const key = [e.kind, normLabel(e.label), r8(e.box[0]), r8(e.box[2])].join('|')
       if (mine.has(key)) continue
@@ -255,6 +256,41 @@ function regionsMarkdown(rg) {
   return out.length ? out.join('\n') + '\n' : ''
 }
 
+/**
+ * R-07b (loop 3 U6): the component kinds elements.json recorded (table, bar, code), with screen
+ * counts: per kind, the snaps that show it, how many in all, and its most common shape (a table's
+ * header alignment, a bar's height and segment count, a code block's fill and radius).
+ * @param {any[]} snaps @returns {{ kind: string, screens: number, N: number, count: number, snaps: string[], [k: string]: unknown }[]}
+ */
+function componentsOf(snaps) {
+  const withEls = snaps.filter((s) => Array.isArray(s.elements))
+  const by = new Map()
+  for (const s of withEls)
+    for (const e of s.elements) {
+      if (!e || typeof e !== 'object' || !/^(table|bar|code)$/.test(String(e.component))) continue
+      const k = e.component
+      const row = by.get(k) ?? { kind: k, on: new Set(), count: 0, align: [], heights: [], segs: [], fills: [], radii: [] }
+      row.on.add(s.dir)
+      row.count++
+      if (k === 'table') row.align.push(/^(left|right|center|justify)$/.test(String(e.headAlign)) ? e.headAlign : null)
+      if (k === 'bar') { row.heights.push(num(boxOf(e.box)?.[3])); row.segs.push(Array.isArray(e.segments) ? e.segments.length : 0) }
+      if (k === 'code' || k === 'bar') { row.fills.push(hexOrNull(e.fill)); row.radii.push(typeof e.radius === 'string' && /^[\d.]+px( [\d.]+px){0,3}$/.test(e.radius) ? e.radius : null) }
+      by.set(k, row)
+    }
+  return [...by.values()]
+    .sort((a, b) => b.on.size - a.on.size || a.kind.localeCompare(b.kind))
+    .map((r) => ({
+      kind: r.kind,
+      screens: r.on.size,
+      N: withEls.length,
+      count: r.count,
+      snaps: [...r.on].sort(),
+      ...(r.kind === 'table' ? { headAlign: mode(r.align) } : {}),
+      ...(r.kind === 'bar' ? { height: Math.round(median(r.heights)), segments: Math.round(median(r.segs)), radius: mode(r.radii) } : {}),
+      ...(r.kind === 'code' ? { fill: mode(r.fills), radius: mode(r.radii) } : {}),
+    }))
+}
+
 /** @param {string} run */
 export async function merge(run) {
   const root = join(run, 'snaps')
@@ -278,6 +314,7 @@ export async function merge(run) {
   const places = shellPlaces(shell) // P2-7: what coverage.md cites instead of the label
   const icons = iconsOf(snaps)
   const rg = regionsOf(snaps) // loop 3 U5
+  const components = componentsOf(snaps) // loop 3 U6
   const fonts = union(snaps, 'fontsLoaded')
   const vars = union(snaps, 'vars')
   const keyframes = union(snaps, 'keyframes')
@@ -334,11 +371,12 @@ export async function merge(run) {
     shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line citing its place, such as \"sidebar row 3\", and saying why not)\n` + shell.map((r, i) => `- ${places[i]} · ${kind(r.kind)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
     icons.styles.length ? '\n## Icons (size · paint · stroke · colour · context; coloured styles always listed)\n' + icons.styles.filter((r, n) => n < 16 || coloured(r.value)).slice(0, 40).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
     regionsMarkdown(rg),
+    components.length ? '\n## Components (each kind seen on a key screen needs a piece, or a coverage.md line saying why not)\n' + components.map((c) => `- ${c.kind} · ${c.count} on ${c.screens}/${c.N} screens${c.kind === 'table' ? ' · header cells ' + (c.headAlign ?? '?') : ''}${c.kind === 'bar' ? ` · ${c.height}px tall · ${c.segments} segments` : ''}${c.kind === 'code' ? ' · fill ' + (c.fill ?? 'none') + ' · radius ' + (c.radius ?? '0') : ''} · ${c.snaps.slice(0, 8).map((d) => clean(d, 60)).join(', ')}`).join('\n') + '\n' : '',
     keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${css.keyframes(v)} · ${k}/${N}`).join('\n') : '',
     stateNotes.length ? '\n## Control states (forced through DevTools)\n' + stateNotes.join('\n\n') : '',
   ].join('\n')
   writeFileSync(join(run, 'app-digest.md'), md)
-  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: snaps.map((s) => ({ dir: s.dir, url: s.url, title: s.title, snap: s.snap })), fonts, vars, keyframes, ...agg, themes, themeOnly: { dark: darkOnly }, shell, icons, regions: rg.regions, bars: rg.bars }, null, 2))
+  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: snaps.map((s) => ({ dir: s.dir, url: s.url, title: s.title, snap: s.snap })), fonts, vars, keyframes, ...agg, themes, themeOnly: { dark: darkOnly }, shell, icons, regions: rg.regions, bars: rg.bars, components }, null, 2))
   const sys = (c) => themes.light[c].filter((r) => r.screens / Math.max(1, themes.light.screens) >= 0.5).length
   console.log(`${join(run, 'app-digest.md')}\n${N} screens (${lightSnaps.length} light, ${darkSnaps.length} dark) · light system values (on ≥ half): ${sys('type')} type styles, ${sys('ink')} inks, ${sys('fill')} fills, ${sys('radius')} radii, ${sys('shadow')} shadows, ${sys('transitions')} transitions · ${Object.values(darkOnly).flat().length} dark-only values · ${shell.length} shell elements · ${stateNotes.length} control state sets`)
 }
