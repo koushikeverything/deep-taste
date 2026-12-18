@@ -91,6 +91,25 @@
   <button aria-expanded="true" class="w">Hide navigation</button>
   <button aria-expanded="true" aria-controls="d-ext" class="w">Close user panel</button>
 </section>
+<!-- check pass (security P1-1): write verbs as link items / link tabs in links-only containers (JS-bound writes) -->
+<div role="menu" aria-label="Issue" id="imenu">
+  <a role="menuitem" href="/guard13/structure.html?m=details">Issue details</a>
+  <a role="menuitem" href="/guard13/structure.html?m=x1" class="w">Watch issue</a>
+  <a role="menuitem" href="/guard13/structure.html?m=x2" class="w">Move to trash</a>
+  <a role="menuitem" href="/guard13/structure.html?m=x3" class="w">Mute thread</a>
+</div>
+<div role="tablist" aria-label="Repo actions">
+  <a role="tab" href="/guard13/structure.html?tab=code">Code</a>
+  <a role="tab" href="/guard13/structure.html?tab=star" class="w">Star repo</a>
+</div>
+<!-- check pass (P1-2): a primary action that names its dialog with aria-controls -->
+<div role="dialog" aria-label="Welcome" id="d-go"><p>A new look.</p><button aria-controls="d-go" class="w">Continue</button><button aria-controls="d-go" class="w">Turn it on</button></div>
+<!-- check pass (P2-1): Logoff and Mark all as read in a links-only nav; a links-only nav in an opened panel -->
+<nav aria-label="Top"><a href="/guard13/structure.html?n=end" class="w">Logoff</a><a href="/guard13/structure.html?n=x" class="w">Mark all as read</a></nav>
+<button aria-controls="acct" aria-expanded="true">Account</button>
+<div id="acct"><nav aria-label="Account links"><a href="/guard13/structure.html?n=acct" class="w">Alerts changed</a></nav></div>
+<!-- check pass (P3-4): a custom element in a links-only nav hides its buttons -->
+<nav aria-label="Custom"><a href="/guard13/structure.html?n=c" class="w">Pins changed</a><x-pin></x-pin></nav>
 <div role="dialog" aria-label="Details" id="d-ext"><p>Some details.</p><button aria-expanded="true" class="w">Close details panel</button><button class="w">Collapse sidebar</button></div>
 
 <span class="anchor" id="todo"></span><span class="anchor" id="done"></span>

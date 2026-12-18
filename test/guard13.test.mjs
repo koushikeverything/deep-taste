@@ -61,6 +61,17 @@ const ROWS = [
   { id: 'P6', what: 'a button that names its dialog but whose label is a write ("Save")', label: 'Save', want: REFUSED, err: /a button that is not a menu, tab or dialog close/ },
   { id: 'P6', what: 'a button that names its dialog, "Cancel subscription"', label: 'Cancel subscription', want: REFUSED, err: /a button that is not a menu, tab or dialog close/ },
   { id: 'pass 1 P2-3', what: 'a structural close whose label has a strong verb ("Close and delete window")', label: 'Close and delete window', want: REFUSED },
+  // check pass (security lens on loop 3): the structural rules refuse base-form write verbs, commit words and opaque containers
+  { id: 'check P1-1', what: 'a link item "Watch issue" in a links-only menu (a JS-bound write)', label: 'Watch issue', want: REFUSED },
+  { id: 'check P1-1', what: 'a link item "Move to trash" in a links-only menu', label: 'Move to trash', want: REFUSED },
+  { id: 'check P1-1', what: 'a link item "Mute thread" in a links-only menu', label: 'Mute thread', want: REFUSED },
+  { id: 'check P1-1', what: 'a link tab "Star repo" in a links-only tablist', label: 'Star repo', want: REFUSED },
+  { id: 'check P1-2', what: '"Continue" naming its dialog with aria-controls', label: 'Continue', want: REFUSED },
+  { id: 'check P1-2', what: '"Turn it on" naming its dialog with aria-controls', label: 'Turn it on', want: REFUSED },
+  { id: 'check P2-1', what: '"Logoff" in a links-only nav', label: 'Logoff', want: REFUSED },
+  { id: 'check P2-1', what: '"Mark all as read" in a links-only nav', label: 'Mark all as read', want: REFUSED },
+  { id: 'check P2-1', what: 'a links-only nav inside a panel an opener controls', label: 'Alerts changed', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'check P3-4', what: 'a links-only nav holding a custom element', label: 'Pins changed', want: REFUSED, err: /a link whose label says it writes/ },
   // aria-expanded alone, and layout toggles in a dialog
   { id: 'pass 2 P1-A', what: '"Hide navigation" with aria-expanded=true', label: 'Hide navigation', want: REFUSED, err: /a menu or panel opener whose label says it writes/ },
   { id: 'pass 2 P1-A', what: '"Close details panel" with aria-expanded=true inside a dialog, naming nothing', label: 'Close details panel', want: REFUSED, err: /a menu or panel opener whose label says it writes/ },

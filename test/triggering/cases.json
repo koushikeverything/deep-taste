@@ -162,7 +162,7 @@
   {
     "id": "L3P2",
     "expect": "fires",
-    "prompt": "in dark mode the sidebar colour is off, get the surface of every region of the app"
+    "prompt": "in dark mode Linear's sidebar colour looks different from the main panel, get the surface of every region of their app"
   },
   {
     "id": "L3N1",
@@ -191,5 +191,43 @@
     "expect": "doesn't fire",
     "owner": "koushik",
     "prompt": "design the approval flow for my eve agent"
+  },
+  {
+    "id": "L3P1u",
+    "expect": "fires",
+    "prompt": "the icons in the GitHub mockup you made from their site are unicode arrows, use GitHub's actual octicons"
+  },
+  {
+    "id": "L3P2u",
+    "expect": "fires",
+    "prompt": "Linear's sidebar and main panel are different greys at night, get me each panel's exact background"
+  },
+  {
+    "id": "C1g",
+    "expect": "fires",
+    "owner": "deep-taste, not clone-it",
+    "prompt": "measure the column widths and panel colours of GitHub's repo page so our app's shell feels the same, but with our own pages"
+  },
+  {
+    "id": "L3N3",
+    "expect": "doesn't fire",
+    "prompt": "the sidebar colour is wrong in dark mode in my Next.js app, fix it"
+  },
+  {
+    "id": "L3N4",
+    "expect": "doesn't fire",
+    "prompt": "replace the emoji icons in my sidebar with Lucide icons"
+  },
+  {
+    "id": "L3C2b",
+    "expect": "doesn't fire",
+    "owner": "figma",
+    "prompt": "grab the icon set from Linear's Figma community file"
+  },
+  {
+    "id": "L3C3r",
+    "expect": "doesn't fire",
+    "owner": "koushik-jr:evolve",
+    "prompt": "deep-taste keeps asking me to approve clicks that only open a menu, fix the guard"
   }
 ]

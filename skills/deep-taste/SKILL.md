@@ -1,6 +1,6 @@
 ---
 name: deep-taste
-description: 'Capture a product''s look and feel, a signed-in app or a public site, as a canvas of its taste in real code: colors, fonts, type scale, icons, region surfaces, every key element and its states (hover, focus, pressed, inputs, disabled), light and dark themes, plus token files (DTCG tokens.json, a Tailwind v4 theme) and its open-licence font files. For an app it maps every module from the product''s help docs, has the user sign in once, then walks it screen by screen in a hidden browser so the user keeps working. Also works on one page, image or screenshot. Use when asked to extract, capture or study a product''s style, colors, fonts, design system or "taste"; to make something "look like" or "in the style of" a product; to cover a whole app or every module; to get its dark mode or focus states; to export its tokens; and when building with a canvas already in taste/. Not for copying a site''s pages, layout and content (clone-it), Figma files or variables (Figma), or turning your own CSS variables into tokens.'
+description: 'Capture a product''s look and feel, a signed-in app or a public site, as a canvas of its taste in real code: colors, fonts, type scale, icons, region surfaces, every key element and its states (hover, focus, pressed, inputs, disabled), light and dark themes, plus tokens (DTCG, Tailwind v4) and open-licence fonts. For an app it maps every module from the product''s help docs, has the user sign in once, then walks it screen by screen in a hidden browser so the user keeps working. Also works on one page, image or screenshot. Use when asked to extract, capture or study a product''s style, colors, fonts, design system or "taste"; to make something "look like" or "in the style of" a product; to cover a whole app or every module; to get its dark mode, focus states, real icons or each panel's background; to export its tokens; and when building with a canvas already in taste/. Not for copying a site''s pages, layout and content (clone-it), Figma files or variables (Figma), or turning your own CSS variables into tokens.'
 compatibility: 'Node 18+ (22+ for whole-product walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
@@ -106,7 +106,8 @@ they exist. The full walk, its ground rules and every command are in
 6. **Icons.** `M icons taste/<slug> --run R` writes each recurring icon to `taste/<slug>/icons/`:
    the page's own glyph when its set is open (Octicons, Lucide …), else a Lucide stand-in matched by
    the icon's meaning, else nothing (size only); `icons/icons.json` says which, with the licence.
-   It also saves the logo as `logo.svg`, a git-ignored reference. Offline, it says so and carries on.
+   It also saves the logo as `logo.svg`, a git-ignored reference. Offline, it says so and carries on:
+   add the `icons · offline` line it prints to `coverage.md`.
 
 ## 2. Write the values and the rules
 
@@ -123,7 +124,7 @@ from the dark snaps and "Dark only": inks, fills, labels, cards, accent, borders
 `@media (prefers-color-scheme: dark) { :root { --taste-ink: #ededed; … } }`. Every piece with a
 literal colour or shadow gets its dark look too.
 
-**Surfaces per region.** For each region in the app digest's Regions tables (header, sidebar,
+**Surfaces per region.** For each region in the Regions tables (the app digest's; one screen: `digest.md`'s) (header, sidebar,
 canvas, rail, footer, column) write `--taste-surface-<region>` from its light row and its dark
 value from the dark row: the surface the region shows (`surface`), not a fill guessed from a
 neighbour. They don't count toward the twenty. Two regions with the same surface share it on
@@ -207,9 +208,11 @@ medium. A poster has no buttons; a site has no brush strokes it doesn't show.
 Swatches and finishes at a size where the material reads (metal, glass, fabric), not dots. Each
 piece shows a different part of the taste, never the same idea twice.
 
-**Icons as drawn, from `icons/`.** Every icon in a piece is an inline copy of its file in
-`icons/` (after `M icons`), at the size, paint and colour its Recurring icons row gives, per context
-(`16px fill #7b68ee · tab`): never default a coloured context to grey. An icon that sits in a tile,
+**Icons as drawn, from `icons/`.** Whole product: every icon in a piece is an inline copy of its
+file in `icons/` (after `M icons`), at the size, paint and colour its Recurring icons row gives,
+per context (its `by context` column: `tab #7b68ee · sidebar #6b6f76`): never default a coloured
+context to grey. One screen (no `M icons`): draw each icon as inline SVG in the measured style
+(the digest's Icons line: size, stroke or fill, colour). An icon that sits in a tile,
 badge or circle (`container`) is drawn with it: fill, radius and size. One `Icons · …` piece shows
 every recurring icon in its colours and states. A stand-in (`source: lucide`) is listed in
 `coverage.md` as `stand-in for <key>`; every file gets its licence line there, `<file> · <licence>`. An icon with no file
@@ -227,8 +230,9 @@ element by the place the digest gives it ("sidebar row 3 · skipped: …"), neve
 **At most one `Layout · …` piece**, wider than 720 only if the rhythm needs it. No other piece is
 a section or a page. Whole product: up to three, one per distinct shell (the app's sidebar
 shell, settings, the public site), each drawn with invented content. With Regions tables, the
-first is `Layout · regions`: each region an element with `data-region="<name>"` at its measured
-width and height (the header and its tab bar, `data-region="tabbar"`, to the pixel), on its `--taste-surface-*`, with the
+first is `Layout · regions`: each region an element with `data-region="<name>"` (its name in the
+table) at its measured width and height, the header (`data-region="header"`), its tab bar
+(`data-region="tabbar"`) and nav row (`data-region="navbar"`) to the pixel, on its `--taste-surface-*`, with the
 edges the table gives; its caption gives the shares (`sidebar 18% · canvas 64% · rail 18%`).
 
 **Components on the key screens** (the app digest's Components line: tables, segmented bars, code
@@ -278,8 +282,8 @@ header and `<title>`.
   zoom scales) and redraws in a `ResizeObserver`.
 - Original content only: new copy in their voice, an invented product name, pictures drawn in
   CSS, SVG or `<canvas>` in the source's colours and light. Never their logo, name, photos,
-  illustrations or text, and never a flat grey box standing in for a picture. Icons come only
-  from `icons/` (open sets as they are, stand-ins labelled).
+  illustrations or text, and never a flat grey box standing in for a picture. Whole product:
+  icons come only from `icons/` (open sets as they are, stand-ins labelled).
 - **The source, shown once, whole.** Copy an image source as `source.<ext>` beside the canvas
   (for a URL, the first desktop screen) and show it in a `Source · …` piece placed first, with
   its size and where it came from. It is the one place their pictures, names and logos appear;
@@ -309,7 +313,7 @@ ids; unloaded fonts; motion without reduced-motion; missing focus styles; consol
 Unicode symbol or emoji standing in for an icon; the logo's drawing inside a piece; and
 for a whole product (a `Screens:` line), a missing `coverage.md` or rows still `unvisited`. It warns
 on remote files, cut-off pieces, text touching the frame, a missing ground and flat grey boxes
-where a picture should be. With `--run` it also holds the canvas to the app digest: ● values used
+where a picture should be. With `--run` it also holds the canvas to the app digest (warnings, unless marked fails): ● values used
 by no piece and not dismissed, a rule or Avoid line that forbids a measured value (fails), rings
 where the source has borders, piece type sizes and weights the digest never measured, pieces
 without their dark look, shell elements with no piece or `coverage.md` line, recurring icons with

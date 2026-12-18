@@ -196,6 +196,12 @@
   // U15b P3-5: the one shared verb list (lib/verbs.mjs, inlined by lib/page.mjs), with -ed, -ion, -al
   const WRITE_WORD = new RegExp('\\b(?:' + /*WRITE_SOURCE*/ 'delete' + ')\\b', 'i')
   const writeWord = (label) => strong.test(label) || oneClick.test(bare(label)) || WRITE_WORD.test(bare(label))
+  // check pass (security P1-1, P1-2, P2-1): the structural rules refuse any write verb in its base form, a
+  // one-click word or a commit word; only past participles ("Files changed") name a state and may pass
+  const WRITE_BASE = new RegExp('\\b(?:' + /*WRITE_BASE*/ 'delete' + ')\\b', 'i')
+  const baseWrite = (label) => strong.test(label) || oneClick.test(bare(label)) || commit.test(bare(label)) || WRITE_BASE.test(bare(label))
+  // check pass (P3-4): a custom element or a shadow root in a container hides its controls from querySelector
+  const opaque = (c) => [...c.querySelectorAll('*')].some((e) => e.shadowRoot || e.tagName.includes('-'))
   const dialogOf = (el) => {
     const d = el.closest('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]')
     if (!d) return null
@@ -234,7 +240,7 @@
     if (!/^https?:$/.test(u.protocol) || u.origin !== new URL(base).origin) return false
     if ([...el.attributes].some((a) => SCRIPTED.test(a.name))) return false
     if (u.href.replace(/#.*$/, '') === base.replace(/#.*$/, '')) return false
-    return !strong.test(label)
+    return !baseWrite(label)
   }
   // structuralTab: an <a href role=tab> whose tablist holds only <a href> tabs
   const structuralTab = (el, label, base) => {
@@ -242,7 +248,7 @@
     const list = el.parentElement?.closest('[role=tablist]')
     if (!list || !openLayer(list)) return false
     const tabs = [...list.querySelectorAll('[role=tab]')]
-    return tabs.includes(el) && tabs.every(isLinkEl) && structuralLink(el, label, base)
+    return tabs.includes(el) && tabs.every(isLinkEl) && !opaque(list) && structuralLink(el, label, base)
   }
   // structuralNav (SPEC R-04 "a nav"): a plain <a href> in a shown <nav> / role=navigation whose controls are
   // all <a href> (a button, field or toggle in it breaks the evidence), outside any dialog or menu layer, in a
@@ -253,9 +259,11 @@
     if (!isLinkEl(el) || (el.getAttribute('role') || 'link') !== 'link') return false
     const nav = el.parentElement?.closest('nav, [role=navigation]')
     if (!nav || !openLayer(nav) || nav.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [popover]')) return false
-    if (nav.querySelector(NAV_OTHER)) return false
+    if (nav.querySelector(NAV_OTHER) || opaque(nav)) return false
+    // check pass (P2-1): a nav inside a panel that an opener shows (an account dropdown) is a layer
+    for (let a = nav; a && a !== document.body; a = a.parentElement) if (a.id && document.querySelector(`[aria-controls~="${CSS.escape(a.id)}"], [aria-owns~="${CSS.escape(a.id)}"]`)) return false
     const name = (nav.getAttribute('aria-label') || '') + ' ' + (nav.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')
-    if (writeWord(one(name)) || oneClick.test(bare(label))) return false
+    if (writeWord(one(name))) return false
     return structuralLink(el, label, base)
   }
   // linkMenu: an <a href role=menuitem> in an open role=menu whose items are all <a href role=menuitem>
@@ -267,7 +275,7 @@
     const menu = el.parentElement?.closest('[role=menu]')
     if (!menu || !openLayer(menu)) return false
     const items = [...menu.querySelectorAll(MENU_ITEM)]
-    if (!items.includes(el) || !items.every((i) => isLinkEl(i) && i.getAttribute('role') === 'menuitem')) return false
+    if (!items.includes(el) || !items.every((i) => isLinkEl(i) && i.getAttribute('role') === 'menuitem') || opaque(menu)) return false
     const opener = menu.id ? document.querySelector(`[aria-controls~="${CSS.escape(menu.id)}"]`) : null
     const name = (menu.getAttribute('aria-label') || '') + ' ' + (menu.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ') + ' ' + (opener ? shownLabel(opener) : '')
     return !writeWord(one(name)) && structuralLink(el, label, base)
@@ -292,14 +300,17 @@
     const d = el.parentElement?.closest(LAYER)
     if (!d || !d.id || !openLayer(d)) return false
     const id = d.id
-    const refs = (el.getAttribute('aria-controls') || '').split(/\s+/).includes(id)
-      || el.getAttribute('data-close-dialog-id') === id
+    // check pass (P1-2): aria-controls means "controls", not "closes": it and data-close-dialog-id count only
+    // with a close word as the label; commandfor+close and popovertargetaction=hide are browser-defined closes
+    const closeLabel = /^(close|cancel|dismiss|hide|collapse|shut|exit)\b/i.test(bare(label))
+    const refs = (closeLabel && (el.getAttribute('aria-controls') || '').split(/\s+/).includes(id))
+      || (closeLabel && el.getAttribute('data-close-dialog-id') === id)
       || (el.getAttribute('commandfor') === id && /^(close|request-close|hide-popover)$/.test(el.getAttribute('command') || ''))
       || (el.getAttribute('popovertarget') === id && el.getAttribute('popovertargetaction') === 'hide')
     if (!refs) return false
     if (el.form && (el.tagName !== 'BUTTON' || /^(submit|image)$/i.test(el.type))) return false // a submit control of a form
     // its label may only refuse: past its close word, any write word ("Save", "Close and delete") does
-    if (strong.test(label) || writeWord(bare(label).replace(/\b(close|cancel|dismiss|hide|collapse|shut|exit)\b/gi, ' ')) || filled(d)) return false
+    if (strong.test(label) || commit.test(bare(label)) || writeWord(bare(label).replace(/\b(close|cancel|dismiss|hide|collapse|shut|exit)\b/gi, ' ')) || filled(d)) return false
     const name = (d.getAttribute('aria-label') || '') + ' ' + (d.getAttribute('aria-labelledby') || '').split(/\s+/).map((x) => (x && document.getElementById(x)?.textContent) || '').join(' ')
     return !writeWord(one(name)) && !writeWord(dialogText(d)) // U15b P2-3: not a dialog about a write
   }
