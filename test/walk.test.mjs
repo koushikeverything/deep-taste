@@ -425,7 +425,7 @@ describe('U9: Escape, hover, links, the sign-in viewport and loading states (tes
     await go('')
     const k = await explore(['key', run, 'Escape'], env)
     assert.equal(k.code, 0, k.err)
-    assert.match(k.out, /^Pressed Escape\.\nPressed Escape twice; a menu is still open: "menu Main menu"; `E go <run> reload` closes it\./m, k.out)
+    assert.match(k.out, /^Pressed Escape\.\nPressed Escape twice; a menu is still open: "menu Main menu"; `node explore\.mjs go <run> reload` closes it\./m, k.out)
     assert.match(k.out, /^"U9 walk · escapes 2 · clicks 0"$/m, k.out) // two Escapes, no click
     await go('?closable')
     const c = await explore(['key', run, 'Escape'], env)

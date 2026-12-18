@@ -475,7 +475,7 @@ export async function key(run, combo, ok) {
       await pressKey(c, combo)
       await settle(c, 3000)
       const left = await evaluate(c.send, FLOATING_LAYERS)
-      still = left.length >= floatingBefore.length ? `\nPressed Escape twice; a menu is still open: ${left.map((/** @type {string} */ l) => quote(l, 60)).join(', ')}; \`E go <run> reload\` closes it. Never click to close it.` : '\nThe first Escape closed nothing; a second one closed it.'
+      still = left.length >= floatingBefore.length ? `\nPressed Escape twice; a menu is still open: ${left.map((/** @type {string} */ l) => quote(l, 60)).join(', ')}; \`node explore.mjs go <run> reload\` closes it. Never click to close it.` : '\nThe first Escape closed nothing; a second one closed it.'
     }
     console.log(`Pressed ${combo}.` + still + (await followNewTab(c, before)))
   }, { ok })
