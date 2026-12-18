@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Regions: landmarks</title>
+<!-- A-03: main is transparent over a painted body; the sidebar paints its own fill; the header's
+     bottom border and the sidebar's right border separate them from the canvas; a tablist and a
+     nav row sit in the header and the canvas. -->
+<style>
+  :root { color-scheme: light dark; --body: #f6f8fa; --side: #ffffff; --head: #f6f8fa; --line: #d1d9e0; --ink: #1f2328 }
+  @media (prefers-color-scheme: dark) { :root { --body: #0d1117; --side: #010409; --head: #010409; --line: #3d444d; --ink: #f0f6fc } }
+  * { box-sizing: border-box }
+  html, body { margin: 0; height: 100% }
+  body { background: var(--body); color: var(--ink); font: 14px/20px system-ui, sans-serif }
+  header { height: 64px; background: var(--head); border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 16px }
+  .wrap { display: flex; height: calc(100% - 64px) }
+  aside { width: 296px; background: var(--side); border-right: 1px solid var(--line); padding: 16px }
+  main { flex: 1; padding: 0 24px }
+  [role=tablist] { display: flex; gap: 8px; height: 48px; align-items: center }
+  nav.local { height: 40px; display: flex; gap: 16px; align-items: center }
+  a { color: inherit }
+</style></head>
+<body>
+<header><strong>Logo</strong>
+  <div role="tablist" aria-label="Sections"><button role="tab" aria-selected="true">Code</button><button role="tab">Issues</button></div>
+</header>
+<div class="wrap">
+  <aside aria-label="Files"><a href="#a">src</a></aside>
+  <main><nav class="local" aria-label="Breadcrumbs"><a href="#x">repo</a><a href="#y">file</a></nav><p>Readme text</p></main>
+</div>
+</body></html>

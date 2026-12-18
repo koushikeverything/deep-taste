@@ -12,7 +12,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, read
 import { join } from 'node:path'
 import { evaluate, markRendered, screenshot, sleep, timeout } from './chrome.mjs'
 import { DATA_NOTE, clean, cssShow, digestMarkdown, kind, quote } from './digest-format.mjs'
-import { DIGEST, SETTLE, load, probe } from './page.mjs'
+import { DIGEST, REGIONS, SETTLE, load, probe } from './page.mjs'
 import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, readSession, saveSession, settle, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
 import { goCheck, readRefs } from './urlguard.mjs'
@@ -688,6 +688,7 @@ export async function snap(run, name, o) {
     writeFileSync(join(dir, 'icons.json'), JSON.stringify(icons, null, 2))
     digest.icons = iconSummary(icons)
     digest.snap = { name, index, theme: themeRequested, themeApplied, still, open: st.open, note: o.note || null }
+    Object.assign(digest, await evaluate(c.send, REGIONS)) // R-03: regions and bars, new keys after the old ones
     writeFileSync(join(dir, 'digest.json'), JSON.stringify(digest, null, 2))
     writeFileSync(join(dir, 'digest.md'), digestMarkdown(digest))
     const hovers = still ? [] : await hoverShots(c.send, dir)
