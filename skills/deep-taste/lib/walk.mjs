@@ -159,7 +159,8 @@ export async function look(run, all) {
     await evaluate(c.send, probe('overlay', null))
     console.log(describe(full, login, c.s.mode))
     if (login.wall && c.s.mode === 'headless') process.exitCode = 2 // F-14: stop the walk here
-    console.log(`Viewport ${full.vw}×${full.vh} (screenshot at ${full.dpr}×) · scrolled ${full.scroll[0]} of ${full.scroll[1]}px`)
+    // U9 Vercel #13: the sign-in window is not pinned to the snap size
+    console.log(`Viewport ${full.vw}×${full.vh} (screenshot at ${full.dpr}×)${c.s.mode === 'visible-signin' ? ' (snaps are 1440×900)' : ''} · scrolled ${full.scroll[0]} of ${full.scroll[1]}px`)
     // S17: a link look calls view-only must also pass goCheck (no write verb in its address)
     for (const k of full.list) if (!k.writes && k.href) { const a = absolute(k.href, full.url); if (!a || goCheck(a, []).refuse) k.writes = true }
     console.log(`\nControls (⚠ = not view-only: E refuses it with a code, so ask the user first; 🔒 = the user types it):`)
@@ -463,9 +464,20 @@ export async function key(run, combo, ok) {
     const g = await evaluate(c.send, probe('focusContext'))
     if (g.sel !== f.sel || g.label !== f.label || g.frame !== f.frame || (free && !freeKey(combo, g))) throw new Error(`Not pressed: focus moved from ${lab(f.label || f.tag || 'the page')} to ${lab(g.label || g.tag || 'the page')} before ${quote(combo, 30)} went in. Run look again.`)
     const before = (await pageTargets(c.raw)).map((p) => p.targetId)
+    const escape = /^(Escape|Esc)$/.test(combo)
+    const floatingBefore = escape ? await evaluate(c.send, FLOATING_LAYERS) : []
     await pressKey(c, combo)
     await settle(c)
-    console.log(`Pressed ${combo}.` + (await followNewTab(c, before)))
+    let still = ''
+    // U9 Figma #7: an Escape that closed nothing gets one more Escape; a menu still open after that is
+    // reported, with the reload that closes it. Never a click to close it (S17).
+    if (escape && floatingBefore.length && (await evaluate(c.send, FLOATING_LAYERS)).length >= floatingBefore.length) {
+      await pressKey(c, combo)
+      await settle(c, 3000)
+      const left = await evaluate(c.send, FLOATING_LAYERS)
+      still = left.length >= floatingBefore.length ? `\nPressed Escape twice; a menu is still open: ${left.map((/** @type {string} */ l) => quote(l, 60)).join(', ')}; \`E go <run> reload\` closes it. Never click to close it.` : '\nThe first Escape closed nothing; a second one closed it.'
+    }
+    console.log(`Pressed ${combo}.` + still + (await followNewTab(c, before)))
   }, { ok })
   await look(run, false)
 }
@@ -474,9 +486,21 @@ export async function hover(run, n) {
   await walkTab(run, async (c) => {
     const k = await pickControl(c, n)
     const at = await evaluate(c.send, probe('refInfo', k.n))
-    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })
-    await sleep(700)
-    console.log(`Hovering [${k.n}] ${lab(k.label)}. Snap it with --still so the hover stays.`)
+    const layersBefore = await evaluate(c.send, FLOATING_LAYERS)
+    // U9 Figma #8: in like a pointer, from just outside the box to its centre in 4 steps (menus that
+    // open a submenu on pointer movement, not on one jump), then up to 1.5 s for a new layer
+    const x0 = Math.max(0, at.x - at.box.w / 2 - 12)
+    for (let i = 0; i <= 4; i++) {
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + ((at.x - x0) * i) / 4, y: at.y })
+      await sleep(60)
+    }
+    let opened = []
+    for (const t0 = Date.now(); Date.now() - t0 < 1500; await sleep(100)) {
+      const now = await evaluate(c.send, FLOATING_LAYERS)
+      opened = now.filter((/** @type {string} */ l) => !layersBefore.includes(l))
+      if (opened.length) break
+    }
+    console.log(`Hovering [${k.n}] ${lab(k.label)}: ${opened.length ? `it opened ${opened.map((/** @type {string} */ l) => quote(l, 60)).join(', ')}` : 'no new menu or layer opened in 1.5 s'}. Snap it with --still so the hover stays.`)
   })
   await look(run, false)
 }
@@ -547,6 +571,13 @@ export async function go(run, where, ok) {
 
 // The open layers as controls() reports them, read without touching look's numbers
 const OPEN_LAYERS = `[...new Set([...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [role=tooltip], [popover]:popover-open')].filter(${LAYER_SHOWN}).map((e) => e.getAttribute('role') || e.tagName.toLowerCase()))]`
+// U9 Figma #7, #8: the open layers that float over the page (absolute, fixed, a popover or a modal
+// dialog), named by role and label: an always-shown list is not a menu to close
+const FLOATING_LAYERS = `[...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [role=tooltip], [popover]:popover-open')].filter(${LAYER_SHOWN}).filter((e) => e.matches(':modal, :popover-open') || /absolute|fixed/.test(getComputedStyle(e).position)).map((e) => ((e.getAttribute('role') || e.tagName.toLowerCase()) + ' ' + (e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') || '').split(/\\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')).replace(/\\s+/g, ' ').trim()).trim())`
+// U9 Notion #10: a loading state a person sees: aria-busy, a skeleton, a shimmer or a spinner
+const BUSY = `[...new Set([...document.querySelectorAll('[aria-busy=true], [class*=skeleton i], [class*=shimmer i], [class*=spinner i], [data-testid*=skeleton i], [data-testid*=spinner i]')].filter(${LAYER_SHOWN}).map((e) => e.getAttribute('aria-busy') === 'true' ? 'aria-busy' : (String(e.className && e.className.baseVal === undefined ? e.className : '').match(/[\\w-]*(skeleton|shimmer|spinner)[\\w-]*/i) || [e.getAttribute('data-testid') || 'loading'])[0]))].slice(0, 3)`
+// U9 Figma #10: buttons shaped like an item card (at least 96×64, with text): what opens items here
+const CARD_BUTTONS = `[...document.querySelectorAll('button, [role=button], [role=gridcell], [role=option], [role=listitem][tabindex], [tabindex]:not(a):not([tabindex="-1"])')].filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 96 && r.height >= 64 && r.bottom > 0 && r.top < innerHeight && /\\S/.test(e.innerText || '') }).length`
 // R-11: buttons and links that would bring a collapsed shell back (open, expand or show the sidebar…)
 const RESTORERS = `[...document.querySelectorAll('button, a[href], [role=button], summary')].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && +cs.opacity !== 0 }).map((e) => ({ kind: e.getAttribute('role') || (e.tagName === 'A' ? 'link' : e.tagName.toLowerCase()), label: (e.getAttribute('aria-label') || e.innerText || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 60), expanded: e.getAttribute('aria-expanded'), controls: e.getAttribute('aria-controls') })).filter((k) => /\\b(open|expand|show|toggle|dock|pin|restore)\\b[^]*\\b(side ?bar|sidebar|menu|nav|navigation|panel|drawer)\\b|^(side ?bar|menu|navigation)$/i.test(k.label) || (k.expanded === 'false' && k.controls))`
 
@@ -635,6 +666,12 @@ export async function snap(run, name, o) {
       const g = goCheck(await evaluate(c.send, 'location.href'), Object.values(readRefs(run)))
       if (g.refuse) throw new Error(`snap --phone reloads the page, and ${g.why} Nothing was snapped. Go to a page whose address says nothing about writing, or snap without --phone.`)
     }
+    // U9 Notion #10: a single-page app swaps a skeleton or spinner for the page after load: settle,
+    // then wait up to 8 s while one is shown
+    await settle(c)
+    let busy = []
+    for (const t0 = Date.now(); Date.now() - t0 < 8000; await sleep(250)) if (!(busy = await evaluate(c.send, BUSY)).length) break
+    const busyNote = busy.length ? `⚠ After 8 s the page still shows a loading state (${busy.map((/** @type {string} */ b) => quote(b, 40)).join(', ')}): this snap may show it, not the page. Snap again once it has loaded.` : ''
     const st = { open: await evaluate(c.send, OPEN_LAYERS) } // read without renumbering look's controls (R-12)
     const still = !!(o.still || st.open.length > 0)
     const themeRequested = o.theme || null
@@ -726,6 +763,7 @@ export async function snap(run, name, o) {
     const themeNote = themeRequested && !slug(name).split('-').includes(themeRequested) ? ' · ' + themeRequested : ''
     console.log(`${DATA_NOTE}\nSnap ${index} · ${clean(name, 100)}${still ? ' (still: as it is, no scroll or hover)' : ''}${themeNote}\n${clean(digest.url, CAP.url)}`)
     if (themeWarning) console.log(themeWarning)
+    if (busyNote) console.log(busyNote)
     const css = cssShow() // P3 (b): a family is free text, bare only when it is one identifier
     console.log(`type: ${(digest.type || []).slice(0, 3).map((r) => css.typeRow(clean(r.value, 120))).join(' | ')}\nink: ${top(digest.ink)}\nfills: ${top(digest.fill)}\nradii: ${top(digest.radius)}` + (digest.icons.styles.length ? `\nicons: ${top(digest.icons.styles, 3)}` : ''))
     if (digest.drawn >= 15) console.log(`⚠ ${digest.drawn}% of the screen is canvas, video or iframe: measure those parts from the screenshots.`)
@@ -866,6 +904,12 @@ export async function links(run) {
       groups.set(k, g)
     }
     const rows = [...groups].sort((a, b) => Number(snapped.has(a[0])) - Number(snapped.has(b[0])) || b[1].n - a[1].n)
+    if (!list.length) {
+      // U9 Figma #10: a canvas app opens its items by button (file cards), not by link
+      const cards = await evaluate(c.send, CARD_BUTTONS)
+      console.log(`0 same-site links. Items here open by button: use look and click${cards ? ` (${cards} card-like button${cards === 1 ? '' : 's'} on screen)` : ''}.`)
+      return
+    }
     console.log(`${list.length} same-site links in ${groups.size} patterns (✓ = a snap already covers it):`)
     console.log(DATA_NOTE)
     for (const [k, g] of rows.slice(0, 120)) console.log(`${snapped.has(k) ? '✓' : ' '} ${clean(k, 160)}  ×${g.n}  e.g. ${clean(g.example, 160)}`)
