@@ -39,7 +39,7 @@ const show = (p) => { const r = relative(process.cwd(), p); return !r ? '.' : r.
 export function findDigest(file, run) {
   if (run) {
     const p = existsSync(run) && statSync(run).isFile() ? run : join(run, 'app-digest.json')
-    if (!existsSync(p)) throw new Error(`No app-digest.json in ${run}. Run \`merge ${run}\` first, or leave out --run to check the canvas alone.`)
+    if (!existsSync(p)) throw new Error(`No app-digest.json in ${show(run)}. Run \`node explore.mjs merge ${show(run)}\` first, or leave out --run to check the canvas alone.`)
     return { path: p, note: '' }
   }
   const beside = join(dirname(resolve(file)), 'app-digest.json')
@@ -79,7 +79,8 @@ const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')) } cat
 
 /**
  * R-03 / R-07a: the sizes page/check.js holds each [data-region=<name>] to: per region name its
- * measured box size (the light table, else the dark), and the header tab bar as "tabbar".
+ * measured box size (the light table, else the dark), the header tab bar as "tabbar", and the header
+ * nav row as "navbar" (height only, w 0).
  * @param {import('./audit.mjs').Digest} d @returns {Record<string, { w: number, h: number }>}
  */
 export function measuredSizes(d) {
@@ -90,6 +91,9 @@ export function measuredSizes(d) {
   const bars = d.bars.light.length ? d.bars.light : d.bars.dark
   const tab = bars.find((b) => b.kind === 'tablist' && b.in === 'header') ?? bars.find((b) => b.kind === 'tablist')
   if (tab) out.tabbar = { w: n(tab.width), h: n(tab.height) }
+  // check DX-P3: a nav row under Bars, held by its height only (its width follows its items)
+  const nav = bars.find((b) => b.kind === 'nav' && b.in === 'header') ?? bars.find((b) => b.kind === 'nav')
+  if (nav) out.navbar = { w: 0, h: n(nav.height) }
   return out
 }
 

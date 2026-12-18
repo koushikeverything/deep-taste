@@ -136,7 +136,7 @@ describe('regions through the real entrypoints', { skip: needsChrome }, () => {
     assert.equal(surf(dark, 'canvas'), '#0d1117')
     assert.equal(surf(dark, 'sidebar'), '#010409')
     assert.equal(dark.bars[0].height, 48)
-    assert.doesNotMatch(readFileSync(join(out, 'digest.md'), 'utf8'), /surface|spans|sidebar/) // R-09: digest.md unchanged
+    assert.match(readFileSync(join(out, 'digest.md'), 'utf8'), /\n## Regions \(light\) · surface is the colour shown/) // check DX-P1-2 (supersedes R-09's digest.md unchanged): site's digest.md has the Regions table; the old text before it is pinned by split.test.mjs
   })
 
   test('F-04 explore.mjs snap writes regions and bars into the snap\'s digest.json', () => {

@@ -69,10 +69,15 @@ try {
     if (at >= 0 && (!args[at + 1] || args[at + 1].startsWith('--'))) throw new Error('--run needs the walk’s run folder: fonts <taste/slug> --run <R>')
     await fonts(resolve(a), { run: at >= 0 ? resolve(args[at + 1]) : undefined })
   }
-  else if (cmd === 'icons' && a && !a.startsWith('--')) {
+  else if (cmd === 'icons') {
+    if (!a || a.startsWith('--')) {
+      console.log('node measure.mjs icons <taste/slug> --run <R>   the recurring icons in <R>/app-digest.json as SVG files in <taste/slug>/icons/ (the page\'s own open-set markup, Octicons, or a Lucide stand-in), and logo.svg as a reference only. Run `node explore.mjs merge <R>` first; the canvas folder is created if it is not there yet.')
+      process.exit(1)
+    }
     const args = process.argv.slice(4), at = args.indexOf('--run')
-    if (at >= 0 && (!args[at + 1] || args[at + 1].startsWith('--'))) throw new Error('--run needs the walk’s run folder: icons <taste/slug> --run <R>')
-    await glyphs(resolve(a), { run: at >= 0 ? resolve(args[at + 1]) : undefined })
+    if (at >= 0 && (!args[at + 1] || args[at + 1].startsWith('--'))) throw new Error('--run needs the walk’s run folder: node measure.mjs icons <taste/slug> --run <R>')
+    // as typed: messages name the paths the way the user gave them
+    await glyphs(a, { run: at >= 0 ? args[at + 1] : undefined })
   }
   else if (cmd === 'tokens' && a) tokens(resolve(a))
   else if (cmd === 'shot' && a && b) await shot(a, resolve(b), flag('w', 1440), flag('h', 900), rest.includes('--full'))

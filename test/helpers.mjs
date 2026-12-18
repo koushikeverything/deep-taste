@@ -74,7 +74,8 @@ export function unrendered(s) {
     if (o && typeof o === 'object' && !Array.isArray(o)) { delete o.regions; delete o.bars }
     return JSON.stringify(o, null, 2) + (s.endsWith('\n') ? '\n' : '')
   } catch {
-    return s.replace(/ → rendered [^·\n]+?(?= · )/g, '')
+    // loop 3 check (DX P1-2): site's digest.md gains the Regions table and Bars, after the old text
+    return s.replace(/ → rendered [^·\n]+?(?= · )/g, '').replace(/\n## Regions \((?:light|dark)\)[^\n]*\n(?:\|[^\n]*\n)+(?:\n### Bars \((?:light|dark)\)[^\n]*\n(?:- [^\n]*\n)+)?/g, '')
   }
 }
 /**
