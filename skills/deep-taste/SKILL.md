@@ -1,10 +1,10 @@
 ---
 name: deep-taste
-description: 'Capture a product''s look and feel, a signed-in app or a public site, as a canvas of its taste in real code: colors, fonts, type scale, icons, every key element and its states (hover, focus, pressed, inputs, disabled), light and dark themes, plus design-token files (DTCG tokens.json, a Tailwind v4 theme) and its open-licence font files. For an app it maps every module from the product''s help docs, has the user sign in once, then walks it screen by screen in a hidden browser so the user keeps working. Also works on a single page, image or screenshot. Use when asked to extract, capture or study a product''s style, colors, fonts, design system or "taste"; to make something "look like" or "in the style of" a product; to cover a whole app or every module; to get its dark mode or focus states; to export its tokens; and when building with a canvas already in taste/. Not for copying a site''s pages, layout and content (clone-it), Figma files or variables (Figma), or turning your own CSS variables into tokens.'
+description: 'Capture a product''s look and feel, a signed-in app or a public site, as a canvas of its taste in real code: colors, fonts, type scale, icons, region surfaces, every key element and its states (hover, focus, pressed, inputs, disabled), light and dark themes, plus token files (DTCG tokens.json, a Tailwind v4 theme) and its open-licence font files. For an app it maps every module from the product''s help docs, has the user sign in once, then walks it screen by screen in a hidden browser so the user keeps working. Also works on one page, image or screenshot. Use when asked to extract, capture or study a product''s style, colors, fonts, design system or "taste"; to make something "look like" or "in the style of" a product; to cover a whole app or every module; to get its dark mode or focus states; to export its tokens; and when building with a canvas already in taste/. Not for copying a site''s pages, layout and content (clone-it), Figma files or variables (Figma), or turning your own CSS variables into tokens.'
 compatibility: 'Node 18+ (22+ for whole-product walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.2.1"
+  version: "1.3.0"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
@@ -101,7 +101,12 @@ they exist. The full walk, its ground rules and every command are in
 4. **Coverage gate.** `E coverage R` every 15 snaps: modules done, left, %. Done when every row is
    visited, `same as`, or skipped with a reason.
 5. **Merge.** `E merge R` → `R/app-digest.md`, split Light / Dark, with "Dark only", "Persistent
-   shell" and "Icons". Then `E close R`.
+   shell", "Icons", "Recurring icons", "Logo slot", "Regions (light)", "Regions (dark)" and
+   "Components". Then `E close R`.
+6. **Icons.** `M icons taste/<slug> --run R` writes each recurring icon to `taste/<slug>/icons/`:
+   the page's own glyph when its set is open (Octicons, Lucide …), else a Lucide stand-in matched by
+   the icon's meaning, else nothing (size only); `icons/icons.json` says which, with the licence.
+   It also saves the logo as `logo.svg`, a git-ignored reference. Offline, it says so and carries on.
 
 ## 2. Write the values and the rules
 
@@ -117,6 +122,12 @@ Dark section), write the dark values after the light block, same names, only the
 from the dark snaps and "Dark only": inks, fills, labels, cards, accent, borders, shadows:
 `@media (prefers-color-scheme: dark) { :root { --taste-ink: #ededed; … } }`. Every piece with a
 literal colour or shadow gets its dark look too.
+
+**Surfaces per region.** For each region in the app digest's Regions tables (header, sidebar,
+canvas, rail, footer, column) write `--taste-surface-<region>` from its light row and its dark
+value from the dark row: the surface the region shows (`surface`), not a fill guessed from a
+neighbour. They don't count toward the twenty. Two regions with the same surface share it on
+purpose; a region whose `spans` is `content` is tinted only as tall as its content.
 
 **Write from the measurements, value by value.** Every ● border, radius, shadow and transition in
 the app digest lands in a piece, or goes on the header's `Dismissed:` line with a reason. Each entry
@@ -144,6 +155,7 @@ Whole product: add `Screens:  34 snapped across 12 areas · coverage.md` under `
 values in the app digest, the ones that hold on most screens, not from one screen.
 
 - 3–6 rules, **one line each** (≤ 130 characters), each with a number.
+- Swaps may wrap: one indented line per swap, each ≤ 130 characters.
 - A rule earns its place only if a capable model told "make it look like this" would get it
   wrong: an odd weight, a tracking value, a tint instead of a grey.
 - **No rule or Avoid line may forbid a measured value**: "Avoid radii above 13" while a 9999px
@@ -194,12 +206,18 @@ medium. A poster has no buttons; a site has no brush strokes it doesn't show.
 Swatches and finishes at a size where the material reads (metal, glass, fabric), not dots. Each
 piece shows a different part of the taste, never the same idea twice.
 
-**Icons as measured.** The app digest's Icons section gives the size, stroke and filled-or-outline
-style; draw every icon at that. Icons take their colours per context from it (`16px fill #7b68ee ·
-tab`): never default a coloured context to grey. When `icons.json` marks a glyph `vendorable` (an open set: Octicons,
-Lucide, Heroicons, Phosphor, Tabler, Feather, Material Symbols), use that glyph as it is and name
-the set and licence in `coverage.md`; otherwise draw your own in the measured style. Never the
-product's logo.
+**Icons as drawn, from `icons/`.** Every icon in a piece is an inline copy of its file in
+`icons/` (after `M icons`), at the size, paint and colour its Recurring icons row gives, per context
+(`16px fill #7b68ee · tab`): never default a coloured context to grey. An icon that sits in a tile,
+badge or circle (`container`) is drawn with it: fill, radius and size. One `Icons · …` piece shows
+every recurring icon in its colours and states. A stand-in (`source: lucide`) is listed in
+`coverage.md` as `stand-in for <key>`; every file gets its licence line there. An icon with no file
+(`none`) is a box of the measured size and paint, listed as `unnamed icon, size only`. Never a
+Unicode symbol or emoji in place of an icon: `check` fails on them.
+
+**The logo slot.** The Logo slot line gives the logo's box, colour per theme and place. The header
+piece draws a neutral mark there (a plain shape of that size and colour) labelled
+`logo slot · stand-in`. The real logo stays in `logo.svg`, never in a piece.
 
 **The persistent shell** (the app digest's "Persistent shell": sidebar rows and footer, account
 row, banners, badges, view bars) gets pieces, or a `coverage.md` line saying why not. Cite an
@@ -207,7 +225,14 @@ element by the place the digest gives it ("sidebar row 3 · skipped: …"), neve
 
 **At most one `Layout · …` piece**, wider than 720 only if the rhythm needs it. No other piece is
 a section or a page. Whole product: up to three, one per distinct shell (the app's sidebar
-shell, settings, the public site), each drawn with invented content.
+shell, settings, the public site), each drawn with invented content. With Regions tables, the
+first is `Layout · regions`: each region an element with `data-region="<name>"` at its measured
+width and height (the header and tab bar to the pixel), on its `--taste-surface-*`, with the
+edges the table gives; its caption gives the shares (`sidebar 18% · canvas 64% · rail 18%`).
+
+**Components on the key screens** (the app digest's Components line: tables, segmented bars, code
+blocks) each get a piece, or a `coverage.md` line saying why not. A table keeps its header
+alignment.
 
 **Always one `Application · …` piece:** the taste on something the source doesn't have, in the
 same medium, built only from the values and rules, ≤ 640 wide. A site → a settings card, an empty
@@ -252,7 +277,8 @@ header and `<title>`.
   zoom scales) and redraws in a `ResizeObserver`.
 - Original content only: new copy in their voice, an invented product name, pictures drawn in
   CSS, SVG or `<canvas>` in the source's colours and light. Never their logo, name, photos,
-  illustrations, icons or text, and never a flat grey box standing in for a picture.
+  illustrations or text, and never a flat grey box standing in for a picture. Icons come only
+  from `icons/` (open sets as they are, stand-ins labelled).
 - **The source, shown once, whole.** Copy an image source as `source.<ext>` beside the canvas
   (for a URL, the first desktop screen) and show it in a `Source · …` piece placed first, with
   its size and where it came from. It is the one place their pictures, names and logos appear;
@@ -277,13 +303,17 @@ without numbers, longer than a line or pinned to coordinates; fewer than 4 value
 Palette, Fonts, Type scale, Signature or Application piece; pieces wider than 720 other than one
 Layout and a Signature up to 960; the same large line in two pieces; picture files other than the
 source, the source used outside its Source piece, or a source without its `.gitignore`; duplicate
-ids; unloaded fonts; motion without reduced-motion; missing focus styles; console errors; and
+ids; unloaded fonts; motion without reduced-motion; missing focus styles; console errors; a
+Unicode symbol or emoji standing in for an icon; the logo's drawing inside a piece; and
 for a whole product (a `Screens:` line), a missing `coverage.md` or rows still `unvisited`. It warns
 on remote files, cut-off pieces, text touching the frame, a missing ground and flat grey boxes
 where a picture should be. With `--run` it also holds the canvas to the app digest: ● values used
 by no piece and not dismissed, a rule or Avoid line that forbids a measured value (fails), rings
 where the source has borders, piece type sizes and weights the digest never measured, pieces
-without their dark look, and shell elements with no piece or `coverage.md` line. Fix them all.
+without their dark look, shell elements with no piece or `coverage.md` line, recurring icons with
+no `Icons` piece, icon files with no licence line, regions with no `--taste-surface-*` value (or no
+dark one, or one swapped with another region's), `data-region` elements more than 2px off their
+measured size, and key-screen components with no piece or line. Fix them all.
 
 It then shoots every piece alone at 1:1. Put each shot beside the same part of the source and
 fix the first difference you see, then the next, in this order: size and weight of the largest
@@ -316,7 +346,9 @@ Copy the values block as is, reuse the pieces' CSS directly, and hold every rule
 another project, use `tokens.json` or `@import` `tailwind.theme.css` (utilities like `text-ink`,
 `rounded-taste` then follow light and dark on their own). Where
 the canvas is silent, choose what the Application piece would. Never bring in the source's name,
-words or pictures.
+words or pictures. Put each region on its `--taste-surface-*` value at the `Layout · regions`
+sizes. The canvas never draws the logo; a build for the user's own use may place `logo.svg` in
+the logo slot, where the product's trademark rules allow it.
 
 ## Without Chrome
 
