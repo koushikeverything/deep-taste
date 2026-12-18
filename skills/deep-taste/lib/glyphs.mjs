@@ -19,15 +19,24 @@
 // lucide-static@1.94.0/tags.json (620 KB, ISC) is { <name>: [tag, …] }; icons/<name>.svg is a 24×24
 // stroked SVG.
 //
-// P1 (allowedIconUrl, getIcon): only the two pinned package folders below, GET, 2 MB a file, redirects
-// only inside them. DEEP_TASTE_ICONS_BASE (tests only) moves both to http://127.0.0.1:<port>.
+// P1 (allowedIconUrl, getIcon): exactly four kinds of file, GET, 2 MB a file, each redirect hop held to
+// the same list: octicons build/data.json, lucide tags.json and lucide icons/<name>.svg. data.json and
+// tags.json are sha256-pinned (PINS): a cached or fetched copy with another hash is refused (the cache
+// entry deleted and fetched once more). DEEP_TASTE_ICONS_BASE (tests only) moves both folders to
+// http://127.0.0.1:<port>, and only there is the pin not checked, so the fixture server can serve
+// small stand-ins.
 // P2 (cleanSvg): every SVG written is rebuilt from an allow-list of elements and attributes, each value
-// held to its grammar. P3 (iconsDir, writeInside): files are written only inside <taste>/icons/,
-// <taste>/logo.svg and <taste>/.gitignore (and the run's icon-cache/), never through a symlink, with
-// [a-z0-9-] names. P5 (lookupWords, matchLucide): an icon's meaning is page text, used only as [a-z] lookup
-// words, never as a path or as canvas text.
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+// held to its grammar. P3 (iconsDir, writeInside, canvasFolder): files are written only inside
+// <taste>/icons/, <taste>/logo.svg and <taste>/.gitignore (and the run's icon-cache/), never through a
+// symlink, with [a-z0-9-] names; a missing canvas folder is created only inside the working folder. The
+// .gitignore naming logo.svg is written before logo.svg, or the logo is not written. P5 (lookupWords,
+// matchLucide): an icon's meaning is page text, used only as [a-z] lookup words, never as a path or as
+// canvas text; a name is used only when it is [a-z0-9-]{1,60}. Every page string printed is JSON-quoted,
+// under DATA_NOTE.
+import { createHash } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { DATA_NOTE, quote } from './digest-format.mjs'
 
 export const VERSIONS = { octicons: '19.44.0', lucide: '1.94.0' }
 const MAX = 2 * 1024 * 1024
@@ -45,13 +54,39 @@ export function iconBases() {
   return { octicons: b + tail.octicons, lucide: b + tail.lucide }
 }
 
-/** P1: a URL inside one of the two package folders (same origin, path under it, no credentials, no ..). @param {string | URL} url @param {{ octicons: string, lucide: string }} b */
+/**
+ * P1 (Security P3-1): one of exactly these, and nothing else in those folders: octicons
+ * build/data.json, lucide tags.json, lucide icons/<[a-z0-9-]{1,60}>.svg. Same origin, no credentials,
+ * no query or fragment, no escapes.
+ * @param {string | URL} url @param {{ octicons: string, lucide: string }} b
+ */
 export function allowedIconUrl(url, b) {
   let u
   try { u = new URL(String(url)) } catch { return false }
-  if (u.username || u.password || /%2e|%2f|\\/i.test(u.pathname)) return false
-  return [b.octicons, b.lucide].some((base) => { const x = new URL(base); return u.origin === x.origin && u.pathname.startsWith(x.pathname) })
+  if (u.username || u.password || u.search || u.hash || /[%\\]/.test(u.pathname)) return false
+  const oct = new URL(b.octicons), luc = new URL(b.lucide)
+  if (u.origin === oct.origin && u.pathname === oct.pathname + 'build/data.json') return true
+  if (u.origin !== luc.origin || !u.pathname.startsWith(luc.pathname)) return false
+  const rest = u.pathname.slice(luc.pathname.length)
+  return rest === 'tags.json' || /^icons\/[a-z0-9-]{1,60}\.svg$/.test(rest)
 }
+
+/**
+ * P1 (Security P3-2): the sha256 of the two index files at the pinned versions, computed from
+ * cdn.jsdelivr.net on 2026-12-18 (data.json 1,047,117 bytes; tags.json 620,187 bytes).
+ */
+export const PINS = {
+  [`octicons-${VERSIONS.octicons}-data.json`]: '9a65368df88796727a7270320ecc4bdba993322182fb5ac520615d3422753725',
+  [`lucide-${VERSIONS.lucide}-tags.json`]: 'bb88bcdfbbf6c162da5293216f4c2dd2c4f4c03a32e5fa37edf1066c4a7bbc1e',
+}
+/** @param {Buffer} buf */
+export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex')
+
+/** P5: an icon name as a key or a lookup: lowercase [a-z0-9-]{1,60} ("_" as "-"), else null. @param {unknown} n */
+export const iconName = (n) => { const v = typeof n === 'string' ? n.toLowerCase().replace(/_/g, '-') : ''; return /^[a-z0-9-]{1,60}$/.test(v) ? v : null }
+
+/** A logo src as kept: a data: URL only as its prefix (40 characters at most) before the comma. @param {string} v */
+export const srcRef = (v) => (/^data:/i.test(v) ? v.slice(0, Math.min(40, v.indexOf(',') > 0 ? v.indexOf(',') : 40)) + ',…' : v.slice(0, 500))
 
 /**
  * P1: GET within the bounds: allowed URL, redirects followed only inside the allowed folders (at most
@@ -249,42 +284,89 @@ export const iconsDir = (taste) => folderInside(taste, 'icons')
 export function writeInside(dir, name, data) {
   const p = resolve(dir, name)
   if (!/^(?:[a-z0-9][a-z0-9.-]{0,120}\.(?:svg|json)|\.gitignore)$/.test(name) || name.includes('..') || dirname(p) !== resolve(dir) || basename(p) !== name) throw new Error(`Refused to write ${name}: icon files go straight into ${dir}.`)
-  if (lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${p} is a symbolic link; refusing to write through it.`)
+  if (lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${join(dir, name)} is a symbolic link; refusing to write through it.`)
   if (Buffer.byteLength(data) > MAX) throw new Error(`${name} is larger than 2 MB; not written.`)
   writeFileSync(p, data)
   return p
 }
 
+/**
+ * P3 (DX P1-1): the canvas folder. An existing plain folder is used as it is. A missing one is created
+ * (mkdir -p) only inside the working folder, one level at a time, never through a symlink or a file.
+ * Returns whether it was created.
+ * @param {string} taste as the user gave it
+ */
+export function canvasFolder(taste) {
+  const st = lstatSync(taste, { throwIfNoEntry: false })
+  if (st?.isSymbolicLink()) throw new Error(`${taste} is a symbolic link; refusing to write through it. Make it a plain folder.`)
+  if (st && !st.isDirectory()) throw new Error(`${taste} exists and is not a folder: pass taste/<slug>.`)
+  if (st) return false
+  const cwd = process.cwd()
+  const rel = relative(cwd, resolve(taste))
+  if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) throw new Error(`No canvas folder at ${taste}, and it is outside the working folder, so it is not created: run from the folder that holds taste/, or create it first.`)
+  let at = cwd
+  for (const part of rel.split(sep)) {
+    at = join(at, part)
+    const s = lstatSync(at, { throwIfNoEntry: false })
+    if (s?.isSymbolicLink()) throw new Error(`${relative(cwd, at)} is a symbolic link; refusing to create the canvas folder through it.`)
+    if (s && !s.isDirectory()) throw new Error(`${relative(cwd, at)} exists and is not a folder; refusing to create the canvas folder there.`)
+    if (!s) mkdirSync(at)
+  }
+  const real = realpathSync(at), home = realpathSync(cwd)
+  if (!real.startsWith(home + sep)) throw new Error(`${taste} leads outside the working folder; refusing to write there.`)
+  return true
+}
+
 /** P3: a key as a file name: [a-z0-9-], 60 at most. @param {string} key */
 export const keySlug = (key) => String(key).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'icon'
 
-/** @param {string} target the canvas folder (or its index.html) @param {{ run?: string }} [opts] */
+const HEXC = /^#[0-9a-f]{6}(?: @\d+%)?$/i
+/** R-01: per context, the colour measured there ({ tab: '#7b68ee', nav: '#6b6f76' }); [a-z] context names, hex colours, 8 at most. @param {unknown} c */
+export const contextsOf = (c) => (c && typeof c === 'object' && !Array.isArray(c) ? Object.fromEntries(Object.entries(c).filter(([k, v]) => /^[a-z]{1,20}$/.test(k) && typeof v === 'string' && HEXC.test(v)).slice(0, 8)) : {})
+
+/**
+ * `node measure.mjs icons <taste/slug> --run <R>`.
+ * @param {string} target the canvas folder (or its index.html), as the user typed it
+ * @param {{ run?: string }} [opts] the run folder, as the user typed it
+ */
 export async function glyphs(target, opts = {}) {
+  const b = iconBases() // P1: a bad DEEP_TASTE_ICONS_BASE is refused first, before anything is read
+  const pinned = !process.env.DEEP_TASTE_ICONS_BASE // P1: the hashes hold for the real files only
   const taste = existsSync(target) && lstatSync(target).isFile() ? dirname(target) : target
-  if (!existsSync(taste) || !lstatSync(taste).isDirectory()) throw new Error(`No canvas folder at ${taste}: pass taste/<slug>.`)
+  const runShown = opts.run ?? '<R>'
   const digestFile = opts.run ? join(opts.run, 'app-digest.json') : join(taste, 'app-digest.json')
-  if (!existsSync(digestFile)) throw new Error(`No app-digest.json in ${opts.run ?? taste}. Run \`merge <R>\` first, then \`icons ${target} --run <R>\`.`)
+  if (!existsSync(digestFile)) throw new Error(`No app-digest.json in ${opts.run ?? taste}. Run \`node explore.mjs merge ${runShown}\` first, then \`node measure.mjs icons ${taste} --run ${runShown}\`.`)
   const digest = JSON.parse(readFileSync(digestFile, 'utf8'))
-  if (!Array.isArray(digest.recurring)) throw new Error(`${digestFile} has no recurring icons: it is from before deep-taste 1.3. Run \`merge\` again.`)
+  if (!Array.isArray(digest.recurring)) throw new Error(`${digestFile} has no recurring icons: it is from before deep-taste 1.3. Run \`node explore.mjs merge ${runShown}\` again.`)
   const run = dirname(digestFile)
-  const b = iconBases()
+  const created = canvasFolder(taste) // DX P1-1: made here when the canvas is not copied yet
   const dir = iconsDir(taste) // P3: refused (a symlink, outside the canvas) before any request
   const cacheInTaste = resolve(run) === resolve(taste)
   /** @type {string | null} */
   let cache = null
   const cached = (name) => { cache ??= folderInside(run, 'icon-cache'); return join(cache, name) }
+  /** lines printed before the per-icon lines */
+  const notes = []
+  if (created) notes.push(`Created ${taste} (the canvas folder) for the icon files.`)
 
   /** @type {string | null} */
   let offline = null
-  /** A file from a package, from the cache when there, else fetched (and cached); null when offline or missing. @param {'octicons' | 'lucide'} pkg @param {string} path @param {string} cacheName */
+  /** A file from a package, from the cache when there, else fetched (and cached); null when offline or missing. A pinned file (P1) with another hash is refused. @param {'octicons' | 'lucide'} pkg @param {string} path @param {string} cacheName */
   const fetchPkg = async (pkg, path, cacheName) => {
+    const pin = pinned && Object.hasOwn(PINS, cacheName) ? PINS[cacheName] : null
     const f = cached(cacheName)
-    if (existsSync(f) && !lstatSync(f).isSymbolicLink()) return readFileSync(f)
+    if (existsSync(f) && !lstatSync(f).isSymbolicLink()) {
+      const buf = readFileSync(f)
+      if (!pin || sha256(buf) === pin) return buf
+      rmSync(f) // P1: a cached copy that is not the pinned file is dropped, and fetched once more
+      notes.push(`⚠ icon-cache/${cacheName} did not match its pinned sha256: deleted, and fetched again.`)
+    }
     if (offline) return null
     try {
       const r = await getIcon(b[pkg] + path, b)
       if (r.status === 404) return null
       if (r.status !== 200) throw new Error(`${b[pkg] + path} answered ${r.status}`)
+      if (pin && sha256(r.body) !== pin) throw new Error(`${b[pkg] + path} does not match its pinned sha256; refused`)
       writeInside(/** @type {string} */ (cache), cacheName, r.body)
       return r.body
     } catch (e) {
@@ -316,14 +398,14 @@ export async function glyphs(target, opts = {}) {
     const key = String(r.key ?? '')
     const size = Array.isArray(r.size) ? r.size.map((v) => (Number.isFinite(+v) && +v > 0 && +v <= 512 ? Math.round(+v * 10) / 10 : 16)) : [16, 16]
     const set = typeof r.set === 'string' && /^[a-z-]{1,40}$/.test(r.set) ? r.set : null
-    const name = typeof r.name === 'string' ? r.name.toLowerCase() : null
+    const name = iconName(r.name) // P5 (Security P2-2): a name that is not [a-z0-9-]{1,60} is dropped
     /** @type {{ svg: string | null, source: string, licence: string | null, standInFor: string | null, glyph: string | null }} */
     let got = { svg: null, source: 'none', licence: null, standInFor: null, glyph: null }
     // 1. the page's own markup, for an open set
     if (r.vendorable === true && set && LICENCES[set] && Number.isInteger(r.svg)) {
       const m = snapIcons(r.snap)?.svgs?.[r.svg]?.markup
       const svg = typeof m === 'string' ? cleanSvg(m, { current: true, width: size[0], height: size[1] }) : null
-      if (svg) got = { svg, source: 'page', licence: LICENCES[set], standInFor: null, glyph: name && /^[a-z0-9-]{1,60}$/.test(name) ? name : null }
+      if (svg) got = { svg, source: 'page', licence: LICENCES[set], standInFor: null, glyph: name }
     }
     // 2. Octicons by name
     if (!got.svg && set === 'octicons' && name) {
@@ -340,10 +422,18 @@ export async function glyphs(target, opts = {}) {
       const svg = buf ? cleanSvg(buf.toString('utf8'), { current: true, width: size[0], height: size[1] }) : null
       if (pick && svg) got = { svg, source: 'lucide', licence: 'ISC', standInFor: set === 'lucide' && name === pick ? null : set && name ? `${set}:${name}` : words.join(' '), glyph: pick }
     }
-    resolved.push({ r, key, size, set, got })
+    // what it would have been with the sets reachable (F-02 counts these when offline)
+    const want = set === 'octicons' && name ? 'octicons' : words.length ? 'lucide' : null
+    resolved.push({ r, key, size, set, got, want })
   }
   // F-02: offline or refused: every stand-in is none, so the canvas never mixes fetched and missing glyphs silently
-  if (offline) for (const x of resolved) if (x.got.source === 'octicons' || x.got.source === 'lucide') x.got = { svg: null, source: 'none', licence: null, standInFor: null, glyph: null }
+  let lostOct = 0, lostLuc = 0
+  if (offline) for (const x of resolved) {
+    if (x.got.source === 'page') continue
+    if (x.want === 'octicons') lostOct++
+    else if (x.want === 'lucide') lostLuc++
+    x.got = { svg: null, source: 'none', licence: null, standInFor: null, glyph: null }
+  }
 
   const lines = []
   const rows = []
@@ -354,46 +444,57 @@ export async function glyphs(target, opts = {}) {
     used.add(slug)
     let file = null
     if (got.svg) { writeInside(dir, `${slug}.svg`, got.svg); file = `icons/${slug}.svg` }
-    const container = r.container && typeof r.container === 'object' ? { fill: typeof r.container.fill === 'string' && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(r.container.fill) ? r.container.fill : null, radius: Number.isFinite(+r.container.radius) ? +r.container.radius : 0, box: Array.isArray(r.container.box) ? r.container.box.slice(0, 4).map((v) => (Number.isFinite(+v) ? +v : 0)) : null } : null
-    rows.push({
+    const container = r.container && typeof r.container === 'object' ? { fill: typeof r.container.fill === 'string' && HEXC.test(r.container.fill) ? r.container.fill : null, radius: Number.isFinite(+r.container.radius) ? +r.container.radius : 0, box: Array.isArray(r.container.box) ? r.container.box.slice(0, 4).map((v) => (Number.isFinite(+v) ? +v : 0)) : null } : null
+    const contexts = contextsOf(r.contexts)
+    const row = {
       key: key.toLowerCase().replace(/[^a-z0-9:. -]+/g, '-').slice(0, 64),
       file, source: got.source,
       licence: got.licence ? `${got.licence}${got.source === 'octicons' ? ` (@primer/octicons ${VERSIONS.octicons})` : got.source === 'lucide' ? ` (lucide-static ${VERSIONS.lucide})` : ''}` : null,
       standInFor: got.standInFor, glyph: got.glyph,
       style: typeof r.style === 'string' ? r.style.slice(0, 80) : null, size, paint: typeof r.paint === 'string' && /^(fill|stroke|fill\+stroke)$/.test(r.paint) ? r.paint : null,
-      color: typeof r.color === 'string' && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(r.color) ? r.color : null, stroke: Number.isFinite(+r.stroke) && r.stroke !== null ? +r.stroke : null,
+      color: typeof r.color === 'string' && HEXC.test(r.color) ? r.color : null, stroke: Number.isFinite(+r.stroke) && r.stroke !== null ? +r.stroke : null,
+      ...(Object.keys(contexts).length ? { contexts } : {}),
       container, screens: Number.isFinite(+r.screens) ? +r.screens : 0,
-    })
-    lines.push(`${key}: ${file ? `${file} (${got.source === 'page' ? 'the page\'s own markup' : got.source === 'octicons' ? `Octicons ${got.glyph}` : `Lucide ${got.glyph}, stand-in for ${got.standInFor}`}; ${got.licence})` : 'none: draw a box of the measured size and paint (F-01: size only)'}`)
+    }
+    rows.push(row)
+    const byContext = Object.keys(contexts).length ? ` · by context ${Object.entries(contexts).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''
+    lines.push(`${quote(row.key, 64)}: ${file ? `${file} (${got.source === 'page' ? 'the page\'s own markup' : got.source === 'octicons' ? `Octicons ${got.glyph}` : `Lucide ${got.glyph}, stand-in for ${quote(got.standInFor, 80)}`}; ${got.licence})` : 'none: draw a box of the measured size and paint (F-01: size only)'}${byContext}`)
   }
 
   // R-02: the logo, a reference beside the canvas: never drawn into a piece
   const slots = digest.logo && typeof digest.logo === 'object' ? digest.logo : {}
   const pickLogo = slots.light ?? slots.dark ?? null
+  const logoSvg = pickLogo && typeof pickLogo === 'object' && pickLogo.kind === 'svg' ? ((m) => (typeof m === 'string' ? cleanSvg(m) : null))(snapIcons(pickLogo.snap)?.logo?.logoSvg) : null
+
+  // P3 (Security P3-3): the .gitignore beside the canvas first (logo.svg, source.*, and the cache when it
+  // sits in the canvas folder); logo.svg is written only once it is ignored
+  const gi = join(taste, '.gitignore')
+  let ignored = true
+  try {
+    const before = existsSync(gi) && !lstatSync(gi).isSymbolicLink() ? readFileSync(gi, 'utf8') : ''
+    const have = new Set(before.split(/\r?\n/).map((l) => l.trim()))
+    const add = ['logo.svg', 'source.*', ...(cacheInTaste && cache ? ['icon-cache/'] : [])].filter((l) => !have.has(l))
+    if (add.length) writeInside(taste, '.gitignore', (before && !before.endsWith('\n') ? before + '\n' : before) + add.join('\n') + '\n')
+  } catch (e) {
+    ignored = false
+    notes.push(`⚠ ${gi} could not be written (${e.message})${logoSvg ? ', so logo.svg was not written: it is written only once .gitignore lists it' : ''}. Make .gitignore a plain file and run \`node measure.mjs icons ${taste} --run ${runShown}\` again.`)
+  }
+
   /** @type {any} */
   let logo = null
   if (pickLogo && typeof pickLogo === 'object') {
     let file = null
-    if (pickLogo.kind === 'svg') {
-      const m = snapIcons(pickLogo.snap)?.logo?.logoSvg
-      const svg = typeof m === 'string' ? cleanSvg(m) : null
-      if (svg) { writeInside(taste, 'logo.svg', svg); file = 'logo.svg' }
-    }
-    const slot = (t) => (t && typeof t === 'object' && t.slot ? { kind: /^(svg|img|css)$/.test(t.kind) ? t.kind : null, box: Array.isArray(t.slot.box) ? t.slot.box.slice(0, 4).map((v) => (Number.isFinite(+v) ? +v : 0)) : null, color: typeof t.slot.color === 'string' && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(t.slot.color) ? t.slot.color : null } : null)
-    const src = [slots.light, slots.dark].map((t) => (t && typeof t.src === 'string' && /^(https?:\/\/|data:)/.test(t.src) ? t.src.slice(0, 500) : null)).find(Boolean) ?? null
+    if (logoSvg && ignored) { writeInside(taste, 'logo.svg', logoSvg); file = 'logo.svg' }
+    const slot = (t) => (t && typeof t === 'object' && t.slot ? { kind: /^(svg|img|css)$/.test(t.kind) ? t.kind : null, box: Array.isArray(t.slot.box) ? t.slot.box.slice(0, 4).map((v) => (Number.isFinite(+v) ? +v : 0)) : null, color: typeof t.slot.color === 'string' && HEXC.test(t.slot.color) ? t.slot.color : null } : null)
+    const src = [slots.light, slots.dark].map((t) => (t && typeof t.src === 'string' && /^(https?:\/\/|data:)/.test(t.src) ? srcRef(t.src) : null)).find(Boolean) ?? null
     logo = { file, slots: { light: slot(slots.light), dark: slot(slots.dark) }, ...(src ? { src } : {}), note: 'reference only, git-ignored: the canvas draws a neutral mark in this slot, never the logo' }
-    lines.push(file ? `Logo: ${file} (reference only, git-ignored; never drawn into a piece).` : `Logo: ${pickLogo.kind === 'svg' ? 'its markup was not kept' : `an ${pickLogo.kind === 'img' ? '<img>' : 'CSS background'}, not inline SVG (F-03)`}; slot recorded${src ? `, source ${src.startsWith('data:') ? 'inline data' : src} as a reference (not downloaded)` : ''}.`)
+    lines.push(file ? `Logo: ${file} (reference only, git-ignored; never drawn into a piece).` : `Logo: ${pickLogo.kind === 'svg' ? (logoSvg ? 'not written (no .gitignore)' : 'its markup was not kept') : `an ${pickLogo.kind === 'img' ? '<img>' : 'CSS background'}, not inline SVG (F-03)`}; slot recorded${src ? `, source ${src.startsWith('data:') ? 'inline data' : quote(src, 500)} as a reference (not downloaded)` : ''}.`)
   }
 
-  // the .gitignore beside the canvas: logo.svg and source.* (and the cache when it sits in the canvas folder)
-  const gi = join(taste, '.gitignore')
-  const before = existsSync(gi) && !lstatSync(gi).isSymbolicLink() ? readFileSync(gi, 'utf8') : ''
-  const have = new Set(before.split(/\r?\n/).map((l) => l.trim()))
-  const add = ['logo.svg', 'source.*', ...(cacheInTaste && cache ? ['icon-cache/'] : [])].filter((l) => !have.has(l))
-  if (add.length) writeInside(taste, '.gitignore', (before && !before.endsWith('\n') ? before + '\n' : before) + add.join('\n') + '\n')
-
   writeInside(dir, 'icons.json', JSON.stringify({ sets: { octicons: VERSIONS.octicons, lucide: VERSIONS.lucide }, ...(offline ? { offline: true } : {}), icons: rows, logo }, null, 2) + '\n')
-  if (offline) console.log(`⚠ The open icon sets could not be reached (${offline}). Every stand-in is none (F-02): the canvas draws measured boxes for them and coverage.md says so. Run \`icons\` again when online.`)
+  console.log(DATA_NOTE) // P5: keys, stand-in words and the logo's source below come from the page
+  if (offline) notes.push(`⚠ jsdelivr could not be reached (${offline}). ${lostOct} Octicons and ${lostLuc} Lucide icon${lostLuc === 1 ? '' : 's'} are size-only boxes for now (F-02); the page's own markup is still written. Add \`icons · offline: ${lostOct + lostLuc} size only\` to coverage.md, and run \`node measure.mjs icons ${taste} --run ${runShown}\` again when online.`)
+  if (notes.length) console.log(notes.join('\n'))
   console.log(lines.length ? lines.join('\n') : 'No recurring icons in the app digest.')
   console.log(`\n${join(dir, 'icons.json')}: ${rows.filter((x) => x.file).length} of ${rows.length} icons drawn (${['page', 'octicons', 'lucide', 'none'].map((s) => `${rows.filter((x) => x.source === s).length} ${s}`).join(', ')}).`)
 }
