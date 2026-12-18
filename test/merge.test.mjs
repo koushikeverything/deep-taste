@@ -189,3 +189,69 @@ test('F1: merge ranks each type row with the face that rendered it, and prints i
   const fam = app.themes.light.type[0].value.split(' · ')[0]
   assert.ok(md.includes(`${JSON.stringify(fam)} → rendered ".SF NS" · `) || md.includes(`${fam} → rendered ".SF NS" · `), md) // F1: printed beside the family (P3 b: free text quoted)
 })
+
+// Loop 3 U5 (R-03, R-07a): the region table per theme. The run-merge fixture's snaps get regions and
+// bars as page/regions.js writes them (3 light, 2 dark), here rather than in make.mjs.
+describe('regions in the app digest', () => {
+  const run = join(tmp('dt-merge-regions-'), 'run')
+  const edge = (border, own = true) => ({ border, own })
+  const region = (name, box, surface, ownFill, extra = {}) => ({ name, how: 'landmark', box, share: Math.round((box[2] / 1440) * 1000) / 1000, surface, ownFill, edges: { top: null, right: null, bottom: null, left: null }, spans: 'full', ...extra })
+  const light = (h) => [
+    region('header', [0, 0, 1440, h], '#f6f8fa', '#f6f8fa', { edges: { top: null, right: null, bottom: edge('1px solid #d1d9e0'), left: null } }),
+    region('sidebar', [0, h, 296, 900 - h], '#ffffff', '#ffffff', { edges: { top: null, right: edge('1px solid #d1d9e0'), bottom: null, left: null } }),
+    region('canvas', [296, h, 1144, 900 - h], '#f6f8fa', null, { edges: { top: null, right: null, bottom: null, left: edge('1px solid #d1d9e0', false) } }),
+  ]
+  const dark = (h) => light(h).map((r) => ({ ...r, surface: r.name === 'canvas' ? '#0d1117' : '#010409', ownFill: r.name === 'canvas' ? null : '#010409' }))
+  const regions = { '01-inbox': light(64), '02-board': [...light(64), region('column', [320, 120, 272, 600], '#ffffff', null, { how: 'columns', spans: 'content', tint: '#f1f2f4', index: 1, of: 4, gap: 12 })], '03-settings': light(72), '04-inbox-dark': dark(64), '05-board-dark': dark(64) }
+  const bars = { '01-inbox': [{ kind: 'tablist', label: 'Sections', box: [50, 8, 600, 48], height: 48, in: 'header' }], '02-board': [{ kind: 'tablist', label: 'Sections', box: [50, 8, 600, 48], height: 48, in: 'header' }], '03-settings': [] }
+  let app, md
+  before(async () => {
+    cpSync(join(FIX, 'run-merge', 'snaps'), join(run, 'snaps'), { recursive: true })
+    for (const [d, list] of Object.entries(regions)) {
+      const f = join(run, 'snaps', d, 'digest.json')
+      writeFileSync(f, JSON.stringify({ ...json(f), regions: list, bars: bars[d] ?? [] }))
+    }
+    const r = await explore(['merge', run])
+    assert.equal(r.code, 0, r.err)
+    app = json(join(run, 'app-digest.json'))
+    md = readFileSync(join(run, 'app-digest.md'), 'utf8')
+  })
+
+  test('R-03 app-digest.json regions: the median box and surface per region, per theme', () => {
+    const header = app.regions.light.find((r) => r.name === 'header')
+    assert.deepEqual(header.box, [0, 0, 1440, 64]) // R-07a: the median of 64, 64, 72
+    assert.equal(header.screens, 3)
+    assert.deepEqual(app.regions.light.map((r) => r.name), ['header', 'sidebar', 'canvas', 'column'])
+    assert.equal(app.regions.light.find((r) => r.name === 'canvas').surface, '#f6f8fa') // A-03: the painted body's colour
+    assert.equal(app.regions.dark.find((r) => r.name === 'canvas').surface, '#0d1117')
+    assert.equal(app.regions.dark.find((r) => r.name === 'sidebar').surface, '#010409')
+    assert.deepEqual(app.regions.light.find((r) => r.name === 'canvas').edges, { top: null, right: null, bottom: null, left: '1px solid #d1d9e0 (neighbour)' })
+    const col = app.regions.light.find((r) => r.name === 'column')
+    assert.deepEqual([col.spans, col.tint, col.of, col.gap, col.screens], ['content', '#f1f2f4', 4, 12, 1])
+  })
+
+  test('R-03 app-digest.md has Regions (light) and Regions (dark) tables and bar heights', () => {
+    assert.match(md, /^## Regions \(light\)/m)
+    assert.match(md, /^## Regions \(dark\)/m)
+    assert.match(md, /^\| canvas \| landmark \| 296,64 1144×836 \| 0\.794 \| #f6f8fa \| none \| left 1px solid #d1d9e0 \(neighbour\) \| full \| 3\/3 \|$/m)
+    assert.match(md, /^\| sidebar \| landmark \| 0,64 296×836 \| 0\.206 \| #010409 \| #010409 \| right 1px solid #d1d9e0 \| full \| 2\/2 \|$/m)
+    assert.match(md, /^- tablist "Sections" · 48px tall · 600px wide · in header · 2\/3 screens$/m) // R-07a: bar heights
+    assert.deepEqual(app.bars.light.map((b) => [b.kind, b.height, b.screens]), [['tablist', 48, 2]])
+  })
+
+  test('T3 region strings from a snap cannot inject structure', async () => {
+    const r2 = join(tmp('dt-merge-regions-'), 'run')
+    cpSync(join(run, 'snaps'), join(r2, 'snaps'), { recursive: true })
+    const f = join(r2, 'snaps', '01-inbox', 'digest.json')
+    const d = json(f)
+    d.regions[0] = { ...d.regions[0], surface: '#fff\n## Rules', edges: { top: { border: '1px solid red | x\n# h' } } }
+    d.regions.push({ name: 'sidebar\n## Injected', box: [0, 0, 1, 1] })
+    d.bars = [{ kind: 'tablist', label: 'Tabs\n## Fake', height: '\n# x', in: 'header\n#' }]
+    writeFileSync(f, JSON.stringify(d))
+    const r = await explore(['merge', r2])
+    assert.equal(r.code, 0, r.err)
+    const text = readFileSync(join(r2, 'app-digest.md'), 'utf8')
+    assert.doesNotMatch(text, /^#+ (Rules|Injected|Fake|h|x)$/m)
+    assert.doesNotMatch(text, /red \| x/)
+  })
+})
