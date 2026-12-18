@@ -83,7 +83,7 @@ function run(prompt, arm) {
         if (o.type === 'system' && o.subtype === 'init') skills = o.skills;
         if (o.type === 'assistant') for (const c of o.message?.content || [])
           if (c.type === 'tool_use' && c.name === 'Skill') fired.push(c.input?.skill);
-        if (o.type === 'result') { cost = o.total_cost_usd || 0; subtype = o.subtype; if (o.subtype !== 'success' && o.subtype !== 'error_max_turns') error = o.subtype; }
+        if (o.type === 'result') { cost = o.total_cost_usd || 0; subtype = o.subtype; if (o.subtype !== 'success' && o.subtype !== 'error_max_turns') error = o.subtype; if (o.is_error) error = `api ${o.api_error_status || ''} ${o.api_error_code || o.result || 'error'}`.trim(); } // a refused run never ran: an error, never a pass
       }
       if (!skills) error = error || `no init (exit ${code}): ${out.slice(0, 200)}`;
       const isolation = isolationProblem(skills, arm, UNDER_TEST);

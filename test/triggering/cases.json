@@ -153,5 +153,43 @@
     "expect": "doesn't fire",
     "owner": "skill-creator",
     "prompt": "improve the deep-taste skill's description so it triggers more reliably"
+  },
+  {
+    "id": "L3P1",
+    "expect": "fires",
+    "prompt": "the icons in my linear taste canvas are wrong, recapture them with the real ones"
+  },
+  {
+    "id": "L3P2",
+    "expect": "fires",
+    "prompt": "in dark mode the sidebar colour is off, get the surface of every region of the app"
+  },
+  {
+    "id": "L3N1",
+    "expect": "doesn't fire",
+    "prompt": "make me an svg icon set for my app"
+  },
+  {
+    "id": "L3N2",
+    "expect": "doesn't fire",
+    "prompt": "set up dark mode in my tailwind config"
+  },
+  {
+    "id": "L3C1",
+    "expect": "doesn't fire",
+    "owner": "clone-it",
+    "prompt": "copy github's repository page layout into my app"
+  },
+  {
+    "id": "L3C2",
+    "expect": "doesn't fire",
+    "owner": "figma",
+    "prompt": "pull the icon components from my figma file"
+  },
+  {
+    "id": "L3C3",
+    "expect": "doesn't fire",
+    "owner": "koushik",
+    "prompt": "design the approval flow for my eve agent"
   }
 ]

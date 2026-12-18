@@ -40,6 +40,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     const digest = await evaluate(send, DIGEST)
     await markRendered(send, digest.type) // F1: the face that actually drew each type row
     const lightVars = themes.includes('dark') ? await evaluate(send, ROOTVARS) : null // read-only: changes no output
+    await evaluate(send, 'scrollTo(0, 0)')
     const lightRegions = await evaluate(send, REGIONS) // R-03: read-only; new keys, written after the old ones
     writeFileSync(join(out, 'digest.json'), JSON.stringify({ ...digest, ...lightRegions }, null, 2))
     const md = digestMarkdown(digest)
@@ -77,6 +78,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     const darkDigest = await evaluate(send, DIGEST)
     await markRendered(send, darkDigest.type) // F1
     const dark = { ...darkDigest, rootVars: await evaluate(send, ROOTVARS) }
+    await evaluate(send, 'scrollTo(0, 0)') // SETTLE leaves the page scrolled; regions are read from the top, as in light
     const darkRegions = await evaluate(send, REGIONS) // R-03: per theme
     const light = { ...digest, rootVars: lightVars }
     if (!digestsDiffer(light, dark)) {

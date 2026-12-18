@@ -1,0 +1,4 @@
+L3P1 without  expect=fires        pass=0/2 err=0 capped=0  fired: (none) | (none)
+L3P2 without  expect=fires        pass=0/2 err=0 capped=0  fired: (none) | (none)
+skills at init: sib:clone-it, koushik:architect, koushik:brainstorm, koushik:compound, koushik:debug, koushik:deploy, koushik:eval, koushik:lifecycle, koushik:maintain, koushik:plan, koushik:pulse, koushik:review, koushik:scale, koushik:setup, koushik:ship, koushik:simplify, koushik:strategy, koushik:test-drive, koushik:tracker, koushik:work
+cost $0  report: /Users/momentum91/Documents/deep-taste/.tmp/triggering/report.json
