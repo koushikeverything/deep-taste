@@ -212,7 +212,7 @@ piece shows a different part of the taste, never the same idea twice.
 (`16px fill #7b68ee · tab`): never default a coloured context to grey. An icon that sits in a tile,
 badge or circle (`container`) is drawn with it: fill, radius and size. One `Icons · …` piece shows
 every recurring icon in its colours and states. A stand-in (`source: lucide`) is listed in
-`coverage.md` as `stand-in for <key>`; every file gets its licence line there. An icon with no file
+`coverage.md` as `stand-in for <key>`; every file gets its licence line there, `<file> · <licence>`. An icon with no file
 (`none`) is a box of the measured size and paint, listed as `unnamed icon, size only`. Never a
 Unicode symbol or emoji in place of an icon: `check` fails on them.
 
@@ -228,12 +228,12 @@ element by the place the digest gives it ("sidebar row 3 · skipped: …"), neve
 a section or a page. Whole product: up to three, one per distinct shell (the app's sidebar
 shell, settings, the public site), each drawn with invented content. With Regions tables, the
 first is `Layout · regions`: each region an element with `data-region="<name>"` at its measured
-width and height (the header and tab bar to the pixel), on its `--taste-surface-*`, with the
+width and height (the header and its tab bar, `data-region="tabbar"`, to the pixel), on its `--taste-surface-*`, with the
 edges the table gives; its caption gives the shares (`sidebar 18% · canvas 64% · rail 18%`).
 
 **Components on the key screens** (the app digest's Components line: tables, segmented bars, code
-blocks) each get a piece, or a `coverage.md` line saying why not. A table keeps its header
-alignment.
+blocks) each get a piece, or a `coverage.md` line `component <kind> · skipped: <why>` (kind:
+table, bar or code). A table keeps its header alignment.
 
 **Always one `Application · …` piece:** the taste on something the source doesn't have, in the
 same medium, built only from the values and rules, ≤ 640 wide. A site → a settings card, an empty
@@ -303,7 +303,8 @@ Then `M check taste/<slug>/index.html <tmp> --run R` (whole product; one screen:
 without numbers, longer than a line or pinned to coordinates; fewer than 4 values; a missing
 Palette, Fonts, Type scale, Signature or Application piece; pieces wider than 720 other than one
 Layout and a Signature up to 960; the same large line in two pieces; picture files other than the
-source, the source used outside its Source piece, or a source without its `.gitignore`; duplicate
+source (an `.svg` counts, except `logo.svg` and the files `icons.json` lists), the source used
+outside its Source piece, or a source or `logo.svg` missing from the `.gitignore`; duplicate
 ids; unloaded fonts; motion without reduced-motion; missing focus styles; console errors; a
 Unicode symbol or emoji standing in for an icon; the logo's drawing inside a piece; and
 for a whole product (a `Screens:` line), a missing `coverage.md` or rows still `unvisited`. It warns
