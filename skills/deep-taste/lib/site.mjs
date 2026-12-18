@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluate, go, markRendered, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { digestMarkdown, quote } from './digest-format.mjs'
+import { regionsSection } from './merge.mjs'
 import { CONSENT, DIGEST, REGIONS, ROOTVARS, SETTLE } from './page.mjs'
 import { hoverShots, stateShots } from './states.mjs'
 import { diffMarkdown, digestsDiffer } from './themes.mjs'
@@ -43,7 +44,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     await evaluate(send, 'scrollTo(0, 0)')
     const lightRegions = await evaluate(send, REGIONS) // R-03: read-only; new keys, written after the old ones
     writeFileSync(join(out, 'digest.json'), JSON.stringify({ ...digest, ...lightRegions }, null, 2))
-    const md = digestMarkdown(digest)
+    const md = digestMarkdown(digest) + regionsSection(lightRegions, 'light') // DX P1-2: the regions and bars, as app-digest.md prints them
     writeFileSync(join(out, 'digest.md'), md)
     // focus, press, a field and disabled controls: after the digest, so they cannot change it
     const more = await stateShots(send, out)
@@ -88,7 +89,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
       return
     }
     writeFileSync(join(out, 'digest.dark.json'), JSON.stringify({ ...dark, ...darkRegions }, null, 2))
-    writeFileSync(join(out, 'digest.dark.md'), digestMarkdown(dark))
+    writeFileSync(join(out, 'digest.dark.md'), digestMarkdown(dark) + regionsSection(darkRegions, 'dark'))
     const diff = diffMarkdown(light, dark)
     writeFileSync(join(out, 'digest.diff.md'), diff)
     const darkFiles = []

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { FIX, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
+import { FIX, closeRun, e as explore, fileUrl, json, m, needsChrome, tmp } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 test('T3: weights, boxes and states.md lines from a snap cannot inject structure into app-digest.md', async () => {
@@ -323,4 +323,15 @@ test('check DX-P1-2: regionsSection renders one page\'s regions and bars as the 
   assert.match(md, /^- tablist "Repo tabs" · 48px tall · 680px wide · in header · 1\/1 screens$/m)
   assert.equal(regionsSection(found, 'dark').includes('## Regions (dark)'), true)
   assert.equal(regionsSection({ regions: [], bars: [] }, 'light'), '')
+})
+
+test('check DX-P1-2: M site writes the Regions table and Bars into digest.md and digest.dark.md', { skip: needsChrome }, () => {
+  const out = join(tmp('dt-site-regions-'), 'site')
+  const r = m(['site', fileUrl(join(FIX, 'regions', 'landmarks.html')), out, '--states', '0'])
+  assert.equal(r.code, 0, r.err)
+  const light = readFileSync(join(out, 'digest.md'), 'utf8'), dark = readFileSync(join(out, 'digest.dark.md'), 'utf8')
+  assert.match(light, /\n## Regions \(light\) · [^\n]*\n\| region \| how \|[^\n]*\n\| --- [^\n]*\n\| header \| landmark \| 0,0 1440×64 \| [^\n]*\| #f6f8fa \| /) // check DX-P1-2: the light header's surface
+  assert.match(light, /\n### Bars \(light\): [^\n]*\n(- [^\n]*\n)*- tablist "Sections" · 48px tall · /) // check DX-P1-2: the bars
+  assert.match(dark, /\n## Regions \(dark\) · [^\n]*\n(\|[^\n]*\n)*\| header \| landmark \| 0,0 1440×64 \| [^\n]*\| #010409 \| /) // check DX-P1-2: the dark digest has its own
+  assert.ok(!light.includes('## Regions (dark)') && !dark.includes('## Regions (light)'))
 })
