@@ -9,6 +9,7 @@
 //   node measure.mjs check <index.html> [<dir>] [--run <R>]   the gate: problems to fix, then every piece alone;
 //                                                      held to <R>/app-digest.json (or one beside the canvas)
 //   node measure.mjs fonts <taste/slug> [--run <R>]    open-licence fonts the canvas uses, from Fontsource, as local files with their licences
+//   node measure.mjs icons <taste/slug> [--run <R>]    the recurring icons as SVG files (the page's own open-set markup, Octicons, or a Lucide stand-in) and logo.svg, a reference only
 //   node measure.mjs tokens <index.html>                tokens.json (DTCG), tailwind.theme.css, and dark files when the canvas has them
 //   node measure.mjs shot  <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]
 //
@@ -28,6 +29,7 @@ import { evaluate, findChrome, screenshot, sleep, timeout, viewport } from './li
 import { check, shot } from './lib/check.mjs'
 import { digestMarkdown } from './lib/digest-format.mjs'
 import { fonts } from './lib/fonts.mjs'
+import { glyphs } from './lib/glyphs.mjs'
 import { crop, gridImage, image, pick } from './lib/image.mjs'
 import { CONSENT, DIGEST, SETTLE } from './lib/page.mjs'
 import { site } from './lib/site.mjs'
@@ -67,10 +69,15 @@ try {
     if (at >= 0 && (!args[at + 1] || args[at + 1].startsWith('--'))) throw new Error('--run needs the walk’s run folder: fonts <taste/slug> --run <R>')
     await fonts(resolve(a), { run: at >= 0 ? resolve(args[at + 1]) : undefined })
   }
+  else if (cmd === 'icons' && a && !a.startsWith('--')) {
+    const args = process.argv.slice(4), at = args.indexOf('--run')
+    if (at >= 0 && (!args[at + 1] || args[at + 1].startsWith('--'))) throw new Error('--run needs the walk’s run folder: icons <taste/slug> --run <R>')
+    await glyphs(resolve(a), { run: at >= 0 ? resolve(args[at + 1]) : undefined })
+  }
   else if (cmd === 'tokens' && a) tokens(resolve(a))
   else if (cmd === 'shot' && a && b) await shot(a, resolve(b), flag('w', 1440), flag('h', 900), rest.includes('--full'))
   else {
-    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] [--run <R>] | fonts <taste/slug> [--run <R>] | tokens <index.html> | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
+    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] [--run <R>] | fonts <taste/slug> [--run <R>] | icons <taste/slug> [--run <R>] | tokens <index.html> | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
     process.exit(cmd ? 1 : 0)
   }
 } catch (e) {

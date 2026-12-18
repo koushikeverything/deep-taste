@@ -1,0 +1,399 @@
+// @ts-check
+// Icon artwork for the canvas (R-01) and the logo reference (R-02): `node measure.mjs icons <taste/slug> --run <R>`.
+//
+// For each recurring icon in <R>/app-digest.json (merge's `recurring`), in this order:
+//   1. the page's own markup, when the icon is from an allow-listed open set (vendorable);
+//   2. an Octicons icon by name, from @primer/octicons build/data.json;
+//   3. a Lucide stand-in chosen by the icon's meaning words: the words joined by "-" as a name, else a
+//      single word that is a name (the last word first: "sidebar calendar" is a calendar), else the
+//      tags.json entry sharing the most words, ties to the earlier tag, then the shorter name;
+//   4. none (F-01): the canvas draws a box of the measured size and paint.
+// Writes <taste>/icons/<key>.svg (fill and stroke set to currentColor, so a piece colours it),
+// <taste>/icons/icons.json, <taste>/logo.svg (reference only, never drawn into a piece) and
+// <taste>/.gitignore (logo.svg, source.*). tags.json, data.json and each Lucide file are cached in the
+// run folder (icon-cache/), so a second run makes no request. Offline or refused: a warning, every
+// stand-in is none, exit 0 (F-02).
+//
+// Verified live 2026-12-18 (cdn.jsdelivr.net): octicons@19.44.0/build/data.json (1.0 MB, MIT) is
+// { <name>: { name, keywords, heights: { "16": { width, path: "<path d=…/>" }, "24": … } } };
+// lucide-static@1.94.0/tags.json (620 KB, ISC) is { <name>: [tag, …] }; icons/<name>.svg is a 24×24
+// stroked SVG.
+//
+// P1 (allowedIconUrl, getIcon): only the two pinned package folders below, GET, 2 MB a file, redirects
+// only inside them. DEEP_TASTE_ICONS_BASE (tests only) moves both to http://127.0.0.1:<port>.
+// P2 (cleanSvg): every SVG written is rebuilt from an allow-list of elements and attributes, each value
+// held to its grammar. P3 (iconsDir, writeInside): files are written only inside <taste>/icons/,
+// <taste>/logo.svg and <taste>/.gitignore (and the run's icon-cache/), never through a symlink, with
+// [a-z0-9-] names. P5 (lookupWords, matchLucide): an icon's meaning is page text, used only as [a-z] lookup
+// words, never as a path or as canvas text.
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+
+export const VERSIONS = { octicons: '19.44.0', lucide: '1.94.0' }
+const MAX = 2 * 1024 * 1024
+const LICENCES = { octicons: 'MIT', lucide: 'ISC', heroicons: 'MIT', phosphor: 'MIT', tabler: 'MIT', feather: 'MIT', 'material-symbols': 'Apache-2.0', 'material-icons': 'Apache-2.0' }
+
+/** P1: the two package folders, or the test fixture's. Throws when the override is anything but http://127.0.0.1:<port>. */
+export function iconBases() {
+  const o = process.env.DEEP_TASTE_ICONS_BASE
+  const tail = { octicons: `npm/@primer/octicons@${VERSIONS.octicons}/`, lucide: `npm/lucide-static@${VERSIONS.lucide}/` }
+  if (o === undefined || o === '') return { octicons: 'https://cdn.jsdelivr.net/' + tail.octicons, lucide: 'https://cdn.jsdelivr.net/' + tail.lucide }
+  let u = null
+  try { u = new URL(o) } catch {}
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/?$/.test(o) || !u || u.hostname !== '127.0.0.1' || u.username || u.password) throw new Error(`DEEP_TASTE_ICONS_BASE=${o} refused: it is for tests only and must be http://127.0.0.1:<port>. Unset it to use jsdelivr.`)
+  const b = o.replace(/\/$/, '') + '/'
+  return { octicons: b + tail.octicons, lucide: b + tail.lucide }
+}
+
+/** P1: a URL inside one of the two package folders (same origin, path under it, no credentials, no ..). @param {string | URL} url @param {{ octicons: string, lucide: string }} b */
+export function allowedIconUrl(url, b) {
+  let u
+  try { u = new URL(String(url)) } catch { return false }
+  if (u.username || u.password || /%2e|%2f|\\/i.test(u.pathname)) return false
+  return [b.octicons, b.lucide].some((base) => { const x = new URL(base); return u.origin === x.origin && u.pathname.startsWith(x.pathname) })
+}
+
+/**
+ * P1: GET within the bounds: allowed URL, redirects followed only inside the allowed folders (at most
+ * 3), 2 MB.
+ * @param {string} url @param {{ octicons: string, lucide: string }} b
+ * @returns {Promise<{ status: number, body: Buffer }>}
+ */
+export async function getIcon(url, b) {
+  let at = url
+  for (let hop = 0; hop < 4; hop++) {
+    if (!allowedIconUrl(at, b)) throw new Error(`Refused ${at}: icons come only from ${b.octicons} and ${b.lucide}.`)
+    const res = await fetch(at, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(30_000), headers: { accept: '*/*' } })
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location')
+      const next = loc ? new URL(loc, at).href : ''
+      if (!next || !allowedIconUrl(next, b)) throw new Error(`Refused a redirect from ${at} to ${next || '(nowhere)'}: icons come only from ${b.octicons} and ${b.lucide}.`)
+      at = next
+      continue
+    }
+    if (+(res.headers.get('content-length') ?? 0) > MAX) throw new Error(`${at} is larger than 2 MB; not downloaded.`)
+    const chunks = []
+    let size = 0
+    if (res.body) {
+      const reader = res.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        size += value.byteLength
+        if (size > MAX) { await reader.cancel(); throw new Error(`${at} is larger than 2 MB; not downloaded.`) }
+        chunks.push(Buffer.from(value))
+      }
+    }
+    return { status: res.status, body: Buffer.concat(chunks) }
+  }
+  throw new Error(`Too many redirects from ${url}.`)
+}
+
+// P2: the allow-list (as page/icons.js, without <use>: a written file has no sprite to point into)
+const ELS = new Set(['svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse'])
+const SHAPES = /<(path|circle|rect|line|polyline|polygon|ellipse)[\s/>]/
+const NUM = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?'
+const numRe = new RegExp(`^${NUM}(?:px|%)?$`)
+const listRe = new RegExp(`^(?:${NUM})(?:[\\s,]+${NUM})*$`)
+const viewBoxRe = new RegExp(`^${NUM}(?:[\\s,]+${NUM}){3}$`)
+const transformRe = new RegExp(`^(?:\\s*(?:matrix|translate|scale|rotate|skewX|skewY)\\s*\\(\\s*${NUM}(?:[\\s,]+${NUM})*\\s*\\)\\s*,?)+$`)
+const PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- ]*$/
+const NUMERIC = new Set(['cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'stroke-width', 'opacity', 'fill-opacity', 'stroke-opacity'])
+const ENUMS = { 'stroke-linecap': /^(butt|round|square)$/, 'stroke-linejoin': /^(miter|round|bevel|arcs|miter-clip)$/, 'fill-rule': /^(nonzero|evenodd)$/, 'clip-rule': /^(nonzero|evenodd)$/ }
+const ATTRS = new Set(['d', 'points', 'viewBox', 'transform', 'fill', 'stroke', ...NUMERIC, ...Object.keys(ENUMS)])
+const decode = (v) => v.replace(/&(amp|quot|apos|lt|gt|#39);/g, (_, e) => ({ amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', '#39': "'" })[e])
+
+/** P2: the value to keep, or null to drop the attribute. @param {string} name @param {string} raw */
+function cleanAttr(name, raw) {
+  const v = decode(String(raw)).replace(/\s+/g, ' ').trim()
+  if (v.length > 8000) return null
+  if (name === 'd') return PATH.test(v) ? v : null
+  if (NUMERIC.has(name)) return numRe.test(v) ? v : null
+  if (name === 'points') return listRe.test(v) ? v : null
+  if (name === 'viewBox') return viewBoxRe.test(v) ? v : null
+  if (name === 'transform') return transformRe.test(v) ? v : null
+  if (name === 'fill' || name === 'stroke') return v === 'none' ? 'none' : /^currentcolor$/i.test(v) ? 'currentColor' : /^#[0-9a-f]{3,8}$/i.test(v) ? v : null
+  if (ENUMS[name]) return ENUMS[name].test(v) ? v : null
+  return null
+}
+
+/**
+ * P2: an SVG rebuilt from the allow-list: elements svg g path circle rect line polyline polygon
+ * ellipse; geometry and paint attributes only, each held to its grammar. Anything else (script, style,
+ * foreignObject, use, image, text, an href, url(), on*) is dropped with its content. Returns null when
+ * the root is not <svg> or no shape survives.
+ * @param {string} markup
+ * @param {{ current?: boolean, width?: number, height?: number }} [opts] current: every painted fill
+ *   and stroke becomes currentColor (and an unpainted root gets fill="currentColor"); width/height set
+ *   the root's size
+ */
+export function cleanSvg(markup, opts = {}) {
+  const src = String(markup ?? '')
+  if (!src || src.length > MAX) return null
+  const TOKEN = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<[?!][^>]*>|<(\/?)([A-Za-z][\w:.-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?)*)\s*(\/?)>/g
+  const ATTR = /([^\s=>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+)))?/g
+  let out = ''
+  /** @type {string[]} */
+  const open = []
+  let skip = 0, rootDone = false, count = 0
+  for (const m of src.matchAll(TOKEN)) {
+    if (!m[2]) continue // a comment, CDATA, doctype or processing instruction
+    const [, close, rawTag, rawAttrs, self] = m
+    const tag = rawTag.toLowerCase()
+    if (skip) {
+      if (close) skip--
+      else if (!self) skip++
+      continue
+    }
+    if (rootDone) break
+    if (close) {
+      if (open[open.length - 1] === tag) { out += `</${open.pop()}>`; if (!open.length) rootDone = true }
+      continue
+    }
+    if (!ELS.has(tag) || (!open.length && tag !== 'svg') || ++count > 4000) {
+      if (!open.length) return null
+      if (!self) skip = 1
+      continue
+    }
+    /** @type {Map<string, string>} */
+    const kept = new Map()
+    for (const a of (rawAttrs || '').matchAll(ATTR)) {
+      const name = a[1]
+      if (!ATTRS.has(name) || kept.has(name)) continue
+      const v = cleanAttr(name, a[2] ?? a[3] ?? a[4] ?? '')
+      if (v !== null) kept.set(name, v)
+    }
+    if (opts.current) for (const k of ['fill', 'stroke']) if (kept.has(k) && kept.get(k) !== 'none') kept.set(k, 'currentColor')
+    const root = !open.length
+    if (root) {
+      if (opts.current && !kept.has('fill')) kept.set('fill', 'currentColor')
+      if (opts.width && opts.height) { kept.set('width', String(opts.width)); kept.set('height', String(opts.height)) }
+    }
+    const attrs = (root ? ' xmlns="http://www.w3.org/2000/svg"' : '') + [...kept].map(([k, v]) => ` ${k}="${v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`).join('')
+    if (self) { out += `<${tag}${attrs}/>`; if (root) rootDone = true }
+    else { out += `<${tag}${attrs}>`; open.push(tag) }
+  }
+  while (open.length) out += `</${open.pop()}>`
+  out = out.replace(/<([a-z]+)([^<>]*)><\/\1>/g, '<$1$2/>') // an empty element as one tag
+  return out.startsWith('<svg') && SHAPES.test(out) ? out : null
+}
+
+/** P5: page text as lookup words: lowercase [a-z]{2,20}, at most 4, nothing else. @param {unknown} s */
+export const lookupWords = (s) => [...new Set(String(s ?? '').toLowerCase().split(/[^a-z]+/).filter((w) => /^[a-z]{2,20}$/.test(w)))].slice(0, 4)
+
+// words that say what a control does, not what its icon shows: left out of the match when others remain
+const FILLER = new Set(['open', 'show', 'hide', 'toggle', 'view', 'go', 'see', 'the', 'to', 'of', 'and', 'for', 'your', 'my', 'button', 'link', 'click', 'navigate'])
+/** a word and its singular ("goals" → goal, "entries" → entry) @param {string} w */
+const forms = (w) => [w, ...(/ies$/.test(w) ? [w.slice(0, -3) + 'y'] : /[^s]s$/.test(w) ? [w.slice(0, -1)] : [])]
+
+/**
+ * R-01 / P5: the Lucide icon for some lookup words (each also tried singular): the words joined by "-"
+ * when that is a name; else a single word that is a name, the last word first; else the name whose
+ * tags (and name parts) share the most words, ties to the earlier tags (a tag listed first is what the
+ * icon shows), then to the shorter name, then by name. Null when nothing shares a word.
+ * @param {string[]} words @param {Record<string, unknown>} tags tags.json
+ */
+export function matchLucide(words, tags) {
+  let w = words.filter((x) => /^[a-z]{2,20}$/.test(x))
+  if (w.some((x) => !FILLER.has(x))) w = w.filter((x) => !FILLER.has(x))
+  if (!w.length || !tags || typeof tags !== 'object') return null
+  const has = (n) => Object.hasOwn(tags, n) && /^[a-z0-9-]{1,60}$/.test(n)
+  for (const last of forms(w[w.length - 1])) if (has([...w.slice(0, -1), last].join('-'))) return [...w.slice(0, -1), last].join('-')
+  for (const x of [...w].reverse()) for (const f of forms(x)) if (has(f)) return f
+  let best = null, score = 0, pos = Infinity
+  for (const [name, list] of Object.entries(tags)) {
+    if (!/^[a-z0-9-]{1,60}$/.test(name)) continue
+    const tagWords = (Array.isArray(list) ? list : []).slice(0, 40).map((t) => String(t).toLowerCase().split(/[^a-z]+/))
+    let sc = 0, ps = 0
+    for (const x of w) {
+      const fs = forms(x)
+      if (name.split('-').some((p) => fs.includes(p))) { sc++; continue }
+      const at = tagWords.findIndex((t) => t.some((p) => fs.includes(p)))
+      if (at >= 0) { sc++; ps += at + 1 }
+    }
+    if (!sc) continue
+    if (sc > score || (sc === score && (ps < pos || (ps === pos && best && (name.length < best.length || (name.length === best.length && name < best)))))) { best = name; score = sc; pos = ps }
+  }
+  return best
+}
+
+/**
+ * The Octicons SVG for a name, at the height nearest the measured size, from data.json.
+ * @param {any} data @param {string} name @param {number} size
+ */
+export function octiconSvg(data, name, size) {
+  const n = String(name).replace(/-(12|16|24|48)$/, '')
+  const e = /^[a-z0-9-]{1,60}$/.test(n) && data && Object.hasOwn(data, n) ? data[n] : null
+  const hs = e?.heights && typeof e.heights === 'object' ? Object.keys(e.heights).filter((h) => /^\d{1,3}$/.test(h)) : []
+  if (!hs.length) return null
+  const h = hs.sort((a, b) => Math.abs(+a - size) - Math.abs(+b - size) || +a - +b)[0]
+  const { width, path } = e.heights[h]
+  if (!Number.isFinite(+width) || typeof path !== 'string') return null
+  return { name: n, markup: `<svg viewBox="0 0 ${+width} ${+h}" width="${+width}" height="${+h}" fill="currentColor">${path}</svg>` }
+}
+
+/** P3: <dir>/<sub>, created if missing, refused if it is a symlink or leads outside dir. @param {string} dir @param {string} sub */
+function folderInside(dir, sub) {
+  const p = join(dir, sub)
+  const st = lstatSync(p, { throwIfNoEntry: false })
+  if (st?.isSymbolicLink()) throw new Error(`${p} is a symbolic link; refusing to write through it. Make it a plain folder.`)
+  if (st && !st.isDirectory()) throw new Error(`${p} exists and is not a folder; refusing to write there.`)
+  if (!st) mkdirSync(p)
+  if (realpathSync(p) !== join(realpathSync(dir), sub)) throw new Error(`${p} leads outside ${dir}; refusing to write there.`)
+  return p
+}
+/** P3: <taste>/icons. @param {string} taste */
+export const iconsDir = (taste) => folderInside(taste, 'icons')
+
+/** P3: writes name straight inside dir: [a-z0-9-] names (.svg, .json; a cache name may carry a version's dots) or .gitignore; never through a symlink. @param {string} dir @param {string} name @param {Buffer | string} data */
+export function writeInside(dir, name, data) {
+  const p = resolve(dir, name)
+  if (!/^(?:[a-z0-9][a-z0-9.-]{0,120}\.(?:svg|json)|\.gitignore)$/.test(name) || name.includes('..') || dirname(p) !== resolve(dir) || basename(p) !== name) throw new Error(`Refused to write ${name}: icon files go straight into ${dir}.`)
+  if (lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${p} is a symbolic link; refusing to write through it.`)
+  if (Buffer.byteLength(data) > MAX) throw new Error(`${name} is larger than 2 MB; not written.`)
+  writeFileSync(p, data)
+  return p
+}
+
+/** P3: a key as a file name: [a-z0-9-], 60 at most. @param {string} key */
+export const keySlug = (key) => String(key).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'icon'
+
+/** @param {string} target the canvas folder (or its index.html) @param {{ run?: string }} [opts] */
+export async function glyphs(target, opts = {}) {
+  const taste = existsSync(target) && lstatSync(target).isFile() ? dirname(target) : target
+  if (!existsSync(taste) || !lstatSync(taste).isDirectory()) throw new Error(`No canvas folder at ${taste}: pass taste/<slug>.`)
+  const digestFile = opts.run ? join(opts.run, 'app-digest.json') : join(taste, 'app-digest.json')
+  if (!existsSync(digestFile)) throw new Error(`No app-digest.json in ${opts.run ?? taste}. Run \`merge <R>\` first, then \`icons ${target} --run <R>\`.`)
+  const digest = JSON.parse(readFileSync(digestFile, 'utf8'))
+  if (!Array.isArray(digest.recurring)) throw new Error(`${digestFile} has no recurring icons: it is from before deep-taste 1.3. Run \`merge\` again.`)
+  const run = dirname(digestFile)
+  const b = iconBases()
+  const dir = iconsDir(taste) // P3: refused (a symlink, outside the canvas) before any request
+  const cacheInTaste = resolve(run) === resolve(taste)
+  /** @type {string | null} */
+  let cache = null
+  const cached = (name) => { cache ??= folderInside(run, 'icon-cache'); return join(cache, name) }
+
+  /** @type {string | null} */
+  let offline = null
+  /** A file from a package, from the cache when there, else fetched (and cached); null when offline or missing. @param {'octicons' | 'lucide'} pkg @param {string} path @param {string} cacheName */
+  const fetchPkg = async (pkg, path, cacheName) => {
+    const f = cached(cacheName)
+    if (existsSync(f) && !lstatSync(f).isSymbolicLink()) return readFileSync(f)
+    if (offline) return null
+    try {
+      const r = await getIcon(b[pkg] + path, b)
+      if (r.status === 404) return null
+      if (r.status !== 200) throw new Error(`${b[pkg] + path} answered ${r.status}`)
+      writeInside(/** @type {string} */ (cache), cacheName, r.body)
+      return r.body
+    } catch (e) {
+      if (/symbolic link|leads outside|Refused to write/.test(e.message)) throw e
+      offline = e.message
+      return null
+    }
+  }
+  /** @type {any} */
+  let octData, lucideTags
+  const octicons = async () => {
+    if (octData === undefined) { const buf = await fetchPkg('octicons', 'build/data.json', `octicons-${VERSIONS.octicons}-data.json`); try { octData = buf ? JSON.parse(buf.toString('utf8')) : null } catch { octData = null } }
+    return octData
+  }
+  const lucide = async () => {
+    if (lucideTags === undefined) { const buf = await fetchPkg('lucide', 'tags.json', `lucide-${VERSIONS.lucide}-tags.json`); try { lucideTags = buf ? JSON.parse(buf.toString('utf8')) : null } catch { lucideTags = null } }
+    return lucideTags
+  }
+  /** a snap's icons.json, read only from <run>/snaps/<dir> @param {unknown} dir */
+  const snapIcons = (dir) => {
+    if (typeof dir !== 'string' || !/^[\w.-]{1,120}$/.test(dir) || dir.startsWith('.')) return null
+    const f = join(run, 'snaps', dir, 'icons.json')
+    try { return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null } catch { return null }
+  }
+
+  const resolved = []
+  for (const r of digest.recurring.slice(0, 60)) {
+    if (!r || typeof r !== 'object') continue
+    const key = String(r.key ?? '')
+    const size = Array.isArray(r.size) ? r.size.map((v) => (Number.isFinite(+v) && +v > 0 && +v <= 512 ? Math.round(+v * 10) / 10 : 16)) : [16, 16]
+    const set = typeof r.set === 'string' && /^[a-z-]{1,40}$/.test(r.set) ? r.set : null
+    const name = typeof r.name === 'string' ? r.name.toLowerCase() : null
+    /** @type {{ svg: string | null, source: string, licence: string | null, standInFor: string | null, glyph: string | null }} */
+    let got = { svg: null, source: 'none', licence: null, standInFor: null, glyph: null }
+    // 1. the page's own markup, for an open set
+    if (r.vendorable === true && set && LICENCES[set] && Number.isInteger(r.svg)) {
+      const m = snapIcons(r.snap)?.svgs?.[r.svg]?.markup
+      const svg = typeof m === 'string' ? cleanSvg(m, { current: true, width: size[0], height: size[1] }) : null
+      if (svg) got = { svg, source: 'page', licence: LICENCES[set], standInFor: null, glyph: name && /^[a-z0-9-]{1,60}$/.test(name) ? name : null }
+    }
+    // 2. Octicons by name
+    if (!got.svg && set === 'octicons' && name) {
+      const o = octiconSvg(await octicons(), name, Math.max(...size))
+      const svg = o ? cleanSvg(o.markup, { current: true, width: size[0], height: size[1] }) : null
+      if (o && svg) got = { svg, source: 'octicons', licence: 'MIT', standInFor: null, glyph: o.name }
+    }
+    // 3. a Lucide stand-in by meaning words (or the name's words)
+    const words = lookupWords(typeof r.meaning === 'string' && r.meaning ? r.meaning : name ? name.replace(/[-_]/g, ' ') : '')
+    if (!got.svg && words.length && !offline) {
+      const tags = await lucide()
+      const pick = tags ? matchLucide(words, tags) : null
+      const buf = pick ? await fetchPkg('lucide', `icons/${pick}.svg`, `lucide-${VERSIONS.lucide}-${pick}.svg`) : null
+      const svg = buf ? cleanSvg(buf.toString('utf8'), { current: true, width: size[0], height: size[1] }) : null
+      if (pick && svg) got = { svg, source: 'lucide', licence: 'ISC', standInFor: set === 'lucide' && name === pick ? null : set && name ? `${set}:${name}` : words.join(' '), glyph: pick }
+    }
+    resolved.push({ r, key, size, set, got })
+  }
+  // F-02: offline or refused: every stand-in is none, so the canvas never mixes fetched and missing glyphs silently
+  if (offline) for (const x of resolved) if (x.got.source === 'octicons' || x.got.source === 'lucide') x.got = { svg: null, source: 'none', licence: null, standInFor: null, glyph: null }
+
+  const lines = []
+  const rows = []
+  const used = new Set()
+  for (const { r, key, size, got } of resolved) {
+    let slug = keySlug(key), n = 2
+    while (used.has(slug)) slug = `${keySlug(key).slice(0, 56)}-${n++}`
+    used.add(slug)
+    let file = null
+    if (got.svg) { writeInside(dir, `${slug}.svg`, got.svg); file = `icons/${slug}.svg` }
+    const container = r.container && typeof r.container === 'object' ? { fill: typeof r.container.fill === 'string' && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(r.container.fill) ? r.container.fill : null, radius: Number.isFinite(+r.container.radius) ? +r.container.radius : 0, box: Array.isArray(r.container.box) ? r.container.box.slice(0, 4).map((v) => (Number.isFinite(+v) ? +v : 0)) : null } : null
+    rows.push({
+      key: key.toLowerCase().replace(/[^a-z0-9:. -]+/g, '-').slice(0, 64),
+      file, source: got.source,
+      licence: got.licence ? `${got.licence}${got.source === 'octicons' ? ` (@primer/octicons ${VERSIONS.octicons})` : got.source === 'lucide' ? ` (lucide-static ${VERSIONS.lucide})` : ''}` : null,
+      standInFor: got.standInFor, glyph: got.glyph,
+      style: typeof r.style === 'string' ? r.style.slice(0, 80) : null, size, paint: typeof r.paint === 'string' && /^(fill|stroke|fill\+stroke)$/.test(r.paint) ? r.paint : null,
+      color: typeof r.color === 'string' && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(r.color) ? r.color : null, stroke: Number.isFinite(+r.stroke) && r.stroke !== null ? +r.stroke : null,
+      container, screens: Number.isFinite(+r.screens) ? +r.screens : 0,
+    })
+    lines.push(`${key}: ${file ? `${file} (${got.source === 'page' ? 'the page\'s own markup' : got.source === 'octicons' ? `Octicons ${got.glyph}` : `Lucide ${got.glyph}, stand-in for ${got.standInFor}`}; ${got.licence})` : 'none: draw a box of the measured size and paint (F-01: size only)'}`)
+  }
+
+  // R-02: the logo, a reference beside the canvas: never drawn into a piece
+  const slots = digest.logo && typeof digest.logo === 'object' ? digest.logo : {}
+  const pickLogo = slots.light ?? slots.dark ?? null
+  /** @type {any} */
+  let logo = null
+  if (pickLogo && typeof pickLogo === 'object') {
+    let file = null
+    if (pickLogo.kind === 'svg') {
+      const m = snapIcons(pickLogo.snap)?.logo?.logoSvg
+      const svg = typeof m === 'string' ? cleanSvg(m) : null
+      if (svg) { writeInside(taste, 'logo.svg', svg); file = 'logo.svg' }
+    }
+    const slot = (t) => (t && typeof t === 'object' && t.slot ? { kind: /^(svg|img|css)$/.test(t.kind) ? t.kind : null, box: Array.isArray(t.slot.box) ? t.slot.box.slice(0, 4).map((v) => (Number.isFinite(+v) ? +v : 0)) : null, color: typeof t.slot.color === 'string' && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(t.slot.color) ? t.slot.color : null } : null)
+    const src = [slots.light, slots.dark].map((t) => (t && typeof t.src === 'string' && /^(https?:\/\/|data:)/.test(t.src) ? t.src.slice(0, 500) : null)).find(Boolean) ?? null
+    logo = { file, slots: { light: slot(slots.light), dark: slot(slots.dark) }, ...(src ? { src } : {}), note: 'reference only, git-ignored: the canvas draws a neutral mark in this slot, never the logo' }
+    lines.push(file ? `Logo: ${file} (reference only, git-ignored; never drawn into a piece).` : `Logo: ${pickLogo.kind === 'svg' ? 'its markup was not kept' : `an ${pickLogo.kind === 'img' ? '<img>' : 'CSS background'}, not inline SVG (F-03)`}; slot recorded${src ? `, source ${src.startsWith('data:') ? 'inline data' : src} as a reference (not downloaded)` : ''}.`)
+  }
+
+  // the .gitignore beside the canvas: logo.svg and source.* (and the cache when it sits in the canvas folder)
+  const gi = join(taste, '.gitignore')
+  const before = existsSync(gi) && !lstatSync(gi).isSymbolicLink() ? readFileSync(gi, 'utf8') : ''
+  const have = new Set(before.split(/\r?\n/).map((l) => l.trim()))
+  const add = ['logo.svg', 'source.*', ...(cacheInTaste && cache ? ['icon-cache/'] : [])].filter((l) => !have.has(l))
+  if (add.length) writeInside(taste, '.gitignore', (before && !before.endsWith('\n') ? before + '\n' : before) + add.join('\n') + '\n')
+
+  writeInside(dir, 'icons.json', JSON.stringify({ sets: { octicons: VERSIONS.octicons, lucide: VERSIONS.lucide }, ...(offline ? { offline: true } : {}), icons: rows, logo }, null, 2) + '\n')
+  if (offline) console.log(`⚠ The open icon sets could not be reached (${offline}). Every stand-in is none (F-02): the canvas draws measured boxes for them and coverage.md says so. Run \`icons\` again when online.`)
+  console.log(lines.length ? lines.join('\n') : 'No recurring icons in the app digest.')
+  console.log(`\n${join(dir, 'icons.json')}: ${rows.filter((x) => x.file).length} of ${rows.length} icons drawn (${['page', 'octicons', 'lucide', 'none'].map((s) => `${rows.filter((x) => x.source === s).length} ${s}`).join(', ')}).`)
+}
