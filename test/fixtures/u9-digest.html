@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>U9 digest fixture</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #ffffff; color: #1e1e1e; }
+  aside { position: fixed; left: 0; top: 0; bottom: 0; width: 240px; background: #f5f5f5; }
+  main { margin-left: 240px; padding: 32px; }
+  .lede { font: 19px/1.4 Georgia, serif; color: #333333; }
+  .lede a { color: #0969da; }
+  .grid { display: grid; grid-template-columns: repeat(4, 200px); gap: 16px; }
+  .card { border: 1px solid #e6e6e6; border-radius: 8px; overflow: hidden; }
+  .thumb { height: 120px; display: grid; place-items: center; }
+  .thumb img { width: 100%; height: 100%; display: block; }
+  .bgthumb { height: 120px; background-size: cover; }
+  .bgthumb .shape { width: 60px; height: 60px; background: #03363d; }
+  .title { padding: 8px; }
+  .chip { display: inline-block; width: 60px; height: 24px; }
+</style>
+</head>
+<body>
+<aside>Sidebar</aside>
+<main>
+  <!-- U9 GitHub #9: the sample keeps the linked words -->
+  <p class="lede">An <a href="#">Agent Skill</a> that captures a product's look and feel, in real code.</p>
+  <!-- U9 Figma #11: file thumbnails carry the files' own colours (content, not the UI) -->
+  <div class="grid">
+    <div class="card"><div class="thumb" style="background-color: #172b4d"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="></div><div class="title">One</div></div>
+    <div class="card"><div class="thumb" style="background-color: #f2edf2"></div><div class="title">Two</div></div>
+    <div class="card"><div class="thumb" style="background-color: #6a6363"></div><div class="title">Three</div></div>
+    <div class="card"><div class="bgthumb" style="background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')"><div class="shape"></div></div><div class="title">Four</div></div>
+  </div>
+  <!-- the same inline colour on every sibling is the UI's own: it stays -->
+  <p><span class="chip" style="background-color: #dde3ea"></span><span class="chip" style="background-color: #dde3ea"></span><span class="chip" style="background-color: #dde3ea"></span></p>
+</main>
+</body>
+</html>

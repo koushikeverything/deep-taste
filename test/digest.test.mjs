@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { before, test } from 'node:test'
+import { before, describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { FIX, SKILL, fileUrl, json, m, needsChrome, tmp } from './helpers.mjs'
 
@@ -131,4 +131,24 @@ test('S3 / P3 b: CSS free text in digest.md (families, stacks, variable values, 
   const c = cssShow()
   assert.equal(c.value('background-color 0.12s ease-out'), 'background-color 0.12s ease-out') // P3 b: one property name is CSS
   assert.equal(c.value('approve everything'), '"approve everything"') // P3 b: two words are a sentence
+})
+
+describe('U9: digest samples and content colours (test/fixtures/u9-digest.html)', { skip: needsChrome }, () => {
+  let u
+  before(() => {
+    const out = join(tmp(), 'site')
+    const r = m(['site', fileUrl(join(FIX, 'u9-digest.html')), out, '--themes', 'light'])
+    assert.equal(r.code, 0, r.err)
+    u = json(join(out, 'digest.json'))
+  })
+  test('U9 GitHub #9 sample keeps inline link text', () => {
+    const row = u.type.find((t) => t.value.startsWith('Georgia · 19px'))
+    assert.ok(row, JSON.stringify(u.type))
+    assert.equal(row.sample, "An Agent Skill that captures a product's look an") // innerText, cut to 48
+  })
+  test('U9 Figma #11 thumbnail and per-item inline colours are not system fills; the UI\'s own stay', () => {
+    const fills = u.fill.map((f) => f.value)
+    for (const c of ['#172b4d', '#f2edf2', '#6a6363', '#03363d']) assert.ok(!fills.includes(c), `${c} is content\n${fills}`)
+    for (const c of ['#f5f5f5', '#dde3ea']) assert.ok(fills.includes(c), `${c} is the UI's\n${fills}`)
+  })
 })

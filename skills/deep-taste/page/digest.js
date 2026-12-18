@@ -101,6 +101,28 @@
   const top = (m, n) => [...m].sort((a, b) => b[1].n - a[1].n).slice(0, n).map(([k, v]) => ({ value: k, weight: Math.round(v.n), sample: v.sample, ...(v.stack ? { stack: v.stack } : {}) }))
   const type = tally(), ink = tally(), fill = tally(), line = tally(), radius = tally(), shadow = tally(), space = tally(), widths = tally(), trans = tally(), anim = tally(), grads = tally(), filters = tally()
   const borders = (cs) => { for (const s of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none' && hex(cs['border' + s + 'Color'])) add(line, parseFloat(cs['border' + s + 'Width']) + 'px ' + hex(cs['border' + s + 'Color']), 1) }
+  // U9 Figma #11: content colours are not the system's. A fill is content when the element sits in an
+  // img, canvas or video, under an inline background-image (a thumbnail), frames its own picture
+  // (an img, canvas or video child covering most of it), or carries an inline colour that differs
+  // between sibling items of one kind (each file card's thumbnail colour). One inline colour on every
+  // item is the UI's own and stays.
+  const kindOf = (e) => e.tagName + '.' + (typeof e.className === 'string' ? e.className.trim() : '') + '<' + (e.parentElement ? e.parentElement.tagName + '.' + (typeof e.parentElement.className === 'string' ? e.parentElement.className.trim() : '') : '')
+  const inlineFills = new Map()
+  for (const e of document.body.querySelectorAll('[style]')) { const c = e.style && e.style.backgroundColor; if (c) { const k = kindOf(e); if (!inlineFills.has(k)) inlineFills.set(k, new Set()); inlineFills.get(k).add(c) } }
+  const thumbMemo = new Map()
+  const underThumb = (el) => {
+    if (!el || el === document.body) return false
+    if (thumbMemo.has(el)) return thumbMemo.get(el)
+    const v = /^(IMG|CANVAS|VIDEO|PICTURE)$/.test(el.tagName) || /url\(/.test((el.style && el.style.backgroundImage) || '') || underThumb(el.parentElement)
+    thumbMemo.set(el, v)
+    return v
+  }
+  const contentFill = (el, r) => {
+    if (underThumb(el)) return true
+    if (el.style && el.style.backgroundColor && (inlineFills.get(kindOf(el))?.size || 0) > 1) return true
+    for (const m of el.children) if (/^(IMG|CANVAS|VIDEO|PICTURE)$/.test(m.tagName)) { const b = m.getBoundingClientRect(); if (b.width * b.height >= 0.6 * r.width * r.height) return true }
+    return false
+  }
   let textChars = 0
   let largest = null
   for (const el of document.body.querySelectorAll('*')) {
@@ -121,12 +143,15 @@
       const tt = cs.textTransform !== 'none' ? ' ' + cs.textTransform : ''
       const it = cs.fontStyle !== 'normal' ? ' ' + cs.fontStyle : ''
       const key = fam + ' · ' + parseFloat(cs.fontSize) + 'px/' + lh + ' · ' + cs.fontWeight + ' · ls ' + ls + tt + it + ' · ' + el.tagName.toLowerCase()
-      add(type, key, own.length, own.slice(0, 48), { stack: stackOf(cs.fontFamily), el })
+      // U9 GitHub #9: the sample is what a person reads there, inline links included (innerText, cut
+      // to 48); the weight stays the element's own text
+      add(type, key, own.length, type.has(key) ? undefined : (/** @type {HTMLElement} */ (el).innerText || own).replace(/\s+/g, ' ').trim().slice(0, 48), { stack: stackOf(cs.fontFamily), el })
       if (!largest || parseFloat(cs.fontSize) > largest.size) largest = { key, size: parseFloat(cs.fontSize) }
       add(ink, hex(cs.color), own.length)
     }
     const area = Math.min(r.width, vw) * Math.min(r.height, 4000) / 1000
-    add(fill, hex(cs.backgroundColor), area)
+    const bg = hex(cs.backgroundColor)
+    if (bg && !contentFill(el, r)) add(fill, bg, area)
     if (cs.backgroundImage.includes('gradient')) add(grads, fixColors(cs.backgroundImage).slice(0, 160), 1)
     borders(cs)
     if (cs.borderTopLeftRadius !== '0px') add(radius, radiusOf(cs.borderRadius), 1, el.tagName.toLowerCase())
