@@ -291,7 +291,7 @@ Loop 2's table stands. New this loop:
 
 | Need | Why (R-ID) | Scope |
 | --- | --- | --- |
-| Fetch `cdn.jsdelivr.net/npm/@primer/octicons@<pinned>/…` and `…/lucide-static@<pinned>/icons/<name>.svg` | R-01 | GET only, pinned versions, allow-listed packages, only the glyphs a canvas uses. User approved 2026-12-18: "Yes, open sets only" |
+| Fetch `cdn.jsdelivr.net/npm/@primer/octicons@<pinned>/…` and `…/lucide-static@<pinned>/icons/<name>.svg` | R-01 | GET only, pinned versions, allow-listed packages, only the glyphs a canvas uses. User approved 2026-12-18: "Yes, open sets only". Amended at check 2026-12-19, user chose "Amend to add both": also exactly `@primer/octicons@19.44.0/build/data.json` and `lucide-static@1.94.0/tags.json` (the catalogues, sha256-pinned, cached once); nothing else in those packages |
 | Read the logo's inline SVG and save it beside the canvas | R-02 | Reference only, git-ignored, never inside a piece |
 | Read computed styles of ancestors for regions | R-03 | In-page, read-only, as the existing digest |
 
