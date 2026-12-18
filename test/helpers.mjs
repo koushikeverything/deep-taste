@@ -62,16 +62,20 @@ export async function closeRun(run, env = {}) {
 /**
  * F1: an output without the rendered-font fields, for the byte baselines recorded before them.
  * `rendered` depends on the fonts installed on the machine, so the baselines stay without it: a
- * digest.json loses each type row's rendered and webFont; text loses " → rendered <face>".
+ * digest.json loses each type row's rendered and webFont (and loop 3's new regions and bars keys);
+ * text loses " → rendered <face>".
  * @param {string} s
  */
 export function unrendered(s) {
   try {
     const o = JSON.parse(s)
     for (const rows of [o?.type, o?.themes?.light?.type, o?.themes?.dark?.type]) if (Array.isArray(rows)) for (const r of rows) { delete r.rendered; delete r.webFont }
+    // loop 3 U4 (R-09): regions and bars are new keys after the old ones; the baselines pin the rest
+    if (o && typeof o === 'object' && !Array.isArray(o)) { delete o.regions; delete o.bars }
     return JSON.stringify(o, null, 2) + (s.endsWith('\n') ? '\n' : '')
   } catch {
-    return s.replace(/ → rendered [^·\n]+?(?= · )/g, '')
+    // loop 3 check (DX P1-2): site's digest.md gains the Regions table and Bars, after the old text
+    return s.replace(/ → rendered [^·\n]+?(?= · )/g, '').replace(/\n## Regions \((?:light|dark)\)[^\n]*\n(?:\|[^\n]*\n)+(?:\n### Bars \((?:light|dark)\)[^\n]*\n(?:- [^\n]*\n)+)?/g, '')
   }
 }
 /**

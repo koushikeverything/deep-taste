@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Components</title>
+<!-- R-07b / A-08: a README table with centred header cells (one set left), a segmented language bar
+     (8px tall, three coloured segments across its width), a code block, and a thin bar that is one
+     colour (not a segmented bar). -->
+<style>
+  body { margin: 0; font: 14px/20px system-ui, sans-serif; background: #ffffff }
+  main { padding: 24px; width: 900px }
+  table { border-collapse: collapse }
+  th, td { border: 1px solid #d1d9e0; padding: 6px 13px }
+  th.left { text-align: left }
+  .Progress { display: flex; height: 8px; width: 296px; border-radius: 6px; overflow: hidden; margin: 16px 0 }
+  .Progress span { display: block; height: 8px }
+  .single { display: flex; height: 6px; width: 300px }
+  .single span { display: block; height: 6px; width: 50%; background: #0969da }
+  pre { background: #f6f8fa; border-radius: 6px; padding: 16px; font: 12px/1.45 ui-monospace, monospace }
+</style></head>
+<body><main>
+<table><thead><tr><th>Name</th><th>Size</th><th class="left">Notes</th></tr></thead>
+<tbody><tr><td>a</td><td>1</td><td>x</td></tr><tr><td>b</td><td>2</td><td>y</td></tr></tbody></table>
+<div class="Progress" aria-label="Languages"><span style="background:#3178c6;width:70%"></span><span style="background:#f1e05a;width:20%"></span><span style="background:#e34c26;width:10%"></span></div>
+<div class="single"><span></span><span></span></div>
+<pre><code>npm install
+npm test</code></pre>
+</main></body></html>

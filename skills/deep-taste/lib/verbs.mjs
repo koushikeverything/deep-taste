@@ -30,6 +30,8 @@ const inflect = (w) => {
 }
 /** The alternation, longest first, for a regex body. */
 export const WRITE_SOURCE = [...new Set(WRITE_WORDS)].sort((a, b) => b.length - a.length).map(inflect).join('|')
+/** Base forms only, for the loop 3 structural rules: a past participle names a state ("Files changed"). */
+export const WRITE_BASE_SOURCE = [...new Set(WRITE_WORDS)].sort((a, b) => b.length - a.length).map((w) => w.split(' ').join('\\s+')).join('|')
 /** A label (or text) that says it writes. */
 export const WRITE_WORD = new RegExp(`\\b(?:${WRITE_SOURCE})\\b`, 'i')
 /**

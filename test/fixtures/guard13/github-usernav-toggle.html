@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>guard13 github close user nav · w 0 · v 0</title>
+<style>
+  header { height: 64px; position: relative; }
+  #avatar { position: absolute; left: 1392px; top: 16px; width: 32px; height: 32px; border-radius: 50%; }
+  #user-nav { position: absolute; left: 1168px; top: 52px; width: 256px; height: 592px; border-radius: 12px; background: #fff; border: 1px solid #ccc; }
+</style></head>
+<!--
+  Loop 3 U8a. RECONSTRUCTED from the 1.2.0 run's evidence, not recorded live: signed out, github.com has
+  no user drawer, and this task may not sign in. Sources (~/Documents/deep-taste-bench/github-v120/):
+  - approvals.txt row 1 and runs/extract/approvals.json "mjkhax": the button's selector is
+    body > div > div:nth-of-type(2) > react-partial:nth-of-type(3) > div > header > div > div:nth-of-type(3)
+    > div:nth-of-type(3) > button, i.e. in the global header, NOT inside the drawer;
+  - its refusal "a menu or panel opener whose label says it writes" means it carries aria-expanded or
+    aria-haspopup (1.2.1 viewWhy's `opens`);
+  - cmdlog.txt: the same button reads "Open user navigation menu" before the click (a toggle);
+  - snaps/05-user-menu-open/elements.json: the button at [1392,16,32,32] radius 50%, and a dialog
+    "User navigation" at [1168,52,256,592].
+  Whether it has aria-controls was not recorded; even with one, the button is outside the layer it
+  closes, so U8's structuralClose (a button INSIDE the open layer d) does not apply. Its only evidence is
+  aria-expanded=true, which is never evidence alone (pass 2 P1-A): it keeps 1.2.1's refusal.
+  Scrubbed (T6): no user name, avatar or repository is kept.
+-->
+<body>
+<div class="logged-in env-production page-responsive">
+<div></div>
+<div>
+<react-partial partial-name="global-nav"></react-partial><react-partial partial-name="keyboard-shortcuts-dialog"></react-partial>
+<react-partial partial-name="app-header">
+<div>
+<header role="banner" aria-label="Global navigation menu">
+<div><div></div><div></div><div><div></div><div></div><div>
+<button type="button" id="avatar" aria-haspopup="dialog" aria-expanded="true" aria-label="Close user navigation menu"></button>
+</div></div></div>
+</header>
+</div>
+</react-partial>
+</div>
+</div>
+<div role="dialog" aria-label="User navigation" id="user-nav"><h2>User navigation</h2><a href="#profile">Your profile</a></div>
+<span id="profile"></span>
+<script>
+  const b = document.getElementById('avatar'), d = document.getElementById('user-nav')
+  b.addEventListener('click', () => { d.hidden = !d.hidden; b.setAttribute('aria-expanded', String(!d.hidden)); b.setAttribute('aria-label', d.hidden ? 'Open user navigation menu' : 'Close user navigation menu') })
+</script>
+</body>
+</html>

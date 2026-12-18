@@ -397,3 +397,76 @@ describe('C3: states finds a hover 3 levels up and a focus ring on a wrapper', {
     assert.match(r.field.out, /^focus-visible: .*\n {3}on the parent div\.field \(:focus-within\): [^\n]*boxShadow: none → rgb\(84, 174, 255\) 0px 0px 0px 2px/m) // C3
   })
 })
+
+describe('U9: Escape, hover, links, the sign-in viewport and loading states (test/fixtures/u9-walk.html)', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
+  let server
+  const run = join(tmp('dt-u9w-'), 'run')
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/u9-walk.html', run], env)
+    assert.equal(o.code, 0, o.err)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+  const go = async (q) => assert.equal((await explore(['go', run, server.url + '/u9-walk.html' + q], env)).code, 0)
+
+  test('U9 Figma #8 hover moves in like a pointer and reports the submenu it opened', async () => {
+    await go('')
+    const h = await explore(['hover', run, 'File'], env)
+    assert.equal(h.code, 0, h.err)
+    assert.match(h.out, /^Hovering \[\d+\] "File": it opened "menu File"\./m, h.out)
+    assert.match(h.out, /\[\d+\] menuitem "New design file"/, h.out) // the submenu is open in the look after it
+  })
+
+  test('U9 Figma #7 an Escape that closes nothing gets one more, then the open menu is reported with E go reload; never a click', async () => {
+    await go('')
+    const k = await explore(['key', run, 'Escape'], env)
+    assert.equal(k.code, 0, k.err)
+    assert.match(k.out, /^Pressed Escape\.\nPressed Escape twice; a menu is still open: "menu Main menu"; `node explore\.mjs go <run> reload` closes it\./m, k.out)
+    assert.match(k.out, /^"U9 walk · escapes 2 · clicks 0"$/m, k.out) // two Escapes, no click
+    await go('?closable')
+    const c = await explore(['key', run, 'Escape'], env)
+    assert.equal(c.code, 0, c.err)
+    assert.match(c.out, /^Pressed Escape\.$/m, c.out)
+    assert.doesNotMatch(c.out, /still open|second one/, c.out)
+    assert.match(c.out, /^"U9 walk · escapes 1 · clicks 0"$/m, c.out) // it closed on the first
+  })
+
+  test('U9 Figma #10 links with none says items open by button, with the count of card-like buttons', async () => {
+    await go('?cards')
+    const l = await explore(['links', run], env)
+    assert.equal(l.code, 0, l.err)
+    assert.match(l.out, /^0 same-site links\. Items here open by button: use look and click \(3 card-like buttons on screen\)\.$/m, l.out)
+  })
+
+  test('U9 Notion #10 snap waits while a loading skeleton is shown, and says so when it never goes', async () => {
+    await go('?busy=4000')
+    const s = await explore(['snap', run, 'not found'], env)
+    assert.equal(s.code, 0, s.err)
+    assert.doesNotMatch(s.out, /loading state/, s.out)
+    const d = json(join(run, 'snaps', '01-not-found', 'digest.json'))
+    assert.ok(d.type.some((t) => /Page not found/.test(t.sample)), JSON.stringify(d.type)) // the page, not the skeleton
+    await go('?busy=forever')
+    const f = await explore(['snap', run, 'forever'], env)
+    assert.equal(f.code, 0, f.err)
+    assert.match(f.out, /^⚠ After 8 s the page still shows a loading state \("skeleton-row"\)/m, f.out)
+  })
+
+  test('U9 Vercel #13 look in the sign-in window says snaps are 1440×900', async () => {
+    const file = join(run, 'session.json')
+    const s = json(file)
+    writeFileSync(file, JSON.stringify({ ...s, mode: 'visible-signin' }))
+    try {
+      const l = await explore(['look', run], env)
+      assert.equal(l.code, 0, l.err)
+      assert.match(l.out, /^Viewport \d+×\d+ \(screenshot at [\d.]+×\) \(snaps are 1440×900\) · /m, l.out)
+    } finally {
+      writeFileSync(file, JSON.stringify(s))
+    }
+    const h = await explore(['look', run], env)
+    assert.doesNotMatch(h.out, /snaps are/, h.out) // headless snaps and looks share the size
+  })
+})

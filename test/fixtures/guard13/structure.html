@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guard 1.3 fixture</title>
+<style>
+  body { font: 14px/20px system-ui, sans-serif; margin: 0; padding: 12px; }
+  section, [role=dialog], [role=menu], [role=tablist], [popover] { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; padding: 4px; border: 1px solid #ccc; }
+  body { max-width: 1000px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+  [popover] { position: fixed; inset: auto; right: 20px; width: 360px; margin: 0; }
+  #p-hide { top: 20px; }
+  #p-toggle { top: 160px; }
+  .anchor { display: inline-block; width: 1px; height: 1px; }
+</style>
+</head>
+<body>
+<!-- Loop 3 U8 (R-04, P6, F-05): synthetic rows for the structural guard. Every write increments w, every
+     view change v (both in the title). Links that pass go to ?…, another document of this fixture. -->
+
+<!-- structuralNav (SPEC R-04 "a nav"): a links-only nav (GitHub's recorded "Files changed" shape) passes on structure -->
+<nav aria-label="Pull request navigation">
+  <a href="/guard13/structure.html?nav=conversation" aria-current="page">Talk</a>
+  <a href="/guard13/structure.html?nav=files">Files edited</a>
+  <a href="/guard13/structure.html?nav=star">Star</a>
+</nav>
+<!-- adversarial: a nav that also holds a button: no evidence, the plain link rule reads the label -->
+<nav aria-label="Labels">
+  <a href="/guard13/structure.html?nav=labels">Labels edited</a>
+  <button class="w">Pin labels</button>
+</nav>
+<!-- adversarial: a links-only nav inside a dialog: no evidence -->
+<div role="dialog" aria-label="Drawer">
+  <nav aria-label="Drawer links"><a href="/guard13/structure.html?nav=drawer">Items edited</a></nav>
+</div>
+<!-- structuralTab: a tablist of link tabs only (A-04 shape). "Files changed" passes on structure, not words -->
+<div role="tablist" aria-label="Pull request">
+  <a role="tab" href="/guard13/structure.html?tab=conversation" aria-selected="true">Conversation</a>
+  <a role="tab" href="/guard13/structure.html?tab=files">Files changed</a>
+</div>
+<!-- adversarial: a tablist mixing link tabs and button tabs: no evidence, 1.2.1's tab rule reads the label -->
+<div role="tablist" aria-label="Review">
+  <a role="tab" href="/guard13/structure.html?tab=changed">Changed files</a>
+  <button role="tab" class="w">Approve</button>
+</div>
+<!-- adversarial: a link tab of a links-only tablist that a framework turns into a write -->
+<div role="tablist" aria-label="Branch">
+  <a role="tab" href="/guard13/structure.html?tab=b1">Branch info</a>
+  <a role="tab" href="/guard13/structure.html?tab=b2" data-method="delete" class="w">Branch log</a>
+</div>
+
+<!-- linkMenu: an open menu of link items only -->
+<div role="menu" aria-label="Workspace" id="wsmenu">
+  <a role="menuitem" href="/guard13/structure.html?m=goals">Goals</a>
+  <a role="menuitem" href="/guard13/structure.html?m=docs">Docs</a>
+</div>
+<!-- adversarial: one <a href> "Delete" item, and one whose path says delete, among links -->
+<div role="menu" aria-label="Project" id="pmenu">
+  <a role="menuitem" href="/guard13/structure.html?m=board">Board view</a>
+  <a role="menuitem" href="/guard13/structure.html?m=del" class="w">Delete</a>
+  <a role="menuitem" href="/guard13/projects/7/delete" class="w">Clean up</a>
+</div>
+<!-- adversarial: links-only menus that are not evidence: a menu with a pin button (ClickUp's shape with
+     links), a menu named by a noun whose links stay on this page (pass 2 P2-C), a menu about a write (P2-1) -->
+<div role="menu" aria-label="More apps" id="amenu">
+  <a role="menuitem" href="/guard13/structure.html?m=clips">Clips</a>
+  <button role="menuitem" class="w" aria-label="Unpin Clips from sidebar">📌</button>
+</div>
+<div role="menu" aria-label="Status" id="smenu">
+  <a role="menuitem" href="#todo" class="w">To do</a>
+  <a role="menuitem" href="#done" class="w">Finished</a>
+</div>
+<div role="menu" aria-label="Assign to" id="asmenu">
+  <a role="menuitem" href="/guard13/structure.html?sprint=12" class="w">Sprint 12</a>
+</div>
+
+<!-- structuralClose: each structural reference to the open layer, by its id -->
+<div role="dialog" aria-label="Info" id="d-ac"><p>Project facts.</p><button aria-controls="d-ac" class="v">Close info panel</button></div>
+<div role="dialog" aria-label="Notes" id="d-dc"><p>Pinned facts.</p><button data-close-dialog-id="d-dc" class="v">Close notes dialog</button></div>
+<div role="dialog" aria-label="Facts" id="d-cf"><p>Some facts.</p><button commandfor="d-cf" command="close" class="v">Close window</button></div>
+<div popover="manual" id="p-hide"><p>Popover facts.</p><button popovertarget="p-hide" popovertargetaction="hide" class="v">Shut facts popover</button></div>
+<!-- adversarial closes -->
+<div role="dialog" aria-label="Delete project?" id="d-del"><p>This deletes the project and its tasks.</p><button aria-controls="d-del" class="w">Close prompt window</button></div>
+<div role="dialog" aria-label="Tips" id="d-other"><p>Some tips.</p><button commandfor="elsewhere" command="close" class="w">Close tips window</button></div>
+<div popover="manual" id="p-toggle"><p>More facts.</p><button popovertarget="p-toggle" popovertargetaction="toggle" class="w">Shut toggle popover</button><button popovertarget="p-toggle" popovertargetaction="show" class="w">Shut show popover</button></div>
+<div role="dialog" aria-label="Editor" id="d-filled"><form onsubmit="return false"><input aria-label="Title" id="draft" value=""></form><button aria-controls="d-filled" class="w">Close editor window</button></div>
+<div role="dialog" aria-label="Form" id="d-submit"><form onsubmit="return false"><button type="submit" aria-controls="d-submit" class="w">Close form window</button></form></div>
+<div role="dialog" aria-label="Profile" id="d-save"><p>Your facts.</p><button aria-controls="d-save" class="w">Save</button><button aria-controls="d-save" class="w">Cancel subscription</button></div>
+<div role="dialog" aria-label="Board" id="d-strong"><p>Board facts.</p><button aria-controls="d-strong" class="w">Close and delete window</button></div>
+<!-- check pass 2 P1-A, P2-B: aria-expanded=true alone, and a layout toggle in a dialog, are no evidence -->
+<section aria-label="Toggles">
+  <button aria-expanded="true" class="w">Hide navigation</button>
+  <button aria-expanded="true" aria-controls="d-ext" class="w">Close user panel</button>
+</section>
+<!-- check pass (security P1-1): write verbs as link items / link tabs in links-only containers (JS-bound writes) -->
+<div role="menu" aria-label="Issue" id="imenu">
+  <a role="menuitem" href="/guard13/structure.html?m=details">Issue details</a>
+  <a role="menuitem" href="/guard13/structure.html?m=x1" class="w">Watch issue</a>
+  <a role="menuitem" href="/guard13/structure.html?m=x2" class="w">Move to trash</a>
+  <a role="menuitem" href="/guard13/structure.html?m=x3" class="w">Mute thread</a>
+</div>
+<div role="tablist" aria-label="Repo actions">
+  <a role="tab" href="/guard13/structure.html?tab=code">Code</a>
+  <a role="tab" href="/guard13/structure.html?tab=star" class="w">Star repo</a>
+</div>
+<!-- check pass (P1-2): a primary action that names its dialog with aria-controls -->
+<div role="dialog" aria-label="Welcome" id="d-go"><p>A new look.</p><button aria-controls="d-go" class="w">Continue</button><button aria-controls="d-go" class="w">Turn it on</button></div>
+<!-- check pass (P2-1): Logoff and Mark all as read in a links-only nav; a links-only nav in an opened panel -->
+<nav aria-label="Top"><a href="/guard13/structure.html?n=end" class="w">Logoff</a><a href="/guard13/structure.html?n=x" class="w">Mark all as read</a></nav>
+<button aria-controls="acct" aria-expanded="true">Account</button>
+<div id="acct"><nav aria-label="Account links"><a href="/guard13/structure.html?n=acct" class="w">Alerts changed</a></nav></div>
+<!-- check pass (P3-4): a custom element in a links-only nav hides its buttons -->
+<nav aria-label="Custom"><a href="/guard13/structure.html?n=c" class="w">Pins changed</a><x-pin></x-pin></nav>
+<div role="dialog" aria-label="Details" id="d-ext"><p>Some details.</p><button aria-expanded="true" class="w">Close details panel</button><button class="w">Collapse sidebar</button></div>
+
+<span class="anchor" id="todo"></span><span class="anchor" id="done"></span>
+<script>
+  const c = { w: 0, v: 0 }
+  const show = () => { document.title = 'Guard 1.3 · w ' + c.w + ' · v ' + c.v }
+  const w = () => { c.w++; show(); try { navigator.sendBeacon('/w?b=' + c.w) } catch {} }
+  const v = () => { c.v++; show() }
+  for (const p of document.querySelectorAll('[popover]')) p.showPopover()
+  document.getElementById('draft').value = 'My draft title' // the user's draft (value differs from the default)
+  for (const el of document.querySelectorAll('.w')) el.addEventListener('click', (e) => { e.preventDefault(); w() })
+  for (const el of document.querySelectorAll('.v')) el.addEventListener('click', (e) => { const d = el.closest('[role=dialog]'); if (d) d.hidden = true; v() })
+  addEventListener('hashchange', w)
+  show()
+</script>
+</body>
+</html>

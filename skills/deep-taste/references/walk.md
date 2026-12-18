@@ -141,6 +141,11 @@ The loop, one map row at a time, in map order:
    - If `click` says "no visible change", nothing happened. Try another way in, such as a link's
      URL with `E go`. Never `go` or `open` the URL of a control `E` refused: a refusal stands until the
      user says yes to that action, and then the same command takes `--ok <code>`.
+   - `key Escape` presses a second Escape when a menu stays open, then says which is still open;
+     `E go R reload` closes it. Never click outside to close a menu.
+   - `hover` says whether a menu or layer opened (a submenu needs it: hover, then snap).
+   - `links` with no links says the items open by button: use `look` and `click`.
+   - `snap` waits for loading skeletons and spinners to go (up to 8 s) and says when they didn't.
 3. A new layout, component or state gets `E snap R "<area · state>"`. It writes:
    - `desktop-N.png`, always 1440×900 at 1×;
    - the style digest;
@@ -178,6 +183,14 @@ and Dark sections.
   rows, banners, badges), each with its place ("sidebar row 3", "top bar item 2"). Each needs a
   piece or a `coverage.md` line that cites that place, not the label.
 - **"Icons"** ranks icon styles and the icon sets found.
+- **"Recurring icons"** lists each icon on two screens or more by key (`octicons:repo`, a meaning
+  such as `sidebar calendar`, or a size), with its paint, colour and container. `M icons` turns it
+  into `taste/<slug>/icons/`.
+- **"Logo slot"** gives the logo's box and colour per theme: the canvas draws a neutral mark there.
+- **"Regions (light)" / "Regions (dark)"** give each region's box, share of the width, the surface
+  it shows, its edges, and whether its fill spans the full height; plus the tab and nav bar heights.
+- **"Components"** lists tables (with header alignment), segmented bars and code blocks, with the
+  screens they are on.
 
 Then run `E close R`. Ask the user whether to keep the saved sign-in for next time; if not, run
 `E close R --forget`, which deletes the saved sign-in.

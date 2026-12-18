@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluate, go, markRendered, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { digestMarkdown, quote } from './digest-format.mjs'
-import { CONSENT, DIGEST, ROOTVARS, SETTLE } from './page.mjs'
+import { regionsSection } from './merge.mjs'
+import { CONSENT, DIGEST, REGIONS, ROOTVARS, SETTLE } from './page.mjs'
 import { hoverShots, stateShots } from './states.mjs'
 import { diffMarkdown, digestsDiffer } from './themes.mjs'
 
@@ -40,8 +41,10 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     const digest = await evaluate(send, DIGEST)
     await markRendered(send, digest.type) // F1: the face that actually drew each type row
     const lightVars = themes.includes('dark') ? await evaluate(send, ROOTVARS) : null // read-only: changes no output
-    writeFileSync(join(out, 'digest.json'), JSON.stringify(digest, null, 2))
-    const md = digestMarkdown(digest)
+    await evaluate(send, 'scrollTo(0, 0)')
+    const lightRegions = await evaluate(send, REGIONS) // R-03: read-only; new keys, written after the old ones
+    writeFileSync(join(out, 'digest.json'), JSON.stringify({ ...digest, ...lightRegions }, null, 2))
+    const md = digestMarkdown(digest) + regionsSection(lightRegions, 'light') // DX P1-2: the regions and bars, as app-digest.md prints them
     writeFileSync(join(out, 'digest.md'), md)
     // focus, press, a field and disabled controls: after the digest, so they cannot change it
     const more = await stateShots(send, out)
@@ -76,6 +79,8 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     const darkDigest = await evaluate(send, DIGEST)
     await markRendered(send, darkDigest.type) // F1
     const dark = { ...darkDigest, rootVars: await evaluate(send, ROOTVARS) }
+    await evaluate(send, 'scrollTo(0, 0)') // SETTLE leaves the page scrolled; regions are read from the top, as in light
+    const darkRegions = await evaluate(send, REGIONS) // R-03: per theme
     const light = { ...digest, rootVars: lightVars }
     if (!digestsDiffer(light, dark)) {
       console.log('\nno dark theme detected: the page looks the same under prefers-color-scheme: dark. A theme switched by a class or a script is not seen here; toggle it by hand, or use explore.mjs snap --theme dark after switching.')
@@ -83,8 +88,8 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
       if (stale.length) console.log(`${stale.join(', ')} in ${out} are from an earlier run and do not describe this page. Delete them, or use a fresh folder.`)
       return
     }
-    writeFileSync(join(out, 'digest.dark.json'), JSON.stringify(dark, null, 2))
-    writeFileSync(join(out, 'digest.dark.md'), digestMarkdown(dark))
+    writeFileSync(join(out, 'digest.dark.json'), JSON.stringify({ ...dark, ...darkRegions }, null, 2))
+    writeFileSync(join(out, 'digest.dark.md'), digestMarkdown(dark) + regionsSection(darkRegions, 'dark'))
     const diff = diffMarkdown(light, dark)
     writeFileSync(join(out, 'digest.diff.md'), diff)
     const darkFiles = []

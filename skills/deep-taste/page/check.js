@@ -37,6 +37,9 @@
   rules.filter((l) => !/\d/.test(l)).forEach((l) => problems.push('Rule without a number: ' + l.trim()))
   const short = (l) => l.trim().slice(2, 60) + '…'
   rules.filter((l) => l.trim().length > 130).forEach((l) => problems.push('Rule longer than one line (' + l.trim().length + ' chars, keep ≤ 130): ' + short(l)))
+  // U9 Figma #17: Swaps may wrap, one indented line per swap; each line ≤ 130 characters, as a rule
+  const swaps = (header.split(/(?:^|\n)\s*Swaps:/)[1] || '').split(/\n\s*(?:Avoid|Dismissed|Source|Screens|Feels|Rules):/)[0].split('\n').map((l) => l.trim()).filter(Boolean)
+  swaps.filter((l) => l.length > 130).forEach((l) => problems.push('Swaps line longer than one line (' + l.length + ' chars, keep ≤ 130; one line per swap): ' + l.replace(/^-\s*/, '').slice(0, 58) + '…'))
   rules.filter((l) => /\b[xy]\s*[=:]?\s*\d|\(\s*≈?\s*\d+\s*,\s*\d+\s*\)|\bat\s+[xy]\b/i.test(l)).forEach((l) => problems.push('Rule pins a position, which only fits the source: say it as a share or a relation (“text starts at 52% of the width”): ' + short(l)))
   const vars = [...document.querySelectorAll('head style')].map((s) => s.textContent).join('\n').match(/--(?!canvas)[\w-]+\s*:/g) || []
   if (vars.length < 4) problems.push('Put the taste’s values in :root (--taste-ink, --taste-ground, --taste-sans, --taste-ease…), at least 4, and use them in the pieces.')
@@ -66,6 +69,8 @@
   const items = []
   const grounds = []
   const big = {}
+  // R-03 / R-07a (loop 3 U7): with --run, lib/check.mjs sets the measured region and bar sizes
+  const measured = /** @type {any} */ (window).__deepTasteMeasured || null
   const lum = (c) => { const m = (c || '').match(/[\d.]+/g); if (!m || (m[3] !== undefined && +m[3] === 0)) return null; const [r, g, b] = m.map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 }
   for (const sec of document.querySelectorAll('.tc-item')) {
     const id = sec.dataset.id, tpl = document.getElementById(id), host = sec.querySelector('.tc-preview'), root = host.shadowRoot
@@ -112,6 +117,22 @@
         for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(n); reach(range.getBoundingClientRect(), el, true) }
       }
       if (bottom > fr.bottom + 2 * scale) warnings.push(id + ': content is taller than data-h=' + tpl.dataset.h + ' and is cut off.')
+    }
+    // a [data-region=<name>] drawn more than 2px off its measured size (layout size, before any scaling);
+    // navbar (a nav row under Bars) is held by its height only. A name nothing was measured under warns
+    // with the names there are (check DX-P3), instead of being skipped silently.
+    if (measured) for (const el of root.querySelectorAll('[data-region]')) {
+      const name = (el.getAttribute('data-region') || '').toLowerCase(), want = measured[name === 'tablist' ? 'tabbar' : name]
+      if (!want) {
+        const names = Object.keys(measured)
+        if (names.length) warnings.push(id + ': unknown region name "' + name.slice(0, 30) + '": use one of ' + names.join(', ') + '.')
+        continue
+      }
+      if (!(el instanceof HTMLElement)) continue
+      const w = el.offsetWidth, h = el.offsetHeight, off = []
+      if (want.w && Math.abs(w - want.w) > 2) off.push('width ' + (w > want.w ? '+' : '') + (w - want.w) + 'px')
+      if (want.h && Math.abs(h - want.h) > 2) off.push('height ' + (h > want.h ? '+' : '') + (h - want.h) + 'px')
+      if (off.length) warnings.push(id + ': [data-region=' + name + '] is ' + w + '×' + h + ', measured ' + (want.w ? want.w + '×' + want.h : want.h + 'px tall') + ' (' + off.join(', ') + '): draw it at the measured size, ±2px.')
     }
     if (/transition|animation|@keyframes/.test(src) && !/prefers-reduced-motion/.test(src) && !quietMotion(src)) problems.push(id + ': has motion but no prefers-reduced-motion rule.')
     if (/<(button|a |input|select|textarea)/.test(src) && !/:focus-visible/.test(src)) problems.push(id + ': interactive but no :focus-visible style.')
