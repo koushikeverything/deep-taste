@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Icon meanings fixture</title>
+<style>
+  /* R-01 / A-01 / F-01 / F-03: a symbol sprite with meaningful ids, a hashed-class icon with no
+     label, an icon in a coloured tile, an Octicon, a labelled button icon, and an <img> logo */
+  html, body { margin: 0; }
+  body { background: #ffffff; color: #1f2328; font: 400 14px/20px system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 24px; height: 40px; }
+  main { padding: 24px; display: flex; gap: 24px; align-items: center; }
+  .tile { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: #7b68ee; color: #ffffff; }
+  .plain { color: #57606a; }
+  .x9f3a2b1 { color: #57606a; }
+  button { background: none; border: 0; padding: 4px; color: #1f2328; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cu3-icon-v4IaSidebarCalendar" viewBox="0 0 16 16"><path fill="currentColor" d="M2 3h12v11H2z"/></symbol>
+  <symbol id="icon-inbox" viewBox="0 0 16 16"><path fill="currentColor" d="M1 8h14v6H1z"/></symbol>
+</svg>
+<header>
+  <a href="/" class="site-logo"><img src="/palette.png" alt="Fixture" width="96" height="28"></a>
+</header>
+<main>
+  <span class="plain" id="sprite"><svg width="16" height="16"><use href="#cu3-icon-v4IaSidebarCalendar"/></svg></span>
+  <span class="plain" id="sprite2"><svg width="16" height="16"><use href="#icon-inbox"/></svg></span>
+  <span class="tile" id="tile"><svg width="16" height="16" viewBox="0 0 16 16"><title>Goals</title><path fill="currentColor" d="M3 3h10v10H3z"/></svg></span>
+  <div id="hashed"><svg class="x9f3a2b1" width="20" height="20" viewBox="0 0 20 20"><path fill="currentColor" d="M2 2h16v16H2z"/></svg></div>
+  <span id="octicon"><svg class="octicon octicon-repo" width="16" height="16" viewBox="0 0 16 16" fill="#59636e"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Z"/></svg></span>
+  <button type="button" aria-label="Open notifications"><svg width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M8 1l6 12H2z"/></svg></button>
+</main>
+</body>
+</html>
