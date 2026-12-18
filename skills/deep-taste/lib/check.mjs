@@ -74,6 +74,25 @@ export function accountStrings(run) {
   return { labels, urls, publicWords }
 }
 
+/** @param {string} f JSON, or null when missing or broken */
+const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return null } }
+
+/**
+ * R-03 / R-07a: the sizes page/check.js holds each [data-region=<name>] to: per region name its
+ * measured box size (the light table, else the dark), and the header tab bar as "tabbar".
+ * @param {import('./audit.mjs').Digest} d @returns {Record<string, { w: number, h: number }>}
+ */
+export function measuredSizes(d) {
+  /** @type {Record<string, { w: number, h: number }>} */
+  const out = {}
+  const n = (v) => (Number.isFinite(+v) ? Math.round(+v) : 0)
+  for (const r of d.regions.light.length ? d.regions.light : d.regions.dark) if (/^[a-z]+$/.test(String(r.name)) && Array.isArray(r.box) && !out[r.name]) out[r.name] = { w: n(r.box[2]), h: n(r.box[3]) }
+  const bars = d.bars.light.length ? d.bars.light : d.bars.dark
+  const tab = bars.find((b) => b.kind === 'tablist' && b.in === 'header') ?? bars.find((b) => b.kind === 'tablist')
+  if (tab) out.tabbar = { w: n(tab.width), h: n(tab.height) }
+  return out
+}
+
 /** The gate before a canvas is done: prints problems (exit 1) and warnings, then shoots every piece alone. @param {string} file index.html @param {string} out folder @param {{ run?: string }} [opts] */
 export async function check(file, out, opts = {}) {
   const found = findDigest(file, opts.run)
@@ -84,6 +103,8 @@ export async function check(file, out, opts = {}) {
   await withPage(async (send, events, errors) => {
     await viewport(send, 1440, 900)
     await go(send, events, url + '?check')
+    // R-03 / R-07a (loop 3 U7): the measured regions and bars, for page/check.js to hold [data-region] to
+    if (digest) await evaluate(send, `window.__deepTasteMeasured = ${JSON.stringify(measuredSizes(digest))}`)
     const r = await evaluate(send, CHECK)
     const shots = []
     for (const it of r.items) {
@@ -109,9 +130,19 @@ export async function check(file, out, opts = {}) {
     // no other piece uses it or a crop of it, and no other picture file ships
     const dir = dirname(resolve(file)), pic = /\.(png|jpe?g|webp|gif|avif|heic|tiff?|bmp|mp4|mov|webm)$/i, own = /^source\.[a-z0-9]+$/i
     const html = readFileSync(resolve(file), 'utf8')
-    const extra = readdirSync(dir).filter((n) => pic.test(n) && !own.test(n))
+    // loop 3: logo.svg (reference only) and the icon files icons.json lists are not stray pictures;
+    // any other SVG beside the canvas or in icons/ is
+    const iconsJson = readJson(join(dir, 'icons', 'icons.json'))
+    const listed = new Set((Array.isArray(iconsJson?.icons) ? iconsJson.icons : []).map((x) => (typeof x?.file === 'string' ? x.file.replace(/^\.\//, '') : null)).filter(Boolean))
+    const extra = [
+      ...readdirSync(dir).filter((n) => (pic.test(n) || (/\.svg$/i.test(n) && n !== 'logo.svg')) && !own.test(n)),
+      ...(existsSync(join(dir, 'icons')) && statSync(join(dir, 'icons')).isDirectory() ? readdirSync(join(dir, 'icons')).filter((n) => (pic.test(n) || /\.svg$/i.test(n)) && !listed.has(`icons/${n}`)).map((n) => `icons/${n}`) : []),
+    ]
     const kept = readdirSync(dir).filter((n) => own.test(n))
-    if (kept.length && !(existsSync(join(dir, '.gitignore')) && /source\.\*|source\./.test(readFileSync(join(dir, '.gitignore'), 'utf8')))) r.problems.push('Add a .gitignore beside the canvas with “source.*”: the source is someone else’s work, kept for comparison, never committed.')
+    const ignore = existsSync(join(dir, '.gitignore')) ? readFileSync(join(dir, '.gitignore'), 'utf8') : ''
+    if (kept.length && !/source\.\*|source\./.test(ignore)) r.problems.push('Add a .gitignore beside the canvas with “source.*”: the source is someone else’s work, kept for comparison, never committed.')
+    const logoSvg = existsSync(join(dir, 'logo.svg')) ? readFileSync(join(dir, 'logo.svg'), 'utf8') : null
+    if (logoSvg !== null && !/^\s*\/?(logo\.svg|logo\.\*|\*\.svg)\s*$/m.test(ignore)) r.problems.push('Add “logo.svg” to the .gitignore beside the canvas: the logo is a trademark, kept for reference, never committed.')
     if (extra.length) r.problems.push('Picture files beside the canvas (' + extra.join(', ') + '): crops and other pictures stay in <tmp>; every picture in a piece is drawn.')
     const used = (t) => [...t.matchAll(/(?:src=|url\()\s*["']?([^"')\s>]+)|['"]([^'"\s]+\.(?:png|jpe?g|webp|gif|avif))['"]/gi)].map((m) => m[1] || m[2]).filter((u) => u && pic.test(u) && !/^(https?:|data:)/.test(u))
     for (const m of html.matchAll(/<template\b[^>]*\bid="([^"]+)"[^>]*\bdata-name="([^"]*)"[^>]*>([\s\S]*?)<\/template>/g)) {
@@ -121,7 +152,10 @@ export async function check(file, out, opts = {}) {
     for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) for (const u of used(m[1])) r.problems.push('A script loads ' + u + ': pieces draw their pictures; never crop the source.')
     if (r.app && !existsSync(join(dir, 'coverage.md'))) r.problems.push('The header has a Screens: line but there is no coverage.md beside the canvas: write the map with what was captured, what was skipped and why.')
     if (r.app && existsSync(join(dir, 'coverage.md')) && /\b(TODO|unvisited)\b/i.test(readFileSync(join(dir, 'coverage.md'), 'utf8'))) r.problems.push('coverage.md still has TODO or unvisited rows: visit them, or mark them skipped with a reason.')
-    r.warnings.push(...canvasChecks({ html, dir: show(dir) }).warnings)
+    const covText = existsSync(join(dir, 'coverage.md')) ? readFileSync(join(dir, 'coverage.md'), 'utf8') : ''
+    const cc = canvasChecks({ html, dir: show(dir), logoSvg, icons: iconsJson, coverage: covText })
+    r.problems.push(...cc.problems)
+    r.warnings.push(...cc.warnings)
     // T6: the run's own strings (labels, samples, titles, URL ids) and any email address never ship in
     // the canvas. P2-6: the email check runs always; an app capture (a Screens: line) must be checked
     // against its run, so without --run or an app digest beside it, check fails

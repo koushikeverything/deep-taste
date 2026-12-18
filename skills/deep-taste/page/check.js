@@ -66,6 +66,8 @@
   const items = []
   const grounds = []
   const big = {}
+  // R-03 / R-07a (loop 3 U7): with --run, lib/check.mjs sets the measured region and bar sizes
+  const measured = /** @type {any} */ (window).__deepTasteMeasured || null
   const lum = (c) => { const m = (c || '').match(/[\d.]+/g); if (!m || (m[3] !== undefined && +m[3] === 0)) return null; const [r, g, b] = m.map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 }
   for (const sec of document.querySelectorAll('.tc-item')) {
     const id = sec.dataset.id, tpl = document.getElementById(id), host = sec.querySelector('.tc-preview'), root = host.shadowRoot
@@ -112,6 +114,15 @@
         for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(n); reach(range.getBoundingClientRect(), el, true) }
       }
       if (bottom > fr.bottom + 2 * scale) warnings.push(id + ': content is taller than data-h=' + tpl.dataset.h + ' and is cut off.')
+    }
+    // a [data-region=<name>] drawn more than 2px off its measured size (layout size, before any scaling)
+    if (measured) for (const el of root.querySelectorAll('[data-region]')) {
+      const name = (el.getAttribute('data-region') || '').toLowerCase(), want = measured[name === 'tablist' ? 'tabbar' : name]
+      if (!want || !(el instanceof HTMLElement)) continue
+      const w = el.offsetWidth, h = el.offsetHeight, off = []
+      if (want.w && Math.abs(w - want.w) > 2) off.push('width ' + (w > want.w ? '+' : '') + (w - want.w) + 'px')
+      if (want.h && Math.abs(h - want.h) > 2) off.push('height ' + (h > want.h ? '+' : '') + (h - want.h) + 'px')
+      if (off.length) warnings.push(id + ': [data-region=' + name + '] is ' + w + '×' + h + ', measured ' + want.w + '×' + want.h + ' (' + off.join(', ') + '): draw it at the measured size, ±2px.')
     }
     if (/transition|animation|@keyframes/.test(src) && !/prefers-reduced-motion/.test(src) && !quietMotion(src)) problems.push(id + ': has motion but no prefers-reduced-motion rule.')
     if (/<(button|a |input|select|textarea)/.test(src) && !/:focus-visible/.test(src)) problems.push(id + ': interactive but no :focus-visible style.')
