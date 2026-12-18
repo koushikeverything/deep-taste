@@ -244,6 +244,20 @@
     const tabs = [...list.querySelectorAll('[role=tab]')]
     return tabs.includes(el) && tabs.every(isLinkEl) && structuralLink(el, label, base)
   }
+  // structuralNav (SPEC R-04 "a nav"): a plain <a href> in a shown <nav> / role=navigation whose controls are
+  // all <a href> (a button, field or toggle in it breaks the evidence), outside any dialog or menu layer, in a
+  // nav not about a write by its name; the label only refuses (a strong verb, or a one-click word: "Star",
+  // "New issue")
+  const NAV_OTHER = 'button, input, select, textarea, summary, [role=button], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=slider], [role=tab], [contenteditable]:not([contenteditable=false])'
+  const structuralNav = (el, label, base) => {
+    if (!isLinkEl(el) || (el.getAttribute('role') || 'link') !== 'link') return false
+    const nav = el.parentElement?.closest('nav, [role=navigation]')
+    if (!nav || !openLayer(nav) || nav.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [popover]')) return false
+    if (nav.querySelector(NAV_OTHER)) return false
+    const name = (nav.getAttribute('aria-label') || '') + ' ' + (nav.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')
+    if (writeWord(one(name)) || oneClick.test(bare(label))) return false
+    return structuralLink(el, label, base)
+  }
   // linkMenu: an <a href role=menuitem> in an open role=menu whose items are all <a href role=menuitem>
   // (any other control in it, a pin or a checkbox, breaks the evidence), in a menu that is not about a
   // write by its own name or its opener's (1.2.1 P2-1)
@@ -292,7 +306,7 @@
   const viewWhy = (el, label, base = location.href) => {
     const tag = el.tagName.toLowerCase()
     const role = el.getAttribute('role') || ''
-    if (structuralTab(el, label, base) || linkMenu(el, label, base) || structuralClose(el, label)) return '' // U8
+    if (structuralTab(el, label, base) || structuralNav(el, label, base) || linkMenu(el, label, base) || structuralClose(el, label)) return '' // U8
     // U8 (P6, found by its fixture): a link with a role (tab, menuitem) that a framework turns into a write
     // was judged by its role's label rule only, so a neutral label passed it; now it is refused as a plain link is
     if (tag === 'a' && el.hasAttribute('href') && role && [...el.attributes].some((a) => SCRIPTED.test(a.name))) return 'a link that a script handles (it may write)'

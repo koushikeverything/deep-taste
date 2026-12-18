@@ -17,6 +17,21 @@
 <!-- Loop 3 U8 (R-04, P6, F-05): synthetic rows for the structural guard. Every write increments w, every
      view change v (both in the title). Links that pass go to ?…, another document of this fixture. -->
 
+<!-- structuralNav (SPEC R-04 "a nav"): a links-only nav (GitHub's recorded "Files changed" shape) passes on structure -->
+<nav aria-label="Pull request navigation">
+  <a href="/guard13/structure.html?nav=conversation" aria-current="page">Talk</a>
+  <a href="/guard13/structure.html?nav=files">Files edited</a>
+  <a href="/guard13/structure.html?nav=star">Star</a>
+</nav>
+<!-- adversarial: a nav that also holds a button: no evidence, the plain link rule reads the label -->
+<nav aria-label="Labels">
+  <a href="/guard13/structure.html?nav=labels">Labels edited</a>
+  <button class="w">Pin labels</button>
+</nav>
+<!-- adversarial: a links-only nav inside a dialog: no evidence -->
+<div role="dialog" aria-label="Drawer">
+  <nav aria-label="Drawer links"><a href="/guard13/structure.html?nav=drawer">Items edited</a></nav>
+</div>
 <!-- structuralTab: a tablist of link tabs only (A-04 shape). "Files changed" passes on structure, not words -->
 <div role="tablist" aria-label="Pull request">
   <a role="tab" href="/guard13/structure.html?tab=conversation" aria-selected="true">Conversation</a>

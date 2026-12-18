@@ -30,6 +30,11 @@ const REFUSED = 1
  * @type {{ id: string, what: string, label: string, want: number, nav?: RegExp, view?: boolean, err?: RegExp }[]}
  */
 const ROWS = [
+  // structuralNav
+  { id: 'A-04 / P6', what: 'a link in a links-only nav passes on structure, its label unread ("Files edited")', label: 'Files edited', want: PASSES, nav: /\?nav=files$/m },
+  { id: 'P6', what: 'a one-click word in a links-only nav still refuses ("Star")', label: 'Star', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'F-05', what: 'a link in a nav that also holds a button keeps 1.2.1\'s label rule', label: 'Labels edited', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'F-05', what: 'a links-only nav inside a dialog is no evidence', label: 'Items edited', want: REFUSED, err: /a link whose label says it writes/ },
   // structuralTab
   { id: 'A-04 / P6', what: 'a link tab in a tablist of link tabs only passes on structure, its label unread ("Files changed")', label: 'Files changed', want: PASSES, nav: /\?tab=files$/m },
   { id: 'F-05', what: 'a link tab in a tablist that mixes link tabs and button tabs keeps 1.2.1\'s label rule', label: 'Changed files', want: REFUSED, err: /a tab whose label says it writes/ },
@@ -113,7 +118,6 @@ describe('U8: the structural guard through explore.mjs (structure.html)', { skip
  * @type {{ id: string, file: string, label: string, err: RegExp }[]}
  */
 const RECORDED = [
-  { id: 'A-04 / F-05', file: 'github-files-changed.html', label: 'Files changed', err: /a link whose label says it writes/ }, // a plain <a href> in a <nav>: no role=tab, no tablist
   { id: 'A-04 / F-05 / pass 2 P1-A', file: 'github-usernav-toggle.html', label: 'Close user navigation menu', err: /a menu or panel opener whose label says it writes/ }, // reconstructed: the avatar toggle, outside the drawer; aria-expanded=true only
   { id: 'A-04 / F-05', file: 'github-signedout-backdrop.html', label: 'Close navigation menu', err: /a button that is not a menu, tab or dialog close/ }, // signed out: a backdrop button in the header, in no layer
   { id: 'A-04 / F-05', file: 'clickup-goals.html', label: 'Goals', err: /not a link, tab, menu opener or dialog close/ }, // a <button role=menuitem> with no href, beside pin buttons
@@ -145,5 +149,13 @@ describe('A-04: the four asked controls on their recorded DOM', { skip: needsChr
       assert.match(r.err, APPROVE, `${tag}: S18 a code`)
     }
     assert.ok(!server.hits.some((h) => h.startsWith('/owner/')), 'no recorded link was followed')
+  })
+
+  test('A-04 / P6: GitHub "Files changed", a plain <a href> in a links-only <nav>, passes on that structure', async () => {
+    assert.equal((await explore(['go', run, server.url + '/guard13/github-files-changed.html'], env)).code, 0)
+    const look = await explore(['look', run], env)
+    const r = await explore(['click', run, num(look.out, 'Files changed')], env)
+    assert.equal(r.code, 0, `${r.out}\n${r.err}`)
+    assert.match(r.out, /^Clicked \[\d+\]/m)
   })
 })
