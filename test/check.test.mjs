@@ -149,3 +149,16 @@ test('B6: a ≤ 150 ms colour/background/border/opacity/box-shadow transition wi
   const got = problems(r.out).filter((p) => /prefers-reduced-motion/.test(p))
   assert.deepEqual(got.map((p) => p.split(':')[0]).sort(), ['all', 'moves', 'slow']) // B6: tint and tint-split pass; slow, transform and all still need the rule
 })
+
+test('U9 Figma #17: Swaps may wrap, one line per swap; each line over 130 characters is a problem, the others are not', { skip: needsChrome }, () => {
+  const ok = '- Figma Sans → Inter: the closest open grotesk; same x-height, slightly wider at 11/16'
+  const long = '- Figma Mono → JetBrains Mono: ' + 'a mono with the same narrow zero and the same width at 11px, read from the code panels and the layer names'.padEnd(110, '.')
+  const d = tmp()
+  copyFileSync(join(FIX, 'canvas-ok', 'canvas.js'), join(d, 'canvas.js'))
+  const html = readFileSync(join(FIX, 'canvas-ok', 'index.html'), 'utf8').replace('Swaps:    none', `Swaps:    ${ok}\n          ${long}\n          - Inter → Inter: kept as it is, open`)
+  writeFileSync(join(d, 'index.html'), html)
+  const r = m(['check', join(d, 'index.html'), tmp()])
+  const got = problems(r.out)
+  assert.equal(got.filter((p) => /^Swaps line longer than one line/.test(p)).length, 1, r.out) // only the long one
+  assert.ok(got.some((p) => p.startsWith(`Swaps line longer than one line (${long.length} chars, keep ≤ 130; one line per swap): Figma Mono`)), r.out)
+})

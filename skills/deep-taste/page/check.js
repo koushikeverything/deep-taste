@@ -37,6 +37,9 @@
   rules.filter((l) => !/\d/.test(l)).forEach((l) => problems.push('Rule without a number: ' + l.trim()))
   const short = (l) => l.trim().slice(2, 60) + '…'
   rules.filter((l) => l.trim().length > 130).forEach((l) => problems.push('Rule longer than one line (' + l.trim().length + ' chars, keep ≤ 130): ' + short(l)))
+  // U9 Figma #17: Swaps may wrap, one indented line per swap; each line ≤ 130 characters, as a rule
+  const swaps = (header.split(/(?:^|\n)\s*Swaps:/)[1] || '').split(/\n\s*(?:Avoid|Dismissed|Source|Screens|Feels|Rules):/)[0].split('\n').map((l) => l.trim()).filter(Boolean)
+  swaps.filter((l) => l.length > 130).forEach((l) => problems.push('Swaps line longer than one line (' + l.length + ' chars, keep ≤ 130; one line per swap): ' + l.replace(/^-\s*/, '').slice(0, 58) + '…'))
   rules.filter((l) => /\b[xy]\s*[=:]?\s*\d|\(\s*≈?\s*\d+\s*,\s*\d+\s*\)|\bat\s+[xy]\b/i.test(l)).forEach((l) => problems.push('Rule pins a position, which only fits the source: say it as a share or a relation (“text starts at 52% of the width”): ' + short(l)))
   const vars = [...document.querySelectorAll('head style')].map((s) => s.textContent).join('\n').match(/--(?!canvas)[\w-]+\s*:/g) || []
   if (vars.length < 4) problems.push('Put the taste’s values in :root (--taste-ink, --taste-ground, --taste-sans, --taste-ease…), at least 4, and use them in the pieces.')
