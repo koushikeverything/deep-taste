@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>U9 controls fixture</title>
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; }
+  header { display: flex; gap: 8px; padding: 12px; }
+  header button { width: 32px; height: 32px; border: 0; border-radius: 6px; background: #f6f8fa; padding: 0; }
+  [popover] { margin: 0; }
+  main { display: flex; gap: 24px; padding: 12px; }
+  .layers { width: 240px; }
+  .layers [role=row], .layers [role=treeitem] { display: flex; gap: 4px; align-items: center; height: 28px; }
+  .layers .caret { width: 16px; height: 16px; border: 0; padding: 0; background: none; }
+  .files { display: grid; grid-template-columns: repeat(3, 160px); gap: 12px; }
+  .files [role=gridcell] { height: 100px; border: 1px solid #ddd; border-radius: 8px; padding: 8px; }
+</style>
+</head>
+<body>
+<!-- U9 GitHub #8: icon buttons named only by a <tool-tip for=id> or a [popovertarget] tooltip; and
+     one with nothing but hashed ids and classes -->
+<header>
+  <button id="icon-button-a1" class="prc-Button-ButtonBase-9n-Xk"><svg width="16" height="16"><circle cx="8" cy="8" r="5"/></svg></button>
+  <tool-tip for="icon-button-a1" popover="manual">Notifications</tool-tip>
+  <button class="prc-Button-ButtonBase-9n-Xk" popovertarget="tt-create"><svg width="16" height="16"><rect x="2" y="2" width="12" height="12"/></svg></button>
+  <div id="tt-create" popover="manual" role="tooltip">Create new…</div>
+  <button id="_R_mf9_" class="prc-Button-ButtonBase-9n-Xk css-1x2y3z"><svg width="16" height="16"><path d="M2 2h12v12H2z"/></svg></button>
+</header>
+<main>
+  <!-- U9 Figma #9: layer rows a person clicks to select, focusable only by script (tabindex=-1) -->
+  <div class="layers" role="treegrid" aria-label="Layers">
+    <div role="row" tabindex="-1"><button class="caret" aria-label="Expand"><svg width="8" height="8"><path d="M0 0l8 4-8 4z"/></svg></button><span>Cursor/Default</span></div>
+    <div role="row" tabindex="-1"><button class="caret" aria-label="Expand"><svg width="8" height="8"><path d="M0 0l8 4-8 4z"/></svg></button><span>Header frame</span></div>
+  </div>
+  <div class="layers" role="tree" aria-label="Pages">
+    <div role="treeitem" tabindex="-1">Page one</div>
+  </div>
+  <!-- file cards as grid cells, not links -->
+  <div class="files" role="grid" aria-label="Files"><div role="row" style="display: contents">
+    <div role="gridcell" tabindex="-1">Brand kit</div>
+    <div role="gridcell" tabindex="-1">Wireframes</div>
+  </div></div>
+</main>
+</body>
+</html>

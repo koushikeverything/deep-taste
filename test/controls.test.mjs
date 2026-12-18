@@ -106,3 +106,35 @@ describe('toolbar.html through explore.mjs', { skip: needsChrome }, () => {
     assert.equal((await explore(['key', run, 'Escape'], env)).code, 0) // S17: Escape is free
   })
 })
+
+describe('U9: icon labels and rows (test/fixtures/u9-controls.html)', { skip: needsChrome }, () => {
+  let server
+  let look
+  const run = join(tmp('dt-u9c-'), 'run')
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/u9-controls.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    look = await explore(['look', run], env)
+    assert.equal(look.code, 0, look.err)
+  })
+  after(async () => {
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('U9 GitHub #8 icon buttons are named by their tool-tip, never by a hashed id or class', () => {
+    assert.match(look.out, /^\[\d+\] button "Notifications"/m, look.out) // <tool-tip for=id>
+    assert.match(look.out, /^\[\d+\] button "Create new…"/m, look.out) // [popovertarget] tooltip
+    assert.match(look.out, /^\[\d+\] button "\(icon\)"/m, look.out) // nothing but hashes: no hint
+    assert.doesNotMatch(look.out, /9n-Xk|_R_mf9_|css-1x2y3z/, look.out)
+  })
+
+  test('U9 Figma #9 rows, grid cells and tree items are listed, and clicking one still asks (viewWhy)', async () => {
+    for (const [kind, l] of [['row', 'Cursor/Default'], ['row', 'Header frame'], ['treeitem', 'Page one'], ['gridcell', 'Brand kit'], ['gridcell', 'Wireframes']])
+      assert.match(look.out, new RegExp(`^\\[\\d+\\] ${kind} "${l}".* ⚠`, 'm'), `${kind} ${l}\n${look.out}`)
+    const c = await explore(['click', run, 'Cursor/Default'], env)
+    assert.equal(c.code, 1, c.out)
+    assert.match(c.err, /\napprove: [a-z0-9]{6}\s*$/, c.err) // refused with a code, not "No control"
+  })
+})

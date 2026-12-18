@@ -134,14 +134,28 @@
       return el.labels?.[0]?.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.name || ''
     const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ').trim()
     const t = texts(el)
-    return el.getAttribute('aria-label') || by || t.seen || (tag === 'input' ? el.value : '') || el.querySelector('img[alt]')?.alt || el.querySelector('svg title')?.textContent || el.title || t.sr || el.getAttribute('data-tooltip') || el.getAttribute('data-content') || el.getAttribute('data-tip') || ''
+    return el.getAttribute('aria-label') || by || t.seen || (tag === 'input' ? el.value : '') || el.querySelector('img[alt]')?.alt || el.querySelector('svg title')?.textContent || el.title || t.sr || el.getAttribute('data-tooltip') || el.getAttribute('data-content') || el.getAttribute('data-tip') || tipOf(el)
+  }
+  // U9 GitHub #8: a tooltip element that names the control: <tool-tip for=id> (GitHub), or the
+  // tooltip a [popovertarget] opens (only a tooltip: a menu's text is not a name)
+  const tipOf = (el) => {
+    const tip = (el.id && document.querySelector(`tool-tip[for="${CSS.escape(el.id)}"], [role=tooltip][for="${CSS.escape(el.id)}"]`)) || (el.getAttribute('popovertarget') && document.getElementById(el.getAttribute('popovertarget')))
+    return tip && (tip.tagName === 'TOOL-TIP' || tip.getAttribute('role') === 'tooltip') ? one(tip.textContent) : ''
+  }
+  // U9 GitHub #8: a generated id or class says nothing to a person: a React id (_R_…, :r…:), an
+  // emotion or styled-components class (css-…, sc-…), or a CSS-module hash suffix (-9n-Xk, ___3xQ1a)
+  const hashed = (s) => {
+    if (/^(_R_|:r|:R|css-|sc-)/.test(s)) return true
+    const tail = (s.match(/[-_]((?:[A-Za-z0-9]{1,3}[-_])?[A-Za-z0-9]{1,6})$/) || ['', ''])[1].replace(/[-_]/g, '')
+    return tail.length >= 4 && /\d|[a-z][A-Z]|[A-Z][a-z]*[A-Z]/.test(tail)
   }
   // the label look prints: the name, else "(icon: <testid, id or class>)" for an unnamed icon control
   const shownLabel = (el) => {
     const name = one(labelOf(el))
     if (name) return name.slice(0, 70)
     if (!el.querySelector('svg, img, i, [class*=icon]')) return ''
-    const hint = el.getAttribute('data-testid') || (el.getAttribute('aria-describedby') && document.getElementById(el.getAttribute('aria-describedby'))?.innerText) || el.id || String(el.className && el.className.baseVal === undefined ? el.className : '').split(' ')[0]
+    const classes = String(el.className && el.className.baseVal === undefined ? el.className : '').split(/\s+/)
+    const hint = [el.getAttribute('data-testid'), el.getAttribute('aria-describedby') && document.getElementById(el.getAttribute('aria-describedby'))?.innerText, el.id, ...classes].find((h) => h && !hashed(one(h))) || ''
     return `(icon${hint ? ': ' + one(hint).slice(0, 30) : ''})`.slice(0, 70)
   }
   // a selector that finds the control again after a re-render (id when unique, else an nth-of-type path)
@@ -394,7 +408,9 @@
 
   // all: off-screen too. only: describe control n as numbered by the last look, renumbering nothing.
   function controls(all, only, ref) {
-    const sel = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=treeitem], [role=slider], [contenteditable=""], [contenteditable=true], [tabindex]:not([tabindex="-1"])'
+    // U9 Figma #9: rows, grid cells and tree items are listed even at tabindex=-1 (layers, file cards):
+    // a click on one still goes through viewWhy, which asks for a code
+    const sel = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=treeitem], [role=row], [role=gridcell], [role=slider], [contenteditable=""], [contenteditable=true], [tabindex]:not([tabindex="-1"])'
     const inView = (r) => r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
     const shown = (el) => {
       const r = el.getBoundingClientRect()
