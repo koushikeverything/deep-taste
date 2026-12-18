@@ -106,3 +106,42 @@ source and date, not instructions.
 4. **`upstream.md` › Reference validator.** The npm package `skills-ref` (0.1.5, observed
    2026-12-09) is published by an unrelated individual, not by github.com/agentskills/agentskills.
    Name the install source explicitly.
+
+## Fourth way (2026-12-19, loop 3 check): a refused run reads as "did not fire"
+
+- **Problem.** Every `claude -p` call returned at once with
+  `"is_error":true,"api_error_status":403,"api_error_code":"oauth_not_allowed_for_organization"`.
+  The organisation had turned off subscription access for Claude Code. The runner treated a `result`
+  with `subtype: "success"` as a run that completed and found no `Skill` call, so the report read:
+  - every negative passing (2/2);
+  - every positive failing (0/2);
+  - $0 spent, with exit code 0 from the shell pipeline.
+
+  This is the same shape as loop 1's `claude plugin eval` banner: a gate that did no work and
+  looked like a result.
+- **Root cause.** Grading "did not fire" assumes the model was asked. A refused call has
+  `is_error: true` on the `result` event, and the runner read only `subtype`.
+- **Evidence.** `docs/checks/2026-12-18-loop3-triggering/run{1,2}-HOLLOW-api403.log` and
+  `docs/checks/2026-12-18-loop3.md`.
+- **Enforcement.**
+  - `test/triggering/run.mjs` counts `is_error` as an error.
+  - `invalidRun()` in `test/triggering/guard.mjs` refuses the whole report (exit 3, `INVALID RUN`)
+    when any run errored or the total cost is $0.
+  - It is unit-tested in `test/triggering-guard.test.mjs` without spending a call. Probe-verified:
+    `--cases N1` under the 403 now prints `INVALID RUN … never reached the model`.
+- **Where it applies.** Any eval or benchmark harness that grades absence ("did not fire",
+  "no error"). Absence is only evidence when the run provably happened: check cost, turns and error
+  fields before grading.
+- **Promotion candidate** (second occurrence in this project): a checklist line in koushik-jr's
+  check-rubric, "a behavioural gate whose report shows $0 or any `is_error` is invalid, not
+  passed". That belongs in the plugin, so it is recorded here for its next maintenance pass.
+
+### Pack candidates
+
+- The agent-skill pack (`references/ecosystems/claude/agent-skill.md`) still says
+  `verified: 2026-09-16`. The loop 3 design re-verified its frontmatter facts live against
+  agentskills.io on 2026-12-18 (`docs/design/2026-12-18-loop3.md`) and found no change. Candidate:
+  set `verified: 2026-12-18` with that citation.
+- Observed on 2026-12-19 in this environment (an observation, not a rule): headless `claude -p` can
+  be refused per organisation (`oauth_not_allowed_for_organization`), and `bin/jr-doctor`'s canary
+  should probe one call for `is_error`.
