@@ -69,8 +69,12 @@
     }
     if (dataIcon && el.getAttribute('data-prefix')?.startsWith('fa')) sets.set('fontawesome', dataIcon)
     const set = sets.size === 1 ? [...sets.keys()][0] : sets.size > 1 ? 'ambiguous' : null
-    const name = set && set !== 'ambiguous' ? sets.get(set) || extra || dataIcon : dataIcon
-    return { set, name: name ? String(name).slice(0, 60) : null, classes: classes.slice(0, 12).map((c) => c.slice(0, 60)), dataIcon: dataIcon ? dataIcon.slice(0, 60) : null, symbol: symbol ? symbol.slice(0, 60) : null }
+    const raw = set && set !== 'ambiguous' ? sets.get(set) || extra || dataIcon : dataIcon
+    // check S-P2-2: a name is [a-z0-9-]{1,60} ("_" read as "-") or nothing: page prose in a data-icon
+    // or a ligature never becomes a key or a stand-in's "stand-in for"; the meaning or size keys it then
+    const low = raw ? String(raw).toLowerCase().replace(/_/g, '-') : ''
+    const name = /^[a-z0-9-]{1,60}$/.test(low) ? low : null
+    return { set, name, classes: classes.slice(0, 12).map((c) => c.slice(0, 60)), dataIcon: dataIcon ? dataIcon.slice(0, 60) : null, symbol: symbol ? symbol.slice(0, 60) : null }
   }
   // a logo: inside a link to the site's root, labelled with the site's name, or within a brand/logo element
   const site = (document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') || location.hostname.replace(/^www\./, '').split('.').slice(-2, -1)[0] || '').toLowerCase()
@@ -330,7 +334,7 @@
   // The page script never fetches it.
   const srcRef = (s) => {
     const v = String(s || '').trim()
-    if (/^data:/i.test(v)) return v.slice(0, v.indexOf(',') > 0 ? v.indexOf(',') : 40) + ',…'
+    if (/^data:/i.test(v)) return v.slice(0, Math.min(40, v.indexOf(',') > 0 ? v.indexOf(',') : 40)) + ',…' // check S-P2-2: 40 characters at most
     try { const u = new URL(v, location.href); return /^https?:$/.test(u.protocol) ? u.href.slice(0, 500) : null } catch { return null }
   }
   const logoBox = (el) => {
@@ -370,7 +374,7 @@
     const name = (mask.match(/([\w-]+)\.svg/) || [])[1] || null
     icons.push({
       kind: 'mask', box: [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)], extent: [round(r.width), round(r.height)], stroke: null, paint: 'fill', color,
-      context: contextOf(el), set: null, name, vendorable: false,
+      context: contextOf(el), set: null, name: name && /^[a-z0-9-]{1,60}$/.test(name.toLowerCase()) ? name.toLowerCase() : null, vendorable: false,
       style: `${Math.round(Math.max(r.width, r.height))}px fill ${color}`,
       svg: null,
       ...extra(el, { set: null, name: null, symbol: name, dataIcon: el.getAttribute('data-icon') }, r),
