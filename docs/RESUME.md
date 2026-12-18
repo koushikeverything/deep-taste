@@ -1,38 +1,60 @@
 # Resume here: deep-taste
 
-**Last updated:** 2026-12-17, at the end of the 1.2.1 guard fix. This note is private: `docs/` never goes to GitHub.
+**Last updated:** 2026-12-19, at the end of Loop 3 (1.3.0 shipped as PR #3, compounded). This note is private: `docs/` never goes to GitHub.
 
 ## How to pick up
 
 1. Open Claude Code with **`~/Documents/deep-taste`** as the folder. `CLAUDE.md` loads automatically and points here.
 2. Say: *"Read docs/RESUME.md and tell me where we are."*
-3. Check out the branch that has everything: `git checkout fix-1.2.1`. It is checked out already.
+3. Check out the branch that has everything: `git checkout loop3`. It is checked out already.
 
 ## Where things stand
 
-- **Live on GitHub:** 1.2.1 at github.com/koushikeverything/deep-taste. PR #2 was merged on 2026-12-17 (`46eea1d`).
-- **Project state:** `published` (`.koushik-jr/config.yaml`).
-- **Tracker:** `docs/tracker.html`. Open it in a browser for the full story.
-- **No work is in progress.** Nothing is half-built and nothing is uncommitted.
+- **Live on GitHub:** 1.2.1. **Loop 3 = 1.3.0 is shipped for review** as
+  [PR #3](https://github.com/koushikeverything/deep-taste/pull/3) from `release-1.3.0` (`dd036d7`). Merging it is the user's act.
+- **Project state:** `compounded` (`.koushik-jr/config.yaml`). The work branch is `loop3`; everything is committed.
+- **Loop 3 records:**
+  - `SPEC.md`;
+  - `docs/design/2026-12-18-loop3.md`;
+  - `docs/checks/2026-12-18-loop3.md`;
+  - `docs/ship/2026-12-19-loop3.md`;
+  - bench `A10-v130.md`.
+- **User decisions, 2026-12-19:**
+  - A-04 accepted at 1 of 4 controls;
+  - the jsdelivr row amended to add the two catalogue files;
+  - triggering evals "ship on review, run later": headless `claude -p` is refused with a 403 (`oauth_not_allowed_for_organization`).
+- **A-10 is not met.** Blind judge, overall: deep-taste 6.50, ibelick raw 6.83, refined 6.33. Measured: 97 against 84 and 85.
+  - deep-taste wins type (7.67) and loses icons and layout (6.0 each).
+  - The causes, from the judge's high-severity differences:
+    - the neutral logo stand-in;
+    - region sizes taken as medians across different layouts;
+    - no page container width;
+    - dark region surfaces painted as panels;
+    - live GitHub "Files changed" is still refused (probably custom elements in its nav, which check made `opaque`).
 
 ## What's next (pick one)
 
-1. **Loop 3:** websites, plus icon drawings and surfaces per region. Start with `/koushik-jr:define`, using the user's 2026-12-14 ask: "we will come back again after this phase for websites".
-2. **Fewer approval asks.** These view-only controls still ask, as in 1.2.0, because the label-based fix failed two security reviews:
-   - GitHub: "Files changed" and "Close user navigation menu";
-   - ClickUp: "Goals" and "Close window".
-
-   The fix needs a design that decides from the page's structure, never from wording. Evidence: `docs/design/2026-12-17-guard-121.md`, the "Check pass 2" section.
-3. **Optional compound** for 1.2.1. The lesson: loosening a guard by its words fails; loosen only by structure.
-4. **Housekeeping (the user's call):**
-   - delete the remote branches `release-1.2.0` and `release-1.2.1` on GitHub;
-   - fast-forward local `main` to `fix-1.2.1`. `main` is old (2026-12-10) and `fix-1.2.1` contains all of it.
+1. **Decide on PR #3:** merge 1.3.0 as is, or hold it for a short **1.3.1** through `/koushik-jr:evolve`:
+   - regions per layout (screen kind), not medians;
+   - a measured page container width;
+   - surfaces as panels only where the source draws one;
+   - "Files changed" on live GitHub: record the signed-in nav and allow known non-interactive custom elements;
+   - the logo-slot policy (the user's call: the trademark rule versus the judge's penalty).
+2. **Run the 43 triggering cases** once headless access works (an API key or an admin setting): `node test/triggering/run.mjs --reps 2`. It now refuses a hollow run.
+3. **Loop 4: websites** (`/koushik-jr:define`).
+4. **Housekeeping (the user's call):** delete the remote `release-1.2.0` and `release-1.2.1` branches, update local `main`, and remove the `deep-taste-release` worktree after the merge.
+5. **Deferred from the loop 3 check:**
+   - move the whole-product canvas detail into a reference (SKILL.md is about 7.1k tokens);
+   - clone-it's side of the layout boundary;
+   - the description budget (1021 of 1024 characters).
 
 ## Branches (local)
 
 | branch | what it is |
 | --- | --- |
-| `fix-1.2.1` | **Latest private work.** Everything: loop 1, loop 2, compound, 1.2.1 and docs. |
+| `loop3` | **Latest private work.** Everything through Loop 3 (1.3.0), its check, ship and compound. Built on `fix-1.2.1`. |
+| `release-1.3.0` | The curated public tree for PR #3 (pushed); its worktree is `~/Documents/deep-taste-release`. |
+| `fix-1.2.1` | Loop 1, loop 2, compound, 1.2.1 and docs. |
 | `loop2` | Loop 2 plus its compound; `fix-1.2.1` is built on it. |
 | `main` | Old, at 2026-12-10. Not updated (the user's call). |
 | `public` | Copy of GitHub's `main` (1.2.1). Releases are built from here. |

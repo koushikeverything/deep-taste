@@ -73,6 +73,34 @@
     <p class="muted">Proof: 199 automated tests, 198 pass, 1 opt-in test skipped (it opens a real window); typecheck clean. Built in three parallel tracks, merged on branch loop2.</p>
   </div>
   <div class="card">
+    <h3>📦 Loop 3 shipped for your review: 1.3.0, PR #3 open (19 Dec)</h3>
+    <p><b>Built:</b>
+    <ul>
+      <li>icons drawn as real files from open sets, or a labelled stand-in;</li>
+      <li>each page region's size and surface in light and dark;</li>
+      <li>tables, segmented bars and code blocks;</li>
+      <li>a guard that decides from page structure (GitHub's "Files changed" passes on the recorded page);</li>
+      <li>nine walk fixes.</li>
+    </ul></p>
+    <p><b>Checked:</b> three independent reviews. The security review found two ways the new guard rules let writes through, both fixed and tested. Suite: 407 of 408 pass, 1 skipped. You accepted A-04 at 1 of 4 controls, approved the icon catalogue files, and chose to ship on review while headless triggering tests are blocked (a 403 from your organisation).</p>
+    <p><b>Head-to-head against ibelick (blind):</b></p>
+    <ul>
+      <li>deep-taste 6.50, ibelick raw 6.83, refined 6.33 overall;</li>
+      <li>measured: 97 against 84 and 85;</li>
+      <li>deep-taste wins clearly on type (7.67 against 6.33 and 6.00);</li>
+      <li>it loses on icons and layout (6.0 each), so <b>A-10 is not met</b>.</li>
+    </ul>
+    <p><b>Why it lost on icons and layout:</b></p>
+    <ul>
+      <li>the neutral logo stand-in;</li>
+      <li>region sizes averaged across different page layouts;</li>
+      <li>no centred page width;</li>
+      <li>dark region tones painted as panels.</li>
+    </ul>
+    <p>🧠 A test that never reached the model looked like a pass. The test runner now refuses such a run.</p>
+    <p class="muted">Produced: SPEC.md, docs/design/2026-12-18-loop3.md, docs/checks/2026-12-18-loop3.md, docs/ship/2026-12-19-loop3.md, bench A10-v130.md.</p>
+  </div>
+  <div class="card">
     <h3>🚀 Published: 1.2.1 guard fix (you merged PR #2 on 17 Dec)</h3>
     <p>The walk guard no longer reports a false "the press was stopped" when an app acts on mouse-down. It reports layout changes, and lets typing into command palettes through. It is tighter than 1.2.0 in four places. Three security reviews were run; after the second, you chose to ship only the safe core. Suite: 316 of 317 pass, 1 skipped. Checked live on ClickUp. You merged <a href="https://github.com/koushikeverything/deep-taste/pull/2">PR #2</a>; 1.2.1 is live.</p>
   </div>
@@ -116,10 +144,10 @@
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>Running now: the GitHub and ClickUp benchmark re-run on 1.2.0, to measure the font and icon fixes and how often the new guard would ask you. Next loop: websites (<code>/koushik-jr:define</code>).</p></div>
+  <div class="card"><p>Your call:</p><ul><li>merge <a href="https://github.com/koushikeverything/deep-taste/pull/3">PR #3</a> as is;</li><li>or first fix the four A-10 causes in a short 1.3.1 (regions per layout, a page container width, dark surfaces only where the source draws a panel, and "Files changed" on live GitHub).</li></ul><p>Then Loop 4: websites.</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>Loop 2 complete: 8 of 8 stages. 1.2.1 (guard fix) is published (PR #2, merged 17 Dec). Published at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
+  <div class="card"><p>Loop 3: 7 of 8 stages. Shipped as PR #3 and compounded; publishing (your merge) is the one step left. 1.2.1 is live. Published at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
 
   <h2>Command guide</h2>
   <table>
