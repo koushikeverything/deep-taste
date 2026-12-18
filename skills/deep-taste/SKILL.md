@@ -155,7 +155,8 @@ Whole product: add `Screens:  34 snapped across 12 areas · coverage.md` under `
 values in the app digest, the ones that hold on most screens, not from one screen.
 
 - 3–6 rules, **one line each** (≤ 130 characters), each with a number.
-- Swaps may wrap: one indented line per swap, each ≤ 130 characters.
+- Swaps may wrap: one indented line per swap under `Swaps:`, each ≤ 130 characters (`check` holds
+  each line to that, as it does Rules).
 - A rule earns its place only if a capable model told "make it look like this" would get it
   wrong: an odd weight, a tracking value, a tint instead of a grey.
 - **No rule or Avoid line may forbid a measured value**: "Avoid radii above 13" while a 9999px
