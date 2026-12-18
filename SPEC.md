@@ -1,469 +1,303 @@
-# deep-taste: SPEC (loop 2: products done properly)
+# deep-taste: SPEC (loop 3: finish products)
 
-Loop 1's spec is archived at `docs/specs/2026-12-09-loop1-SPEC.md`. Its requirements stay in force
-as shipped behaviour; R-13 below keeps them true.
+Loop 2's spec is archived at `docs/specs/2026-12-14-loop2-SPEC.md`, and loop 1's at
+`docs/specs/2026-12-09-loop1-SPEC.md`. Their requirements stay in force as shipped behaviour
+(R-09 below keeps them true).
 
 ## Sources
 
-- **The benchmark** (2026-12-11, `~/Documents/deep-taste-bench/REPORT.md`, `tools/synthesis.json`): deep-taste
-  1.1.0 on 5 signed-in products (Vercel, Notion, GitHub, Figma, ClickUp), 15 key screens rebuilt
-  blind from the canvas. It traced 474 differences to a cause. Only 8 were never seen; 76% (84% of
-  high and medium) were measured and then left out of the canvas or written wrong. It proposed 8
-  fixes. Per-product evidence is in `<product>/judging/attribution.md` and `run-log.md`.
-- **The user's observations** (2026-12-14), settled at intake:
-  1. classify the link;
-  2. don't take over the screen: option 1, sign in visible, walk hidden;
-  3. read the docs to cover every module.
+- **The A-14 re-run on 1.2.0** (2026-12-17, `~/Documents/deep-taste-bench/A14-v120.md`): GitHub and
+  ClickUp, 3 blind rebuilds and a blind judge each. Overall judge scores were flat at 7.2–7.3:
+  gains in type, palette and icons were cancelled out by guessed surfaces and layout. Its
+  "recommended next loop" list is the core of this spec.
+- **The guard design for 1.2.1** (`docs/design/2026-12-17-guard-121.md`, "Check pass 2"): the
+  word-based loosening (U2–U4) failed two security reviews and was withdrawn. Four view-only
+  controls still ask.
+- **Loop 2's deferred walk issues** (the archived loop-2 spec, "Exclusions"): 11 single-product
+  run-log issues logged as loop-3 candidates.
+- **Probes made today** (`docs/leverage/2026-12-18-manifest.md`).
+- **The head-to-head with ibelick/skills** (`~/Documents/deep-taste-bench/github-ibelick/`): its
+  baseline (ibelick's extract + refine against deep-taste 1.2.0) feeds R-07; the final run
+  against the shipped loop 3 is A-10.
 
-## Settled decisions (2026-12-14)
+## Settled decisions (2026-12-18)
 
-- **Scope:** the 8 benchmark fixes, the 3 user asks, and the walk bugs that recurred in two or more
-  products' run logs.
-- **Deferred:** deep coverage of marketing websites, to a later loop.
-- **Screen:** sign in in a small visible Chrome window, then walk hidden with the same profile and
-  identical measurements. Never bring the window to the front. The agent's built-in browser is an
-  opt-in only.
-- **Fonts:** download a font only when its licence is open (OFL, Apache, MIT), from Fontsource.
-  Never copy a proprietary font.
+- **Scope:** products only. Websites move to loop 4.
+- **In scope:** icon artwork and logo, surfaces per region, a guard that asks less and decides by
+  structure, rendered-font scoring in the bench, the deferred walk issues still present, and the
+  gaps the ibelick baseline exposes.
+- **Benchmark:** GitHub, the three A-14 screens and briefs.
+  - ibelick's side runs its full pipeline: `extract-taste`, then one auto run of `refine-taste`
+    (the user: "ibelick uses two skills to do the job, extract and refine, so check it to be fair").
+  - It sees the two public screens measured signed out, plus the signed-in screenshots of all three
+    screens as images. That is the best its own instructions allow for an app.
+  - deep-taste's side is the shipped loop-3 version, not 1.2.0 (the user: "make the updates of
+    loop 3, ship it and then test").
 - **Close:** the loop stops at an open PR, and the user merges.
 
 ## Target class
 
 **agent-skill**, unchanged: `SKILL.md` plus Node scripts the agent runs.
 
-- There are no hooks, agents, commands or tools to expose, so nothing calls for a plugin, MCP server
-  or connector. This is the same reasoning as loop 1.
-- Portable tier (frontmatter `name` and `description` only), unless design finds a reason
-  otherwise.
+- Nothing in this loop needs hooks, agents, commands or tools exposed to the model, so a plugin or
+  MCP server would add surface with no requirement behind it.
+- Portable tier (frontmatter `name` and `description` only).
 
 ## Purpose and users
 
-Gives a coding agent working examples of a product's visual style. It is a canvas of values, rules
-and rebuilt elements, measured from what the browser renders, plus token files.
+Unchanged from loop 2: a canvas of a product's measured style for a coding agent to build from.
 
-- **Primary user:** the repo owner, building UIs in the style of a product they use.
+- **Primary user:** the repo owner.
 - **Secondary users:** people who install it from github.com/koushikeverything/deep-taste.
 
-Loop 2 makes a signed-in product capture faithful, complete and unobtrusive:
+Loop 3 closes the gaps that still make blind rebuilds of a product guess:
 
-- the canvas carries what was measured;
-- the walk covers every module the docs name;
-- the user can keep working while it runs.
+- the icons and the logo;
+- which surface each region of the screen sits on, in each theme;
+- approvals the walk asks for on controls that only change the view.
 
 ## Trigger moments
 
-Existing moments, all kept:
+All loop-2 moments are kept. New this loop, in the user's words:
 
-- "extract the taste of <url>", "capture this site's style", "study this app's design system"
-- "build this in the style of <product>", "make it look like <site>"
-- "cover the whole app / every page / logged in"
-- "use the canvas in taste/ to build …"
-- "capture the dark mode too", "get both themes"
-- "show me its focus states / pressed states / input styles"
-- "export the tokens", "give me tokens.json", "a Tailwind theme from the taste"
-
-New this loop:
-
-- "get the taste of Linear": a product name, or a marketing URL that may mean the app
-- "capture every module / screen of <product>", "cover the whole product from its help docs"
-- "do it in the background", "don't take over my screen", "I need to keep working while it runs"
-- "ship the fonts with the canvas", "use the product's real icons"
+- "use the product's real icons", "draw the icons the way they look", "the icons are wrong"
+- "the sidebar colour is wrong in dark mode", "get the surfaces of each region", "style each region
+  of the page"
+- "it keeps asking me to approve things that only open a menu"
 
 Not this skill:
 
 - cloning a site's layout and pages (`clone-it`);
 - Figma files and variables (Figma connector);
-- general Tailwind setup;
-- deep capture of a marketing website's pages (a later loop).
+- deep capture of a marketing website (loop 4).
 
 ## Requirements
 
-### R-01 Classify the link: marketing website or product (user ask 1)
+### R-01 Icon artwork in the canvas
 
-- `E classify <url>` and the start of `E open` sort a link as:
-  - `website`: a marketing or public page;
-  - `product-entry`: a login, signup or SSO page;
-  - `product`: a signed-in app screen or app host;
-  - `unknown`.
-- Signals come from the URL and the page:
-  - app host or path, such as `app.`, `/login`, `/signup`, `/dashboard`, `/workspace`;
-  - a password field;
-  - "Log in", "Sign up" or "Open app" links on a marketing page;
-  - a redirect from an app URL to a marketing host.
-- Each answer prints its evidence, and for a website also the product's sign-in or app URL found on
-  the page.
-- **SKILL.md:**
-  - When the link is a `website` with a product behind it, or `unknown`, ask the user in one line
-    before anything else: "That's <product>'s website. Do you want the website's look, or the
-    app's?"
-  - A product name with no URL resolves to the product's app URL, and the same question applies.
-  - The answer picks the path: website goes to step 1 (one screen); app goes to step 1W (whole
-    product).
-- When a signed-in visit to the root redirects to marketing, as Notion does, `E open` tries the
-  product's login or app URL and says so.
+Evidence: icons were the weakest judge dimension in every run, at 5.7–7.0. On 1.2.0, ClickUp's
+builders "drew every icon by guess" from Unicode stand-ins. ClickUp's view-tab icons are coloured
+tiles but were recorded as `#202020 · link`.
 
-### R-02 Don't take over the user's screen (user ask 2, option 1)
+- **Open sets** (`vendorable: true`, for example Octicons): every recurring icon a piece shows uses
+  the path drawn on screen, at the measured box, paint and colour. `coverage.md` carries the
+  licence line.
+- **Product-own icons** (`vendorable: false`): the canvas uses the nearest glyph from an
+  allow-listed open set, chosen by the icon's meaning, which comes from its symbol id, label or
+  accessible name (for example `cu3-icon-v4IaSidebarCalendar` → a calendar glyph). It is drawn at
+  the measured box, paint, stroke and colour, and `coverage.md` labels it "stand-in for <symbol>".
+- **Icon containers:** when an icon sits in a filled tile, badge or circle, the digest records the
+  container's fill, radius and box with the icon, and the piece draws both.
+- **No text glyphs as icons:** Unicode symbols and emoji standing in for an icon are forbidden in a
+  piece. `M check` fails on them.
+- **A recurring-icon piece:** the canvas has one `Icons · …` piece showing each icon the key
+  screens repeat (rail, tabs, row states, header), in its states and colours.
 
-- **Sign-in:** `E open` launches Chrome headless with the saved profile by default.
-  - If the page shows a login wall, it relaunches a small visible window: about 520×760, placed
-    away from the centre, with the same profile. Only then does it ask the user to sign in.
-  - When `E login` sees the wall gone, it closes the visible window and relaunches headless with
-    the same profile.
-- **Never steal focus:** no `Page.bringToFront`, and no new windows during the walk. Tabs are
-  created in the existing context.
-- **Identical measurements:** every snap, look and state call sets the viewport explicitly
-  (1440×900 at 1×, or 390×844 at 2× for phone), whatever the window size, headless or not.
-- **Fallback:** when headless is refused (a bot or challenge wall, or the sign-in lost under
-  headless), relaunch a headed window off to the side.
-  - It takes focus once at launch (manifest: degraded), and the run says so.
-  - It never spoofs the UA, never hides `navigator.webdriver`, and never attempts a challenge.
-- `E open … --show` keeps a visible window for anyone who wants to watch.
-- `E status <run>` says whether the run is headless or visible, and signed in or not.
-- **Opt-in built-in browser:** a SKILL.md section explains how to capture one screen's digest
-  through an agent's built-in browser. It runs `page/digest.js` through the browser's JS tool and
-  saves the JSON. It also states the limits: no forced states, the pane's viewport, scaled
-  screenshots.
+### R-02 The logo mark
 
-### R-03 Map every module from the docs, then cover it (user ask 3)
+Evidence: the 1.2.0 GitHub judge named the swapped logo "the biggest gap". The digest already
+flags the logo (`logo: true`) and keeps it out of what is copied into the canvas.
 
-- **`E docs <product-url|help-url> <run>`** builds `R/docs.json`, a list of articles, each with
-  title, URL, section or category, and source. It tries, in order:
-  1. `/llms.txt` on the product, docs and help hosts;
-  2. the Zendesk Help Center API (`/api/v2/help_center/<locale>/{sections,articles}.json`), paged;
-  3. sitemaps, with a locale filter (default `en`), keeping every article URL and a title derived
-     from its slug instead of collapsing articles into a single pattern (bench ClickUp #11).
-- **It seeds `R/map.md`:** one row per module (section or category), with its article count and
-  the paths the docs name. For example, "Settings → Members" is extracted from the top articles'
-  text, at most 40 fetched.
-- **`E docs <run> --search "<term>"`** finds articles by title and section during the walk. It is
-  for an unfamiliar screen, or for finding where a feature lives.
-- **`E coverage <run>`** compares `map.md` against `snaps.jsonl` and prints:
-  - modules visited, unvisited and skipped (with their reasons);
-  - coverage as a percentage of modules;
-  - the next unvisited modules in docs order.
-  - `E merge` prints the same summary.
-- **SKILL.md 1W.a** runs `E docs` before signing in, and walks module by module. The walk isn't
-  done until every map row is visited, marked "same as snap N", or skipped with a reason. The
-  summary reports coverage.
+- A product logo is a trademark, whatever the licence of the icon set it ships in. It is kept as
+  a reference-only file beside the canvas (`logo.svg`, git-ignored like `source.*`), never drawn
+  into a piece as the product's own mark.
+- The canvas records the logo's slot: box, colour per theme, and position in the header. The header
+  piece draws a neutral mark of the same size, shape class and colour, labelled as a stand-in.
+- `SKILL.md`'s "Building with a taste" says a build for the user's own use may place the
+  reference logo itself, and that the canvas never does.
 
-### R-04 Write the canvas from the measurements (fix 1)
+### R-03 Surfaces per region, per theme
 
-- **`M check` gains measured-versus-canvas checks**, run when the canvas folder holds an
-  `app-digest.json` or the run is given with `--run R`:
-  - Every ● value (border colour and width, radius, shadow, transition) must be used in a piece
-    or listed in the canvas header's `Dismissed:` line with a reason. A missing one is a warning
-    that names the value and its count.
-  - Any Rules or Avoid line that forbids a ● value is flagged (for example "Avoid radii above 13"
-    against ● 9999px, or "Avoid weights above 600" against a measured 700).
-  - The digest has real borders but the canvas draws edges only as `box-shadow` rings: flagged.
-  - A piece's (font-size, weight) pair that matches no type row: flagged.
-- **SKILL.md step 2:**
-  - Edges use the property the source uses.
-  - Rules may not contradict a measured value.
-  - The `:root` cap rises from 12 to 20 values per theme (bench Notion #15, ClickUp #15, Vercel
-    #12), and `check` warns above 20.
+Evidence: in GitHub dark, the 1.2.0 builders swapped the sidebar and canvas tones and made the
+header 12px too tall. ClickUp's board columns were tinted to full height, and its chips came out
+round. `elements.json` records `fill: null` on `main` (the colour is painted by an ancestor), so
+the colour a region actually shows is never written down.
 
-### R-05 A real dark pass (fix 2)
+- **The digest records regions:** the header, sidebars, main canvas, right rail, footer, and repeated
+  columns or lanes. For each: its box and height, the **effective painted background** (the first
+  painted ancestor, including `body` and `html`), the edges that separate it from its neighbours
+  (border side, width and colour, or none), and whether its fill spans the full height or ends
+  with its content. This is done per theme.
+- **`app-digest.md`** has a region table per theme.
+- **The canvas** carries region tokens (`--surface-header`, `--surface-sidebar`, `--surface-canvas`,
+  …) with a dark value for each. A `Layout · regions` piece shows the screen's regions at their
+  true proportions, with their surfaces and edges.
+- **`M check`** warns when a region token has no dark value, when two regions' measured surfaces
+  are swapped in a piece, and when a header or rail piece's height differs from the measurement
+  by more than 2px.
 
-- **`E merge` splits `app-digest.md`** into Light and Dark sections, each ranked within its own
-  theme. Theme-only values are listed in full, not cut at about 18 rows. Root variables are
-  resolved per theme.
-- **`E snap --theme dark` detects a no-op:** the page's computed colours equal those of the last
-  light snap of the same URL, or `prefers-color-scheme` changes nothing.
-  - It prints a loud warning and records `themeApplied: false`.
-  - Merge then doesn't report the snap as an emulated dark scheme seen.
-  - SKILL.md: ask the user before switching the product's own theme setting, and set it back
-    afterwards.
-- **`M check`:** when the canvas has a dark block, flag pieces with literal colours or shadows and
-  no dark override.
-- **`M tokens`:** export layered shadows as the DTCG shadow type (an array of shadow objects),
-  instead of skipping them (bench Notion #14, GitHub #10, Figma).
+### R-04 The guard asks less, deciding by structure
 
-### R-06 Tie values to the element they were measured on, at 1:1 (fix 3)
+Evidence: GitHub "Files changed" and "Close user navigation menu", and ClickUp "Goals" and
+"Close window", still ask. The label-based fix failed two security reviews (pass 2: P1-A, P2-B,
+P2-C, P3-D–F).
 
-- **`E snap` writes `elements.json`**: up to 40 visible interactive and landmark elements, each
-  with role, label, box, font (size, weight, line height, family stack), padding, radius, border,
-  fill, ink and shadow.
-- **SKILL.md steps 3–4:**
-  - A piece copies its size, type, radius and padding from the element it represents in
-    `elements.json`, not from a global role or an estimate.
-  - Layout pieces are drawn at the true 1440 width, with the measured fixed widths.
-  - `coverage.md` names the snap and element each piece came from.
+- A control passes without a code only on **structural** evidence, never on looser wording:
+  - **a close of the interface:** the control is the close control of an open `dialog`, `menu`,
+    `popover` or `[aria-modal]` container (its own button, or the button whose `aria-controls` or
+    `aria-expanded` points at that container), and the container itself holds no form to submit;
+  - **a tab or link:** an `<a href>` (any role) whose resolved URL is same-origin and passes
+    `goCheck`, with no script handler attributes, and which sits in a `tablist`, `nav`, or a
+    `menu` whose items are all links. Its label is not read at all;
+  - **anything else** keeps 1.2.1's rules.
+- Every refused row in the 1.2.1 tests stays refused, including the security lens's scenarios
+  (P1-A "Hide navigation" with `aria-expanded=true`, P2-B "Collapse sidebar" in a dialog, P2-C,
+  P3-D–F).
+- The check stage's security lens must pass. Per the jr rule, after two failed rounds the
+  question goes back to the user.
 
-### R-07 Measure and draw icons (fix 4)
+### R-05 The bench scores the rendered font
 
-- **The digest records icons:** for each inline SVG or icon-font glyph in view:
-  - box size, glyph extent, stroke width, filled versus stroked, and colour;
-  - its identity: a class such as `octicon-*` or `lucide-*`, a `data-icon` attribute, a symbol id.
-- `digest.md` summarises icon style per snap. `E merge` ranks icon styles across snaps.
-- **Canvas:**
-  - When the identity matches an allow-listed open-licensed set (Octicons MIT, Lucide ISC,
-    Heroicons MIT, Phosphor MIT, Tabler MIT, Feather MIT, Material Symbols Apache-2.0), use the
-    glyphs actually on screen, and put a licence note in `coverage.md`.
-  - Otherwise, draw the canvas's own glyphs at the measured size, stroke and fill style.
-  - The product's logo is kept as a reference-only image.
+- `~/Documents/deep-taste-bench/tools/compare.mjs` scores type family by the face that rendered,
+  by default, with the declared family kept as a second column. `rendered-family.py` is retired.
+- This is a local bench tool. It is never part of a release.
 
-### R-08 Cover the persistent shell (fix 5)
+### R-06 Loop 2's deferred walk issues
 
-- **`E merge` lists shell elements:** elements from `elements.json` present on most snaps, matched
-  by role, label and box (sidebar rows and footers, account rows, banners, badges, view bars).
-- **`M check`:** each shell element needs a piece or a `coverage.md` line with a reason. A missing
-  one is a warning.
+Re-verify each at design, and fix those still present:
 
-### R-09 Ship the fonts (fix 6; egress approved 2026-12-14)
+- `E key Escape` and menu closing (Figma #7);
+- submenu hover (Figma #8);
+- tree rows in `look` (Figma #9);
+- `E links` on canvas apps (Figma #10);
+- content colours in merge (Figma #11);
+- hashed icon labels (GitHub #8): this overlaps with R-01's naming;
+- inline link text in samples (GitHub #9);
+- the consent message (Figma #15);
+- header width for Swaps (Figma #17);
+- `look`/`snap` viewport text (Vercel #13);
+- waiting for SPA routes (Notion #10).
 
-- **`M fonts <taste-dir>`:** for each family the canvas uses:
-  - normalise the name (`GeistSans` becomes Geist; drop VF, Variable, Text and Display);
-  - look up its licence at `api.fontsource.org`;
-  - when it is OFL, Apache or MIT, download the variable woff2 (latin) from the Fontsource CDN into
-    `taste/<slug>/fonts/`;
-  - write a local `@font-face` in the canvas, then the licence file name.
-- Proprietary or unknown fonts are never downloaded. The canvas names the font plus an open
-  substitute, and says so.
-- System font stacks (`-apple-system`, `system-ui`, `ui-sans-serif`) need nothing.
-- SKILL.md step 5 runs `M fonts` before `M check`.
+### R-07 Gaps from the ibelick baseline
 
-### R-10 Consistent snaps and clean digests (fix 7)
+Baseline (2026-12-18, `~/Documents/deep-taste-bench/github-h2h/`): one blind judge saw the three
+candidates per screen, unlabelled and in random order; the key was kept outside the bench. Averages
+over the three screens and both themes:
 
-**Snaps**
+| side | palette | type | spacing | shape | components | icons | layout | overall | measured (rendered font) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| deep-taste 1.2.0 | 8.0 | 7.7 | 7.0 | 7.7 | 7.3 | 7.3 | 7.0 | 7.0 | 97 |
+| ibelick extract only | 7.8 | 6.3 | 7.3 | 7.7 | 6.7 | 7.0 | 7.7 | 6.7 | 84 |
+| ibelick extract + refine | 7.7 | 6.3 | 7.0 | 7.7 | 6.7 | 7.0 | 7.0 | 7.0 | 85 |
 
-- Every snap applies the viewport override, including `--still` and snaps with a dialog open. A
-  `--still` snap keeps the hover or open state by not scrolling, but the size still comes from the
-  override.
-- `snaps.jsonl` records viewport, device pixel ratio, still flag, theme requested and theme
-  applied.
-- Chrome launches with `--force-color-profile=srgb`, so PNGs are sRGB.
-- One file-name scheme: `desktop-N.png` always, and `screen.png` stays as an alias when there is a
-  single slice (bench all products #1).
+deep-taste wins on type (system font as rendered; ibelick loads Mona Sans), components, palette
+and icons. ibelick's raw canvas wins on spacing and layout: on the repository screen, the judge
+ranked ours last, because its tab bar was about 12px too tall and its About column about 24px too
+wide. ibelick's canvas has a `Layout` piece with measured column shares (74:22), and deep-taste has
+nothing like it. Every side missed the sidebar and canvas surfaces (light sidebar grey instead of
+white; dark sidebar and main swapped), the Languages bar, and centred table headers.
 
-**Digests**
+Gaps added to this loop:
 
-- Leave out visually hidden text: sr-only, clipped, zero-size or off-viewport.
-- Always keep the screen's largest text style, even past the 18-row cut.
-- Keep the whole font-family stack.
-- Convert `color(srgb …)` and other colour spaces to hex with alpha.
-- Strip transparent `0 0 0 0` shadow layers, and print whole shadow stacks.
-- Print pill radii as `9999px`, not `1.67772e+07px`.
-- Don't truncate transition property lists mid-word.
-- Label root variables that differ only under a media query (for example "reduced motion: 0s").
-- Count `::before` and `::after` colours, so underline tabs register.
+- **R-07a, region geometry:** this is folded into R-03. The `Layout · regions` piece carries the measured
+  column widths and shares and the header, tab-bar and rail heights, and `M check` holds pieces to
+  them (±2px).
+- **R-07b, key-screen components:** each distinct component on a key screen (for example a
+  language bar, or a rendered table with its alignment) gets a piece, or a `coverage.md` line with
+  a reason. `M check` warns when a component the digest saw on a key screen has neither.
 
-### R-11 Leave the product as it was found (fix 8)
+### R-08 Refine pass: dropped
 
-- **`E snap --phone`:**
-  - record the shell's main element boxes (sidebar and header) before the phone pass;
-  - after restoring 1440, compare them again;
-  - if the layout changed (for example the sidebar collapsed), print what changed and the control
-    that restores it;
-  - SKILL.md: ask the user before restoring.
-- **`E look`'s ⚠ guard:**
-  - Controls that only change the view (open and close sidebar, search, menu, more, expand,
-    collapse, tabs, filters that don't save, share dialogs that only open) are not flagged.
-  - Controls whose label or role signals a write (save, delete, send, create, invite, publish,
-    submit, archive, pay) stay flagged.
-  - The guard is the same for a click and its keyboard shortcut.
+The rule set at define was to adopt refine-taste's loop only if it gained a judged point or more. It
+gained 0.33 overall (6.67 → 7.0), and it lowered spacing and layout. ibelick's extraction-time
+measurements of region proportions are what beat us, and R-07a takes that over. The judged
+overall tie met the manifest's written flip condition, but the evidence puts the cause in region
+geometry, not in a refine loop, so the verdict stays hybrid with that slice added.
 
-### R-12 Walk bugs that recurred across products
+### R-09 Compatibility
 
-**`E states`**
-
-- Don't crash when an element has no transition (`Cannot read properties of null`). This happened
-  in Notion, Figma and ClickUp.
-- Keep `look`'s numbering valid across `states` calls by re-resolving the element by its stored
-  selector (Notion, Figma).
-- When the element itself shows no hover or press change, try its parent and its nearest
-  interactive ancestor, and report where the style sits (Vercel, Notion, Figma, ClickUp).
-
-**`E click`**
-
-- Report `no visible change` when neither the URL, the open layers nor the DOM size changed,
-  instead of claiming success (ClickUp #4, Figma #16).
-
-**`M check`**
-
-- Don't flag a content-cut-off on a piece whose 1:1 shot shows the content fitting (Figma #13,
-  ClickUp #14).
-- Don't flag a system font as unloaded (Notion #9).
-- Don't flag an inline SVG `xmlns` as a remote load (Notion #13).
-- Do warn on a remote font `<link>` (GitHub #7).
-
-**`--theme`**
-
-- `--theme` no longer doubles the snap name (Vercel #2).
-
-**SKILL.md: the signed-in source piece**
-
-- The signed-in source piece uses the sign-in page, or a screen with nothing private on it, and
-  says which (Notion #16, GitHub #11).
-
-### R-13 Compatibility
-
-- Loop 1's R-01 to R-07 stay true.
-- The CLI stays backward compatible: commands, arguments, output names and shapes. New behaviour
-  sits behind new commands, flags or files. The default switch to headless walking is the one
-  intended behaviour change, and `--show` restores the old window.
-- No runtime dependencies (Node built-ins and the CDP). The `canvas.js` contract is unchanged.
-  `pane-probes.js` is regenerated if DIGEST's text changes.
-- `SKILL.md` stays under 500 lines. Detail moves to a reference file inside the skill folder if
-  needed, with no `../` links.
-- New code has `node:test` tests on fixtures, without the network. The network-touching paths
-  (docs, fonts) are tested against local fixture servers or saved responses.
+- Loops 1 and 2 stay true (their R-IDs, A-IDs and the 1.2.1 guard rows).
+- The CLI stays backward compatible. New output sits in new keys and files.
+- No runtime dependencies. Icon data comes from the page itself, or from the allow-listed open sets
+  over the network permitted below.
+- `SKILL.md` stays under 500 lines.
+- New code has `node:test` tests on fixtures, without the network.
 
 ## Acceptance
 
-- **A-01 (R-01):** `E classify` on fixtures and on recorded real pages:
-  - The fixtures cover a marketing page with a "Log in" link, a login page with a password field,
-    an app page, and a marketing redirect.
-  - It returns `website`, `product-entry`, `product`, and `website`-with-app-URL respectively,
-    each with its evidence lines.
-- **A-02 (R-02):**
-  - On a fixture app behind a fake login wall, `E open` starts headless.
-  - It relaunches a visible window only for the wall.
-  - After a simulated sign-in, `E login` relaunches headless with the same profile.
-  - `grep bringToFront` finds no call in the skill.
-  - A snap taken headless and the same snap taken with `--show` give byte-identical `digest.json`
-    (timestamps ignored) and screenshots of the same size.
+- **A-01 (R-01):**
+  - On fixtures with Octicons, a symbol-sprite set with meaningful ids, hashed classes, and an icon
+    in a coloured tile, the digest records the name or meaning, paint, box and container.
+  - The canvas written from the 1.2.0 GitHub and ClickUp runs has an `Icons` piece with no Unicode
+    or emoji icon. `M check` fails on a planted `☰`.
+- **A-02 (R-02):** GitHub's `mark-github` is saved as `logo.svg`, git-ignored. No piece contains its
+  path. The header piece has a stand-in in the measured slot.
 - **A-03 (R-03):**
-  - With saved llms.txt, Zendesk and sitemap fixtures, `E docs` writes `docs.json`, with every
-    article titled and sectioned, and `map.md`, with one row per section.
-  - `--search` finds an article by a title word.
-  - `E coverage` on a run with 3 of 5 modules snapped reports 60% and lists the 2 unvisited
-    modules in docs order.
-- **A-04 (R-04):** A `canvas-bad` fixture is checked against an `app-digest.json` fixture.
-  - The fixture has a ● border, a ● 9999px radius used nowhere, an Avoid line forbidding a ● value,
-    edges drawn only as rings, and a piece at an unmeasured size and weight.
-  - `M check` reports each one by name. The matching `canvas-ok` fixture passes.
-- **A-05 (R-05):**
-  - Merge of a fixture run with light and dark snaps gives separate Light and Dark sections, with
-    every dark-only value listed.
-  - A dark snap of a page that ignores `prefers-color-scheme` prints the no-op warning and records
-    `themeApplied: false`.
-  - `M tokens` writes a layered shadow as a DTCG shadow array.
-- **A-06 (R-06):** On the states fixture, `elements.json` holds each control's box, font and
-  padding exactly as computed.
-- **A-07 (R-07):** On an icon fixture (one Lucide-class stroked SVG, one filled custom SVG, one
-  icon font), the digest records each icon's size, stroke, fill style and identity.
-- **A-08 (R-08):** Merge of a fixture run where a sidebar footer appears on 4 of 5 snaps lists it
-  as shell, and `M check` warns when no piece or `coverage.md` line names it.
-- **A-09 (R-09):** Against a local stand-in for Fontsource:
-  - an OFL family is downloaded and wired with a local `@font-face`;
-  - a proprietary family is not downloaded and its substitute note is written;
-  - `-apple-system` is skipped.
-- **A-10 (R-10):**
-  - `--still` and dialog snaps of the fixture are 1440×900 at 1×.
-  - `snaps.jsonl` carries viewport, DPR, still, theme requested and theme applied.
-  - The PNGs carry an sRGB profile, or none (no P3).
-  - The digest of a fixture with sr-only text, a `color(srgb …)` fill, transparent shadow layers,
-    a 9999px radius, a long transition list, a `::after` underline and a 3-family font stack
-    reports each one correctly.
-- **A-11 (R-11):**
-  - On a fixture whose sidebar collapses under 768px and stays collapsed (via localStorage), the
-    phone snap reports the change and names the restoring control.
-  - `E look` on a fixture toolbar flags only the write controls.
-- **A-12 (R-12):**
-  - `E states` on an element with no transition succeeds.
-  - Numbering survives two `states` calls.
-  - A parent-hover fixture reports the style on the parent.
-  - `E click` on a no-op control reports no visible change.
-  - The four `check` false-positive fixtures pass.
-  - The remote font link warns.
-- **A-13 (R-13):**
-  - `npm test` is green.
-  - `tsc --noEmit` is green.
-  - `claude plugin validate`-equivalent structural checks from loop 1 are green.
-  - Every pre-existing usage line is unchanged apart from new optional flags.
-  - SKILL.md is under 500 lines.
-  - There are no runtime dependencies.
-- **A-14 (whole loop, at check):** Re-run the benchmark protocol on two products whose sign-ins
-  are saved (GitHub, and ClickUp light).
-  - The user's front app never changes during the walk.
-  - Coverage is reported.
-  - The measured composite is at least loop 1's (GitHub 90, ClickUp 77).
-  - The blind judge's iconography score rises on at least one of the two.
+  - On a fixture whose `main` is transparent over a painted `body`, the region table gives `body`'s
+    colour.
+  - On GitHub dark (the saved 1.2.0 snaps, re-measured), the sidebar and canvas surfaces differ
+    and match the originals' pixels within ΔE 2.
+  - `M check` flags a planted swap and a header 12px off.
+- **A-04 (R-04):**
+  - The four named controls pass on recorded DOM fixtures.
+  - Every 1.2.1 refused row still refuses.
+  - The check-stage security lens reports no P0 or P1.
+- **A-05 (R-05):** compare.mjs on the 1.2.0 GitHub run scores type by rendered face: 97, ±1.
+- **A-06 (R-06):** each issue still present has a fixture test that failed before the fix.
+- **A-08 (R-07b):** on the 1.2.0 GitHub run, `M check` warns about the missing Languages bar and
+  README table pieces, and is silent once they exist or are dismissed in `coverage.md`.
+- **A-07 (R-09):** the full suite passes; `tsc` is clean; `SKILL.md` is under 500 lines.
+- **A-10 (benchmark, after ship):**
+  - The shipped loop-3 deep-taste and ibelick's extract + refine are run on the same 3 GitHub
+    screens and briefs: blind rebuilds, one blind judge seeing both sides unlabelled and in random
+    order, compare.mjs, and attribution.
+  - **Pass:** deep-taste's overall judge score is above ibelick's refined canvas; its iconography
+    and surface/layout scores are each at least 8.0; and no dimension is below ibelick's by more
+    than 0.5. Every dimension where it loses is written up with its cause.
 
 ## Failure and edge behaviour
 
-- **F-01:** No docs found (no llms.txt, no help centre, no sitemap). `E docs` says so, and the map
-  is built from the app's navigation as before. This isn't an error.
-- **F-02:** A help centre in many locales. Default to `en`; `--locale` picks another.
-- **F-03:** Headless is refused or loses the sign-in. Fall back to a headed window and say it takes
-  focus once at launch. Never evade a bot check.
-- **F-04:** The sign-in needs a second factor or SSO in another app. The visible window stays until
-  `E login` sees the product. The timeout message says where the user is.
-- **F-05:** `classify` is unsure (`unknown`). Always ask the user. Never guess the app.
-- **F-06:** Fontsource is unreachable or the family is unknown. No download. Note the font and a
-  substitute; the canvas still builds.
-- **F-07:** An icon set's identity is ambiguous. Treat it as not open-licensed and draw our own
-  glyphs.
-- **F-08:** The phone pass changed the layout and the restoring control is flagged as a write.
-  Report it and ask the user. Never click it unasked.
-- **F-09:** A dark no-op on an app with an account theme setting. Never switch the user's theme
-  without a yes, and set it back after.
-- **F-10:** Typing, clicking and the read-only rules of loop 1 (F-06) still hold. Never Enter,
-  never a password, payment or code field.
+- **F-01:** an icon with no name, symbol or label (a hashed class only). Matching by outline is out of scope, so it is drawn as a measured box with
+  the right paint and listed in `coverage.md` as "unnamed icon, size only".
+- **F-02:** no allow-listed open set is reachable (offline). Stand-ins fall back to drawn
+  primitives, and the canvas says so. The walk never fails for it.
+- **F-03:** the logo is an `<img>` or a CSS background, not inline SVG. Save the reference file
+  as-is; the slot is still recorded.
+- **F-04:** a region has no landmark role (div soup). Find it by geometry: a full-height block at the
+  left or right edge is a sidebar, and a full-width block at the top is a header. Label it as
+  inferred.
+- **F-05:** the structural guard cannot decide. It falls back to 1.2.1's refusal, never to a pass.
 
 ## Exclusions (this loop)
 
-- Deep coverage of marketing websites (the user's later phase).
-- Full measuring parity in the agent's built-in browser. It is an opt-in, single-screen digest.
+- Marketing websites (loop 4).
+- Copying a product's own icon artwork that is not openly licensed, and drawing any logo into a
+  piece.
+- Matching icons by outline shape (image similarity).
 - Spoofing user agents, hiding automation flags, or solving challenges.
-- Copying proprietary fonts or icon sets.
-- The loop 1 plan's still-deferred tasks: lint-build, web components, contrast, OKLab beyond its
-  current use, limits as flags, eval harness changes, changelog.
-- The single-product run-log issues not in R-12:
-  - `E key Escape` and menu closing (Figma #7);
-  - submenu hover (Figma #8);
-  - tree rows in `look` (Figma #9);
-  - `E links` on canvas apps (Figma #10);
-  - content colours in merge (Figma #11);
-  - hashed icon labels (GitHub #8);
-  - inline link text in samples (GitHub #9);
-  - the consent message (Figma #15);
-  - header width for Swaps (Figma #17);
-  - `look`/`snap` viewport text (Vercel #13);
-  - waiting for SPA routes (Notion #10).
-  These are logged as candidates for loop 3.
+- Loop 1's still-deferred plan tasks (lint-build, web components, contrast, OKLab, limits as
+  flags, eval harness changes, changelog).
 
 ## Leverage verdict
 
-**hybrid.** See [docs/leverage/2026-12-14-manifest.md](docs/leverage/2026-12-14-manifest.md).
+**hybrid.** See [docs/leverage/2026-12-18-manifest.md](docs/leverage/2026-12-18-manifest.md).
 
-**Leverage:**
-
-- Chrome `--headless=new` with the saved profile: probed signed in on all 5 bench products (R-02).
-- `/llms.txt` (4 of 6 hosts) and the Zendesk Help Center API (ClickUp 1211 articles, Figma 153
-  sections) as the docs source (R-03).
-- Fontsource for licence and files (R-09).
-- Allow-listed open icon sets (R-07).
-
-**Build:** the deep-taste logic for every R-ID. No registry server or installed skill captures a
-signed-in product's taste.
-
-**Degraded, designed around:**
-
-- A headed window takes focus once at launch.
-- The built-in browser lacks forced states and exact viewports, so it is opt-in only.
+- **Leverage:**
+  - `@primer/octicons` (MIT, 410 icons) and `lucide-static` (ISC), from jsdelivr, for open glyphs
+    and stand-ins (R-01);
+  - the page's own inline SVG paths for vendorable sets;
+  - the 1.2.0 bench runs as fixtures.
+- **Build:** the deep-taste logic for every R-ID.
+- **The contender:** ibelick's `extract-taste` + `refine-taste`, the upstream deep-taste was forked
+  from. It cannot sign in, has no app walk, no dark pass, no icon or region capture, and its
+  instructions forbid using the source's icons. Baseline: tied on the judged overall (7.0), behind on
+  measured (85 vs 97), ahead on spacing and layout. R-07a takes that slice over.
+- **What would flip it:** the baseline shows extract + refine matching or beating deep-taste 1.2.0
+  overall on GitHub. Then loop 3 would adopt its refine loop first, before the capture work.
 
 ## Permissions, network, secrets
 
+Loop 2's table stands. New this loop:
+
 | Need | Why (R-ID) | Scope |
 | --- | --- | --- |
-| Launch Chrome headless with deep-taste's saved profile (`~/.cache/deep-taste/profiles/<host>`) | R-02 | Existing profile dirs only. `--remote-debugging-address=127.0.0.1`. No extensions |
-| A small visible Chrome window for sign-in, and a headed fallback | R-02 | Same profile. Shown only for a login wall or a refused headless run |
-| Fetch the product URL the user gives, and pages reached by walking it | R-01, R-03 (existing) | Read-only, as loop 1 |
-| Fetch `/llms.txt`, the Zendesk Help Center API and sitemaps on the product's own docs and help hosts | R-03 | GET only, public endpoints. At most 40 article fetches per `E docs` run |
-| Fetch `api.fontsource.org` and `cdn.jsdelivr.net/fontsource/…` | R-09 | GET only. Licence lookup and open-licence woff2. User approved 2026-12-14 |
-| Keyboard and mouse input in the product | R-06, R-11, R-12 (existing) | As loop 1. Never Enter, passwords, payments or codes. ⚠ controls need the user's yes |
-| Write files to the run dir and the taste dir | all | Only the paths the CLI is given |
-| Dev-only `typescript`, `tailwindcss` | A-13 | Repo-root devDependencies only |
+| Fetch `cdn.jsdelivr.net/npm/@primer/octicons@<pinned>/…` and `…/lucide-static@<pinned>/icons/<name>.svg` | R-01 | GET only, pinned versions, allow-listed packages, only the glyphs a canvas uses. User approved 2026-12-18: "Yes, open sets only" |
+| Read the logo's inline SVG and save it beside the canvas | R-02 | Reference only, git-ignored, never inside a piece |
+| Read computed styles of ancestors for regions | R-03 | In-page, read-only, as the existing digest |
 
-No secrets. Sign-ins stay in the local Chrome profile and are never read, copied or printed by
-the skill.
+No secrets. Sign-ins stay in the local Chrome profile.
 
 ## Publish channel
 
-The user's GitHub repo, github.com/koushikeverything/deep-taste.
-
-- The loop stops at an open PR from branch `loop2`.
-- Merging, tagging and the install symlink refresh are the user's acts.
-- Version 1.2.0.
+The user's GitHub repo, through a curated `release-1.3.0` branch from `origin/main`, with only the
+release paths. The loop stops at an open PR; merging is the user's act.

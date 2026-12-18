@@ -1,6 +1,6 @@
 target: agent-skill
 ecosystem: claude
-state: published
+state: defined
 artifact_paths:
   root: skills/deep-taste
 docs_root: docs
