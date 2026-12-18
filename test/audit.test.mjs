@@ -99,7 +99,7 @@ test('A-04: without a digest the audit is skipped in one line that says how to t
 test('A-04: --run on a folder with no app-digest.json stops with what to run first', () => {
   const r = m(['check', canvas('canvas-audit-ok'), tmp(), '--run', tmp()])
   assert.equal(r.code, 1) // A-04: never a silent pass without the measurements asked for
-  assert.match(r.err, /No app-digest\.json in .*Run `merge .*` first/) // F-12: no E shorthand in messages
+  assert.match(r.err, /No app-digest\.json in .*Run `node explore\.mjs merge .*` first/) // F-12: no E shorthand in messages; check DX-P1-1: the binary named
 })
 
 test('R-04: the header parser reads Dismissed:, and the audit honours it', async () => {
@@ -331,8 +331,29 @@ test('R-01: an icon file in icons.json needs a coverage.md licence line', async 
     'Icon icons/octicons-repo.svg (page, MIT) has no licence line in coverage.md: add “icons/octicons-repo.svg · MIT”.',
     'Icon icons/sidebar-calendar.svg (lucide, ISC (lucide-static 1.94.0)) has no licence line in coverage.md: add “icons/sidebar-calendar.svg · ISC (lucide-static 1.94.0) · stand-in for sidebar calendar”.',
   ]) // a file with no line warns; a size-only icon has no file to license
-  assert.deepEqual(iconLicences(icons, '- octicons-repo.svg · MIT (@primer/octicons)\n- sidebar calendar: icons/sidebar-calendar.svg, Lucide, ISC, stand-in for sidebar calendar\n'), [])
+  assert.deepEqual(iconLicences(icons, '- octicons-repo.svg · MIT (@primer/octicons)\n- sidebar calendar: icons/sidebar-calendar.svg · Lucide, ISC, stand-in for sidebar calendar\n'), [])
   assert.equal(iconLicences(icons, '- octicons-repo.svg · drawn in Icons\n- sidebar-calendar.svg · ISC\n').length, 1) // naming the file without its licence is not a licence line
+})
+
+test('check DX-P3-2: the licence is a whole word after the " · " separator; "submit" is not MIT', async () => {
+  const { iconLicences } = await lib()
+  const icons = { icons: [{ key: 'octicons:repo', file: 'icons/octicons-repo.svg', source: 'page', licence: 'MIT' }] }
+  assert.equal(iconLicences(icons, '- octicons-repo.svg · submit button glyph\n').length, 1) // check DX-P3-2: a substring is not the licence
+  assert.equal(iconLicences(icons, '- octicons-repo.svg (MIT) drawn in Icons\n').length, 1) // check DX-P3-2: not after the separator
+  assert.equal(iconLicences(icons, '- octicons-repo.svg · MIT\n').length, 0) // check DX-P3-2
+  assert.equal(iconLicences(icons, '- octicons-repo.svg · page markup · MIT.\n').length, 0)
+  const apache = { icons: [{ key: 'material-symbols:home', file: 'icons/home.svg', source: 'page', licence: 'Apache-2.0' }] }
+  assert.equal(iconLicences(apache, '- home.svg · Apache-2.0 (Google)\n').length, 0)
+  assert.equal(iconLicences(apache, '- home.svg · Apache-2.01\n').length, 1)
+})
+
+test('check DX-P2-4: an offline icons.json without an "icons · offline" coverage line warns', async () => {
+  const { canvasChecks } = await lib()
+  const icons = { offline: true, icons: [{ key: 'octicons:repo', file: null, source: 'none', licence: null }, { key: 'bell', file: null, source: 'none', licence: null }] }
+  const html = '<html><head></head><body></body></html>'
+  assert.deepEqual(canvasChecks({ html, dir: '.', icons, coverage: '' }).warnings, ['icons/icons.json was written offline (jsdelivr unreachable): 2 icons are size-only boxes. Add “icons · offline: 2 size only” to coverage.md, or run `node measure.mjs icons <taste/slug> --run <R>` again online.']) // check DX-P2-4
+  assert.deepEqual(canvasChecks({ html, dir: '.', icons, coverage: '- icons · offline: 2 size only\n' }).warnings, []) // check DX-P2-4: silent once said
+  assert.deepEqual(canvasChecks({ html, dir: '.', icons: { ...icons, offline: undefined }, coverage: '' }).warnings, [])
 })
 
 test('R-03: --taste-surface-* values are outside the :root cap of 20', async () => {
@@ -345,7 +366,7 @@ test('R-03: --taste-surface-* values are outside the :root cap of 20', async () 
 test('R-03 / R-07a: measuredSizes gives page/check.js each region and the header tab bar', async () => {
   const { measuredSizes } = await import(pathToFileURL(join(SKILL, 'lib', 'check.mjs')).href)
   const d = { regions: REGIONS, bars: { light: [{ kind: 'nav', in: 'header', height: 40, width: 300 }, { kind: 'tablist', in: 'header', height: 48, width: 680 }], dark: [] } }
-  assert.deepEqual(measuredSizes(d), { header: { w: 700, h: 64 }, sidebar: { w: 200, h: 384 }, canvas: { w: 500, h: 384 }, tabbar: { w: 680, h: 48 } })
+  assert.deepEqual(measuredSizes(d), { header: { w: 700, h: 64 }, sidebar: { w: 200, h: 384 }, canvas: { w: 500, h: 384 }, tabbar: { w: 680, h: 48 }, navbar: { w: 0, h: 40 } }) // check DX-P3: the header nav row as navbar, height only
   assert.deepEqual(measuredSizes({ regions: { light: [], dark: [] }, bars: { light: [], dark: [] } }), {})
 })
 
@@ -414,4 +435,21 @@ test('A-03 / A-08 via M check --run: a swap, a header 12px off and missing compo
   assert.equal(ok.code, 0, ok.out + ok.err)
   const w2 = warnings(ok.out)
   assert.ok(!w2.some((x) => /swapped|data-region|^Component |--taste-surface/.test(x)), w2.join('\n')) // A-03 / A-08: silent once right
+})
+
+test('check DX-P3 via M check --run: an unknown data-region name warns with the measured names; navbar is held to the nav row\'s height', { skip: needsChrome }, () => {
+  const R = run((d) => ({ ...d, regions: REGIONS, bars: { light: [{ kind: 'nav', label: 'Global', in: 'header', height: 40, width: 300 }, { kind: 'tablist', label: 'Tabs', in: 'header', height: 48, width: 680 }], dark: [] }, components: [] }))
+  const dir = canvasWith(`
+<template id="bars" data-name="Layout · nav row" data-w="700" data-h="140">
+  <style>
+    :host { display: block; background: var(--taste-ground); }
+    .n { height: 52px; width: 333px; } .t { height: 40px; }
+  </style>
+  <div class="n" data-region="navbar"></div><div class="t" data-region="topbar"></div>
+</template>`, withSurfaces({ ...RIGHT_L, canvas: '#ffffff' }, RIGHT_D))
+  const r = m(['check', join(dir, 'index.html'), tmp(), '--run', R])
+  assert.equal(r.code, 0, r.out + r.err)
+  const w = warnings(r.out)
+  assert.ok(w.includes('bars: unknown region name "topbar": use one of header, sidebar, canvas, tabbar, navbar.'), w.join('\n')) // check DX-P3: not skipped silently
+  assert.ok(w.includes('bars: [data-region=navbar] is 333×52, measured 40px tall (height +12px): draw it at the measured size, ±2px.'), w.join('\n')) // check DX-P3: height only, the width is free
 })

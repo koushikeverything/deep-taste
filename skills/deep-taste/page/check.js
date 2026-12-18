@@ -118,14 +118,21 @@
       }
       if (bottom > fr.bottom + 2 * scale) warnings.push(id + ': content is taller than data-h=' + tpl.dataset.h + ' and is cut off.')
     }
-    // a [data-region=<name>] drawn more than 2px off its measured size (layout size, before any scaling)
+    // a [data-region=<name>] drawn more than 2px off its measured size (layout size, before any scaling);
+    // navbar (a nav row under Bars) is held by its height only. A name nothing was measured under warns
+    // with the names there are (check DX-P3), instead of being skipped silently.
     if (measured) for (const el of root.querySelectorAll('[data-region]')) {
       const name = (el.getAttribute('data-region') || '').toLowerCase(), want = measured[name === 'tablist' ? 'tabbar' : name]
-      if (!want || !(el instanceof HTMLElement)) continue
+      if (!want) {
+        const names = Object.keys(measured)
+        if (names.length) warnings.push(id + ': unknown region name "' + name.slice(0, 30) + '": use one of ' + names.join(', ') + '.')
+        continue
+      }
+      if (!(el instanceof HTMLElement)) continue
       const w = el.offsetWidth, h = el.offsetHeight, off = []
       if (want.w && Math.abs(w - want.w) > 2) off.push('width ' + (w > want.w ? '+' : '') + (w - want.w) + 'px')
       if (want.h && Math.abs(h - want.h) > 2) off.push('height ' + (h > want.h ? '+' : '') + (h - want.h) + 'px')
-      if (off.length) warnings.push(id + ': [data-region=' + name + '] is ' + w + '×' + h + ', measured ' + want.w + '×' + want.h + ' (' + off.join(', ') + '): draw it at the measured size, ±2px.')
+      if (off.length) warnings.push(id + ': [data-region=' + name + '] is ' + w + '×' + h + ', measured ' + (want.w ? want.w + '×' + want.h : want.h + 'px tall') + ' (' + off.join(', ') + '): draw it at the measured size, ±2px.')
     }
     if (/transition|animation|@keyframes/.test(src) && !/prefers-reduced-motion/.test(src) && !quietMotion(src)) problems.push(id + ': has motion but no prefers-reduced-motion rule.')
     if (/<(button|a |input|select|textarea)/.test(src) && !/:focus-visible/.test(src)) problems.push(id + ': interactive but no :focus-visible style.')

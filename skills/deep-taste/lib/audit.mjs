@@ -664,7 +664,7 @@ export function logoInPiece(html, logoSvg) {
 
 /**
  * R-01 (loop 3 U7): every icon file icons.json lists needs a licence line in coverage.md, naming the
- * file (or its key) and the licence.
+ * file (or its key) and, after a " · ", the licence as a whole word ("submit" is not MIT).
  * @param {any} icons icons/icons.json, parsed @param {string} coverage @returns {string[]}
  */
 export function iconLicences(icons, coverage) {
@@ -674,7 +674,9 @@ export function iconLicences(icons, coverage) {
   for (const r of rows) {
     const file = r.file.split('/').pop().toLowerCase(), key = typeof r.key === 'string' ? r.key.toLowerCase() : null
     const lic = typeof r.licence === 'string' && r.licence.trim() ? r.licence.trim().split(/\s+/)[0].toLowerCase() : null
-    const ok = lines.some((l) => (l.includes(file) || (key && l.includes(key))) && (lic ? l.includes(lic) : /\blicen[cs]e\b/.test(l)))
+    const word = lic ? new RegExp(`(?:^|[^a-z0-9.-])${lic.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9-]|\\.[a-z0-9])`) : /\blicen[cs]e\b/
+    // check DX-P3-2: the licence after the " · " separator, as a whole word
+    const ok = lines.some((l) => { const at = l.indexOf(' · '); return at >= 0 && (l.includes(file) || (key && l.includes(key))) && word.test(l.slice(at + 3)) })
     if (!ok) out.push(`Icon ${r.file} (${r.source ?? '?'}${r.licence ? ', ' + r.licence : ''}) has no licence line in coverage.md: add “${r.file} · ${r.licence ?? 'licence: <which>'}${r.standInFor ? ` · stand-in for ${r.standInFor}` : ''}”.`)
   }
   return out
@@ -690,6 +692,11 @@ export function canvasChecks({ html, dir, logoSvg = null, icons = null, coverage
   const warnings = []
   const problems = [...textGlyphs(html), ...logoInPiece(html, logoSvg)]
   if (icons) warnings.push(...iconLicences(icons, coverage))
+  // check DX-P2-4: an offline icons run drew size-only boxes; coverage.md says so
+  if (icons?.offline === true && !/icons · offline/i.test(coverage)) {
+    const n = Array.isArray(icons.icons) ? icons.icons.filter((r) => r && r.source === 'none').length : 0
+    warnings.push(`icons/icons.json was written offline (jsdelivr unreachable): ${n} icon${n === 1 ? ' is a' : 's are'} size-only box${n === 1 ? '' : 'es'}. Add “icons · offline: ${n} size only” to coverage.md, or run \`node measure.mjs icons <taste/slug> --run <R>\` again online.`)
+  }
   // C8: a Dismissed: entry check cannot read is silently ignored otherwise
   for (const v of parseHeader(html).unread) warnings.push(`Dismissed: entry “${cut(v, 60)}” has no reason, so it is not read: write \`<value>: <reason>\`, entries separated by \`;\`.`)
   const h = stripComments(html)
