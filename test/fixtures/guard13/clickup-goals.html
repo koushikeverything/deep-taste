@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>guard13 clickup goals · w 0 · v 0</title>
+<style>[role=menu] { display: block; position: absolute; left: 56px; top: 120px; width: 260px; border: 1px solid #ccc; } .item__button, .pin, .cu-simple-bar__customize-btn { display: block; }</style></head>
+<!--
+  Loop 3 U8a. RECORDED 2026-12-18, read-only, headless, with the user's saved ClickUp sign-in (no login,
+  no code): look, a click on the view-only rail button "More" (it opens the menu on mousedown; the guard
+  reported "Partly pressed"), look, then the outerHTML of the menu that holds "Goals".
+  Recorded shape: "Goals" is a <button role="menuitem" cumousedownrouterlink> with NO href; ClickUp's
+  router navigates on mousedown. The menu also holds "Pin/Unpin <x> to/from sidebar" menuitem buttons
+  (writes) and "Customize navigation". U8's linkMenu needs an <a href role=menuitem> in a menu of only
+  such links, so "Goals" has no structural evidence and keeps 1.2.1's refusal.
+  Scrubbed (T6): Angular _ngcontent/_nghost attributes, the menu's absolute position and the icon path
+  data are dropped; no workspace, user or list name was inside the menu.
+-->
+<body class="cu-os-mac cu-black cu-global-actions-bar-visible">
+<div class="cdk-overlay-container"><div dir="ltr"><div id="cdk-overlay-0" class="cdk-overlay-pane">
+<div role="menu" class="cu-simple-bar__apps-menu cu-dropdown__menu cu-hidden-print cu-dropdown__menu_left cu-dropdown_open cu-dropdown_open-from-toggle" id="cu-simple-bar-more-menu-0" aria-labelledby="cu-simple-bar-more-0" data-placement="right-end"><cu-more-menu data-test="sidebar-more-menu__container"><div role="none" class="item" data-sidebar-item-id="home-spaces" data-test="sidebar-more-menu__item-unpinned"><button role="menuitem" cumousedownrouterlink="" class="item__button" tabindex="0"><cu-more-menu-item><div class="item" data-cu-tooltip-host=""><div class="home-spaces item__icon"><cu3-icon class="cu3-icon icon" aria-hidden="true"><svg></svg></cu3-icon></div><span cu3label="" class="item__title"> Spaces </span></div></cu-more-menu-item></button><button role="menuitem" class="pin add" data-test="sidebar-more-menu__item__pin-button" aria-label="Pin Spaces to sidebar"><cu3-icon class="cu3-icon pin-icon" aria-hidden="true"><svg></svg></cu3-icon></button></div><div role="none" class="item" data-sidebar-item-id="clips" data-test="sidebar-more-menu__item-pinned"><button role="menuitem" cumousedownrouterlink="" class="item__button" tabindex="0"><cu-more-menu-item><div class="item"><div class="clips item__icon"><cu3-icon class="cu3-icon icon" aria-hidden="true"><svg></svg></cu3-icon></div><span cu3label="" class="item__title"> Clips </span></div></cu-more-menu-item></button><button role="menuitem" class="pin remove" data-test="sidebar-more-menu__item__unpin-button" aria-label="Unpin Clips from sidebar"><cu3-icon class="cu3-icon pin-icon" aria-hidden="true"><svg></svg></cu3-icon></button></div><div role="none" class="item" data-sidebar-item-id="goals" data-test="sidebar-more-menu__item-pinned"><button role="menuitem" cumousedownrouterlink="" class="item__button" tabindex="0" id="goals"><cu-more-menu-item><div class="item"><div class="goals item__icon"><cu3-icon class="cu3-icon icon" aria-hidden="true"><svg></svg></cu3-icon></div><span cu3label="" class="item__title"> Goals </span></div></cu-more-menu-item></button><button role="menuitem" class="pin remove" data-test="sidebar-more-menu__item__unpin-button" aria-label="Unpin Goals from sidebar"><cu3-icon class="cu3-icon pin-icon" aria-hidden="true"><svg></svg></cu3-icon></button></div><div role="none" data-test="sidebar-more-menu__app-center" class="item"><button role="menuitem" class="item__button"><span class="item__icon"></span><span cu3label="" class="item__title">Apps</span></button></div></cu-more-menu><button role="menuitem" class="cu-simple-bar__customize-btn"><span cu3label="" data-test="sidebar-more-menu__customize-button" class="cu-simple-bar__customize-btn-label">Customize navigation</span></button></div>
+</div></div></div>
+<button cu3button="" cudropdowntoggle="" aria-haspopup="menu" data-test="simple-bar__more" class="cu-simple-bar__item cu-simple-bar__item_more cu-dropdown__toggle" id="cu-simple-bar-more-0" aria-controls="cu-simple-bar-more-menu-0" aria-expanded="true" tabindex="0" role="button" aria-label="More"></button>
+</body>
+</html>

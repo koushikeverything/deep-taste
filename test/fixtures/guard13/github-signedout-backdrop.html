@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>guard13 github close nav signed out · w 0 · v 0</title>
+<style>.backdrop__rMNFxs { display: block; width: 120px; height: 32px; }</style></head>
+<!--
+  Loop 3 U8a. RECORDED 2026-12-18, read-only, headless, signed out, from the same public pull request page.
+  Signed out there is NO user navigation drawer and no "Close user navigation menu" (that control exists
+  only signed in; see github-usernav-toggle.html). What exists signed out is the marketing header's
+  "Close navigation menu": a backdrop <button> directly in <header role="banner">, display:none at 1440px
+  (it shows only behind the narrow-width menu). The fixture shows it, as when that menu is open.
+  It is not inside a dialog, menu or popover and names no layer: no structural evidence.
+  Scrubbed (T6): nothing account-specific was in it; the header's bar contents are left out.
+-->
+<body>
+<div class="position-relative header-wrapper js-header-wrapper ">
+<react-partial partial-name="marketing-header" data-ssr="true" class="loaded">
+<div data-target="react-partial.reactRoot">
+<div data-color-mode="dark" data-light-theme="light" data-dark-theme="dark">
+<header class="root__q6pgdo HeaderMktg header-logged-out fullWidth__R5BAbe" role="banner" data-marketing-header="true">
+<h2 class="visuallyHidden__TIbnmb">Navigation Menu</h2>
+<button data-telemetry-action="global.marketing_header.close_menu" type="button" class="backdrop__rMNFxs" aria-label="Close navigation menu"></button>
+<div class="bar__cF4m1O"><button data-telemetry-action="global.marketing_header.toggle_menu" type="button" class="toggle__kPg75-" aria-label="Toggle navigation" aria-expanded="true">Menu</button></div>
+<div class="bottomBorder__38-D2c" aria-hidden="true"></div>
+</header></div></div></react-partial></div>
+<script>
+  for (const b of document.querySelectorAll('button')) b.addEventListener('click', () => { document.title = document.title.replace(/v (\d+)$/, (_, n) => 'v ' + (+n + 1)) })
+</script>
+</body>
+</html>

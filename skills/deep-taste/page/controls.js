@@ -211,9 +211,91 @@
     for (let t = w.nextNode(); t && out.join(' ').length < 600; t = w.nextNode()) if (!t.parentElement?.closest('button, a, [role=button], input, select, textarea, label')) out.push(t.textContent || '')
     return one(out.join(' '))
   }
+  // Loop 3 U8 (R-04, P6): three structural rules, tried before 1.2.1's. Each only adds passes: true when
+  // the structure proves the control view-only, else false, and 1.2.1's verdict stands unchanged (F-05:
+  // undecidable never passes). A label is never read to pass, only to refuse (a strong verb anywhere,
+  // 1.2.1 P2-2). aria-expanded=true alone is never evidence (pass 2 P1-A).
+  const openLayer = (e) => {
+    if (!e || e.closest('[hidden], [inert]')) return false
+    if (e.hasAttribute('popover') && !e.matches(':popover-open')) return false
+    if (e.tagName === 'DIALOG' && !e.open) return false
+    const r = e.getBoundingClientRect()
+    const cs = getComputedStyle(e)
+    return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none'
+  }
+  const isLinkEl = (e) => e.tagName === 'A' && e.hasAttribute('href')
+  // the link rule without the label check: same origin, http(s), no download, no SCRIPTED attribute, not
+  // checked or pressed, and (stricter than a plain link) another document: a fragment of this page only
+  // triggers a script, so it is no evidence of a view
+  const structuralLink = (el, label, base) => {
+    if (el.hasAttribute('download') || el.hasAttribute('aria-checked') || el.hasAttribute('aria-pressed')) return false
+    let u
+    try { u = new URL(el.getAttribute('href'), base) } catch { return false }
+    if (!/^https?:$/.test(u.protocol) || u.origin !== new URL(base).origin) return false
+    if ([...el.attributes].some((a) => SCRIPTED.test(a.name))) return false
+    if (u.href.replace(/#.*$/, '') === base.replace(/#.*$/, '')) return false
+    return !strong.test(label)
+  }
+  // structuralTab: an <a href role=tab> whose tablist holds only <a href> tabs
+  const structuralTab = (el, label, base) => {
+    if (!isLinkEl(el) || el.getAttribute('role') !== 'tab') return false
+    const list = el.parentElement?.closest('[role=tablist]')
+    if (!list || !openLayer(list)) return false
+    const tabs = [...list.querySelectorAll('[role=tab]')]
+    return tabs.includes(el) && tabs.every(isLinkEl) && structuralLink(el, label, base)
+  }
+  // linkMenu: an <a href role=menuitem> in an open role=menu whose items are all <a href role=menuitem>
+  // (any other control in it, a pin or a checkbox, breaks the evidence), in a menu that is not about a
+  // write by its own name or its opener's (1.2.1 P2-1)
+  const MENU_ITEM = '[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=button], [role=switch], [role=checkbox], [role=radio], button, input, select, textarea, [contenteditable]:not([contenteditable=false])'
+  const linkMenu = (el, label, base) => {
+    if (!isLinkEl(el) || el.getAttribute('role') !== 'menuitem') return false
+    const menu = el.parentElement?.closest('[role=menu]')
+    if (!menu || !openLayer(menu)) return false
+    const items = [...menu.querySelectorAll(MENU_ITEM)]
+    if (!items.includes(el) || !items.every((i) => isLinkEl(i) && i.getAttribute('role') === 'menuitem')) return false
+    const opener = menu.id ? document.querySelector(`[aria-controls~="${CSS.escape(menu.id)}"]`) : null
+    const name = (menu.getAttribute('aria-label') || '') + ' ' + (menu.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ') + ' ' + (opener ? shownLabel(opener) : '')
+    return !writeWord(one(name)) && structuralLink(el, label, base)
+  }
+  // a field in the layer that holds what the user typed or chose; a contenteditable with text counts
+  // (its text may be a draft, and that cannot be told apart)
+  const filled = (d) => {
+    for (const f of d.querySelectorAll('input, textarea, select, [contenteditable]:not([contenteditable=false])')) {
+      if (f.tagName === 'SELECT') { if ([...f.options].some((o) => o.selected !== o.defaultSelected)) return true }
+      else if (f.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(f.type)) { if (f.checked !== f.defaultChecked) return true }
+      else if (f.tagName === 'INPUT' && /^(hidden|submit|button|reset|image)$/i.test(f.type)) continue
+      else if (/^(INPUT|TEXTAREA)$/.test(f.tagName)) { if (f.value !== f.defaultValue) return true }
+      else if (one(f.textContent)) return true
+    }
+    return false
+  }
+  // structuralClose: a button inside an open layer d that names d, by id, as what it closes
+  const LAYER = 'dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [popover]'
+  const structuralClose = (el, label) => {
+    const role = el.getAttribute('role') || ''
+    if (!((el.tagName === 'BUTTON' && !role) || role === 'button')) return false
+    const d = el.parentElement?.closest(LAYER)
+    if (!d || !d.id || !openLayer(d)) return false
+    const id = d.id
+    const refs = (el.getAttribute('aria-controls') || '').split(/\s+/).includes(id)
+      || el.getAttribute('data-close-dialog-id') === id
+      || (el.getAttribute('commandfor') === id && /^(close|request-close|hide-popover)$/.test(el.getAttribute('command') || ''))
+      || (el.getAttribute('popovertarget') === id && el.getAttribute('popovertargetaction') === 'hide')
+    if (!refs) return false
+    if (el.form && (el.tagName !== 'BUTTON' || /^(submit|image)$/i.test(el.type))) return false // a submit control of a form
+    // its label may only refuse: past its close word, any write word ("Save", "Close and delete") does
+    if (strong.test(label) || writeWord(bare(label).replace(/\b(close|cancel|dismiss|hide|collapse|shut|exit)\b/gi, ' ')) || filled(d)) return false
+    const name = (d.getAttribute('aria-label') || '') + ' ' + (d.getAttribute('aria-labelledby') || '').split(/\s+/).map((x) => (x && document.getElementById(x)?.textContent) || '').join(' ')
+    return !writeWord(one(name)) && !writeWord(dialogText(d)) // U15b P2-3: not a dialog about a write
+  }
   const viewWhy = (el, label, base = location.href) => {
     const tag = el.tagName.toLowerCase()
     const role = el.getAttribute('role') || ''
+    if (structuralTab(el, label, base) || linkMenu(el, label, base) || structuralClose(el, label)) return '' // U8
+    // U8 (P6, found by its fixture): a link with a role (tab, menuitem) that a framework turns into a write
+    // was judged by its role's label rule only, so a neutral label passed it; now it is refused as a plain link is
+    if (tag === 'a' && el.hasAttribute('href') && role && [...el.attributes].some((a) => SCRIPTED.test(a.name))) return 'a link that a script handles (it may write)'
     if (tag === 'a' && el.hasAttribute('href') && !role) {
       if (el.hasAttribute('download')) return 'a download link'
       let u

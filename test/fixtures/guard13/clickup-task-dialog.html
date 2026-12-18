@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>guard13 clickup close window · w 0 · v 0</title>
+<style>.cu-task-view__inner { display: block; position: absolute; left: 64px; top: 40px; width: 900px; height: 500px; border: 1px solid #ccc; }</style></head>
+<!--
+  Loop 3 U8a. RECORDED 2026-12-18, read-only, headless, with the user's saved ClickUp sign-in (no login,
+  no code): look, a click on a view-only task link in a list, then the outerHTML of "Close window" and
+  the open tags of its ancestors up to the task dialog.
+  Recorded shape: the button is inside <div role="dialog" aria-labelledby aria-label> (the task view),
+  which has NO id; the button has aria-label="Close window", aria-keyshortcuts="Escape" and no
+  aria-controls, data-close-dialog-id, commandfor or popovertarget. The dialog also holds 4 forms and 12
+  fields (comment box, description). U8's structuralClose needs the button to name the layer by id, so
+  "Close window" has no structural evidence and keeps 1.2.1's refusal.
+  Scrubbed (T6): the task name, task id, title id, workspace id, Angular attributes and the dialog's
+  contents (task data, comments) are dropped; one empty form stands for the dialog's forms.
+-->
+<body class="cu-os-mac cu-black cu-global-actions-bar-visible task-modal-open task-view_fullscreen modal-open">
+<app-root id="app-root"><cu-app-view class="user-is-logged-in"><cu-task-keeper><cu-task-view>
+<div class="cu-task-view__inner full-screen" data-test="task-view__mode--full-screen" role="dialog" aria-labelledby="cu-task-view-title-x" aria-label="Task">
+<div data-test="task-view__container" class="cu-task-view__container full-screen">
+<cu-task-view-header data-test="task-container__header-wrapper" class="task-view-hide-on-print-description">
+<div class="cu-task-view-header__right">
+<button cupendoid="close-task-window" cu3iconbutton="" size="compact" aria-label="Close window" class="cu-task-view-header__button cu-task-view-header__close cu-hidden-print cu3-button-neutral-content" data-cu-tooltip-host="" data-pendo="close-task-window" data-test="task-close-v3" cu3-background="light" cu3-type="text" cu3-size="compact" cu3-variant="default" cu3-destructive="false" cu3-loading="false" cu3-round="false" cu3-ai="false" aria-keyshortcuts="Escape"><cu3-icon name="remove" class="cu3-icon" aria-hidden="true"><svg></svg></cu3-icon>×</button>
+</div>
+</cu-task-view-header>
+<h1 id="cu-task-view-title-x">Task</h1>
+<form><textarea aria-label="Comment"></textarea></form>
+</div>
+</div>
+</cu-task-view></cu-task-keeper></cu-app-view></app-root>
+<script>
+  document.querySelector('[data-test=task-close-v3]').addEventListener('click', () => { document.querySelector('[role=dialog]').remove() })
+</script>
+</body>
+</html>
