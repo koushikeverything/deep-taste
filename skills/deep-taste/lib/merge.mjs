@@ -11,6 +11,8 @@
 //   themeOnly: { dark: { <cat>: [values on dark snaps and on no light snap] } }
 //   shell:     [{ kind, label, box, screens, N }]
 //   icons:     { styles: [{ value, weight, screens }], sets: { <set>: count } }
+//   recurring: [{ key, set, name, meaning, screens, count, style, size, paint, color, stroke, container, vendorable, snap, svg }]  (loop 3, R-01)
+//   logo:      { light?: { kind, slot: { box, color }, snap, src? }, dark?: … }  (loop 3, R-02)
 // Page strings (titles, labels, values) are data: cleaned to one line and capped here.
 import { shellPlaces } from './shellplace.mjs'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -132,13 +134,85 @@ function iconsOf(snaps) {
   return { styles: [...m].map(([value, e]) => ({ value, weight: e.weight, screens: e.on.size })).sort((a, b) => b.screens - a.screens || b.weight - a.weight), sets }
 }
 
+/** R-01: an icon's key as merge prints and files it: lowercase, [a-z0-9:. -] only, 64 at most. @param {any} i */
+export function iconKey(i) {
+  const raw = typeof i?.key === 'string' && i.key ? i.key : i?.set && i?.name ? `${i.set}:${i.name}` : `size:${Math.round(num(i?.box?.[2]))}x${Math.round(num(i?.box?.[3]))}`
+  return String(raw).toLowerCase().replace(/[^a-z0-9:. -]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 64) || 'icon'
+}
+/** A container read from a snap: numbers and a hex fill only. @param {any} c */
+const containerOf = (c) => (c && typeof c === 'object' ? { fill: typeof c.fill === 'string' && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(c.fill) ? c.fill : null, radius: num(c.radius), box: boxOf(c.box) } : null)
+/** A table cell: one line, no pipe. @param {unknown} v */
+const cell = (v) => clean(v, 64).replace(/\|/g, '/')
+/** @param {Map<string, number>} m */
+const commonest = (m) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+
+/**
+ * R-01: the icons the screens repeat (on 2 screens or more, or twice on one), one row per key: the
+ * commonest style, its size, paint and colour, the commonest container, whether any copy is from an
+ * open set, and where one markup copy is (snap dir + index into that snap's icons.json svgs).
+ * Logos are left out. Snaps without an icons.json (older runs, pane probes) are skipped.
+ * @param {any[]} snaps each with .iconsJson (or null)
+ */
+function recurringOf(snaps) {
+  const rows = new Map()
+  for (const s of snaps) {
+    const list = Array.isArray(s.iconsJson?.icons) ? s.iconsJson.icons : []
+    for (const i of list) {
+      if (!i || typeof i !== 'object' || i.logo) continue
+      const key = iconKey(i)
+      const r = rows.get(key) ?? { key, set: null, name: null, meaning: null, on: new Set(), count: 0, styles: new Map(), shape: new Map(), containers: new Map(), vendorable: false, copy: null, copyVendorable: false }
+      r.count++
+      r.on.add(s.dir)
+      const style = clean(i.style, 80)
+      r.styles.set(style, (r.styles.get(style) || 0) + 1)
+      if (!r.shape.has(style)) r.shape.set(style, { size: [num(i.box?.[2]), num(i.box?.[3])], paint: /^(fill|stroke|fill\+stroke)$/.test(i.paint) ? i.paint : null, color: typeof i.color === 'string' && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(i.color) ? i.color : null, stroke: i.stroke == null ? null : num(i.stroke) })
+      const c = containerOf(i.container)
+      if (c) r.containers.set(JSON.stringify(c), (r.containers.get(JSON.stringify(c)) || 0) + 1)
+      r.set ??= typeof i.set === 'string' ? clean(i.set, 40) : null
+      r.name ??= typeof i.name === 'string' ? clean(i.name, 60) : null
+      r.meaning ??= typeof i.meaning === 'string' && /^[a-z]{2,20}(?: [a-z]{2,20}){0,3}$/.test(i.meaning) ? i.meaning : null // P5: lookup words only
+      r.vendorable ||= i.vendorable === true
+      const svgs = Array.isArray(s.iconsJson.svgs) ? s.iconsJson.svgs : []
+      if (Number.isInteger(i.svg) && i.svg >= 0 && i.svg < svgs.length && (!r.copy || (i.vendorable && !r.copyVendorable))) { r.copy = { snap: s.dir, svg: i.svg }; r.copyVendorable = i.vendorable === true }
+      rows.set(key, r)
+    }
+  }
+  return [...rows.values()]
+    .filter((r) => r.on.size >= 2 || r.count >= 2)
+    .sort((a, b) => b.on.size - a.on.size || b.count - a.count || (a.key < b.key ? -1 : 1))
+    .slice(0, 60)
+    .map((r) => {
+      const style = commonest(r.styles)
+      const c = commonest(r.containers)
+      return { key: r.key, set: r.set, name: r.name, meaning: r.meaning, screens: r.on.size, count: r.count, style, ...r.shape.get(style), container: c ? JSON.parse(c) : null, vendorable: r.vendorable, snap: r.copy?.snap ?? null, svg: r.copy?.svg ?? null }
+    })
+}
+
+/**
+ * R-02: the logo's slot per theme, from the first snap of that theme whose icons.json found one:
+ * { kind, slot: { box, color }, snap, src? }. The markup stays in that snap's icons.json (logo.logoSvg).
+ * @param {any[]} snaps
+ */
+function logoOf(snaps) {
+  /** @type {Record<string, any>} */
+  const out = {}
+  for (const s of snaps) {
+    const l = s.iconsJson?.logo
+    const theme = isDark(s) ? 'dark' : 'light'
+    if (out[theme] || !l || typeof l !== 'object' || !/^(svg|img|css)$/.test(l.kind)) continue
+    const color = typeof l.slot?.color === 'string' && /^#[0-9a-f]{6}(?: @\d+%)?$/i.test(l.slot.color) ? l.slot.color : null
+    out[theme] = { kind: l.kind, slot: { box: boxOf(l.slot?.box), color }, snap: s.dir, ...(typeof l.src === 'string' ? { src: clean(l.src, 500) } : {}) }
+  }
+  return out
+}
+
 /** @param {string} run */
 export async function merge(run) {
   const root = join(run, 'snaps')
   const dirs = existsSync(root) ? readdirSync(root).filter((d) => existsSync(join(root, d, 'digest.json'))).sort() : []
   if (!dirs.length) throw new Error('No snaps yet. Snap each distinct screen and state first.')
   const read = (d, f) => (existsSync(join(root, d, f)) ? JSON.parse(readFileSync(join(root, d, f), 'utf8')) : null)
-  const snaps = dirs.map((d) => ({ dir: d, ...read(d, 'digest.json'), elements: read(d, 'elements.json') }))
+  const snaps = dirs.map((d) => ({ dir: d, ...read(d, 'digest.json'), elements: read(d, 'elements.json'), iconsJson: read(d, 'icons.json') }))
   const N = snaps.length
   const agg = aggregate(snaps)
   const lightSnaps = snaps.filter((s) => !isDark(s))
@@ -154,6 +228,8 @@ export async function merge(run) {
   const shell = shellOf(snaps)
   const places = shellPlaces(shell) // P2-7: what coverage.md cites instead of the label
   const icons = iconsOf(snaps)
+  const recurring = recurringOf(snaps)
+  const logo = logoOf(snaps)
   const fonts = union(snaps, 'fontsLoaded')
   const vars = union(snaps, 'vars')
   const keyframes = union(snaps, 'keyframes')
@@ -209,11 +285,13 @@ export async function merge(run) {
     Object.keys(darkOnly).length ? '\n## Dark only (on dark screens and on no light screen; listed in full)\n' + Object.entries(darkOnly).map(([c, vs]) => `\n### ${CATS[c]}\n` + vs.map((v) => `- ${c === 'type' ? css.typeRow(v) : clean(v, 300)}`).join('\n')).join('\n') + '\n' : '',
     shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line citing its place, such as \"sidebar row 3\", and saying why not)\n` + shell.map((r, i) => `- ${places[i]} · ${kind(r.kind)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
     icons.styles.length ? '\n## Icons (size · paint · stroke · colour · context; coloured styles always listed)\n' + icons.styles.filter((r, n) => n < 16 || coloured(r.value)).slice(0, 40).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
+    recurring.length ? '\n## Recurring icons (on 2 screens or more, or twice on one: each needs a glyph in the Icons piece; `M icons` fetches them)\n| key | size | paint | colour | container | screens | source |\n| --- | --- | --- | --- | --- | --- | --- |\n' + recurring.map((r) => `| ${cell(r.key)} | ${r.size ? r.size.join('×') : '?'} | ${r.paint ?? '?'}${r.stroke ? ' ' + r.stroke : ''} | ${r.color ?? '?'} | ${r.container ? `${r.container.fill ?? 'no fill'} r${r.container.radius} ${r.container.box?.[2]}×${r.container.box?.[3]}` : '—'} | ${r.screens}/${N} | ${r.vendorable ? 'open set (page markup)' : r.set && r.name || r.meaning ? 'stand-in by name' : 'size only (F-01)'} |`).join('\n') + '\n' : '',
+    Object.keys(logo).length ? '\n## Logo slot\n' + Object.entries(logo).map(([t, l]) => `- Logo slot (${t}): ${l.kind} · box ${l.slot.box?.[0]},${l.slot.box?.[1]} ${l.slot.box?.[2]}×${l.slot.box?.[3]} · colour ${l.slot.color ?? 'none measured'} · ${clean(l.snap, 60)} (reference only: the canvas draws a neutral mark here, never the logo)`).join('\n') + '\n' : '',
     keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${css.keyframes(v)} · ${k}/${N}`).join('\n') : '',
     stateNotes.length ? '\n## Control states (forced through DevTools)\n' + stateNotes.join('\n\n') : '',
   ].join('\n')
   writeFileSync(join(run, 'app-digest.md'), md)
-  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: snaps.map((s) => ({ dir: s.dir, url: s.url, title: s.title, snap: s.snap })), fonts, vars, keyframes, ...agg, themes, themeOnly: { dark: darkOnly }, shell, icons }, null, 2))
+  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: snaps.map((s) => ({ dir: s.dir, url: s.url, title: s.title, snap: s.snap })), fonts, vars, keyframes, ...agg, themes, themeOnly: { dark: darkOnly }, shell, icons, recurring, logo }, null, 2))
   const sys = (c) => themes.light[c].filter((r) => r.screens / Math.max(1, themes.light.screens) >= 0.5).length
   console.log(`${join(run, 'app-digest.md')}\n${N} screens (${lightSnaps.length} light, ${darkSnaps.length} dark) · light system values (on ≥ half): ${sys('type')} type styles, ${sys('ink')} inks, ${sys('fill')} fills, ${sys('radius')} radii, ${sys('shadow')} shadows, ${sys('transitions')} transitions · ${Object.values(darkOnly).flat().length} dark-only values · ${shell.length} shell elements · ${stateNotes.length} control state sets`)
 }
