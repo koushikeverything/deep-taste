@@ -35,22 +35,28 @@
 </head>
 <body>
 <main>
-  <h1>deep-taste — loop 2</h1>
-  <p class="sub">Making a signed-in product capture faithful, complete and out of your way: the canvas carries what was measured, the walk covers every module the docs name, and you keep your screen. Updated 2026-12-14.</p>
+  <h1>deep-taste — loop 4: websites</h1>
+  <p class="sub">Capturing a website's feel so new pages built from the canvas feel like they belong on it: sections, widths, fluid type, surfaces and imagery, for every kind of site. Motion is loop 5. Updated 2026-12-19.</p>
 
   <h2>Stage</h2>
   <div class="rail">
     <div class="st done">1<b>Idea</b></div>
-    <div class="st done">2<b>Defined</b></div>
-    <div class="st done">3<b>Designed</b></div>
-    <div class="st done">4<b>Built</b></div>
-    <div class="st done">5<b>Checked</b></div>
-    <div class="st done">6<b>Shipped</b></div>
-    <div class="st done">7<b>Published</b></div>
-    <div class="st done now">8<b>Learned</b></div>
+    <div class="st done now">2<b>Defined</b></div>
+    <div class="st">3<b>Designed</b></div>
+    <div class="st">4<b>Built</b></div>
+    <div class="st">5<b>Checked</b></div>
+    <div class="st">6<b>Shipped</b></div>
+    <div class="st">7<b>Published</b></div>
+    <div class="st">8<b>Learned</b></div>
   </div>
 
   <h2>What happened so far</h2>
+  <div class="card">
+    <h3>🗂 Loop 4 defined: websites, structure and still frames (2026-12-19)</h3>
+    <p>Scope: every new and partial item on the website list, for all kinds of site. Loop 4 covers sections, six widths and the breakpoint table, fluid type, section themes and background art, imagery treatment, the header, footer and website components at rest, and copy voice. Motion is planned as loop 5.</p>
+    <p><b>Tested for real before planning:</b> Linear, Stripe, Allbirds, The Verge and basement.studio read cleanly. Aesop and Locomotive show a bot challenge, so they're out; no evasion. Stripe's stylesheets can't be read in the page, but Chrome's DevTools reads them (its fluid headline formula came back). The sitemap reader works even without sitemap.xml. The installed clone-it skill covers similar ground as instructions, but it copies pages rather than writing a canvas.</p>
+    <p>Decided with you: benchmark on Linear, Allbirds, The Verge and basement.studio. Each gets a rebuild and a brand-new page, judged blind against ibelick and clone-it, with every dimension at least 8.0.</p>
+  </div>
   <div class="card">
     <h3>🗂 Defined: what loop 2 builds, from the benchmark and your notes</h3>
     <p>Input: the five-product benchmark (474 differences traced to a cause; three quarters were measured and then lost when writing the canvas) and your three asks: check whether a link means the website or the app, don't take over the screen, and read the docs to cover every module.</p>
@@ -128,19 +134,18 @@
   </div>
 
   <h2>Leverage picture: hybrid</h2>
-  <p>Existing capabilities carry part of the load; deep-taste's own logic is built on top.</p>
+  <p>The existing walk does most of the reading; loop 4 builds the website logic on top.</p>
   <table>
     <tr><th>Capability</th><th>Status</th><th>What closes the gap</th></tr>
-    <tr><td>Walk without a window on your screen</td><td><span class="pill ok">works</span></td><td>Chrome's hidden mode, signed in on 5 of 5. Build: the sign-in handoff and the fallback.</td></tr>
-    <tr><td>A window that never takes focus</td><td><span class="pill part">partial</span></td><td>Chrome grabs focus once when a window opens. Used only as a fallback, and the run says so.</td></tr>
-    <tr><td>Every help article, titled</td><td><span class="pill ok">works</span></td><td>Docs indexes (llms.txt) and help-centre article lists. Build: the module map and coverage report.</td></tr>
-    <tr><td>Open-licence font files</td><td><span class="pill ok">works</span></td><td>Fontsource. Build: name matching and wiring into the canvas.</td></tr>
-    <tr><td>Measuring in the app's built-in browser</td><td><span class="pill part">partial</span></td><td>Can read styles, but not force hover or focus, nor set an exact screen size. Opt-in only.</td></tr>
-    <tr><td>An existing tool that captures a product's taste</td><td><span class="pill">none</span></td><td>Nothing in the registry or your skills does this; deep-taste remains the build.</td></tr>
+    <tr><td>Reading public sites hidden</td><td><span class="pill ok">works</span></td><td>4 of 6 candidates clean. Build: a throwaway profile, and stopping on a challenge.</td></tr>
+    <tr><td>Fluid type and breakpoints from the CSS</td><td><span class="pill part">partial</span></td><td>The page can't read some stylesheets; Chrome DevTools can. Build: that route, plus fitting sizes across widths.</td></tr>
+    <tr><td>Finding page types</td><td><span class="pill ok">works</span></td><td>The existing sitemap reader groups URLs into patterns.</td></tr>
+    <tr><td>Sections, widths, imagery, components</td><td><span class="pill">none</span></td><td>Build.</td></tr>
+    <tr><td>An existing tool for this</td><td><span class="pill part">partial</span></td><td>clone-it copies pages; ibelick reads one page at one width. Both are benchmark contenders.</td></tr>
   </table>
 
   <h2>Decisions waiting on you</h2>
-  <div class="card"><p>None right now. Settled: option 1 for the screen; open-licence fonts only; websites later; the deny-by-default walk guard with one-time approval codes (2026-12-16); keep the oklch change.</p><p><b>Cost you accepted:</b> walks ask you more often for plain buttons such as Filter, sort toggles, and links labelled with write words (for example "Archived"). The next benchmark re-run will show how often.</p></div>
+  <div class="card"><p>None right now. Settled: all kinds of site; loop 4 = structure and still frames, loop 5 = motion; the four benchmark sites; describe the style, never copy words, pictures or logos.</p></div>
 
   <h2>What the system learned</h2>
   <div class="card">
@@ -150,10 +155,10 @@
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>Your call:</p><ul><li>merge <a href="https://github.com/koushikeverything/deep-taste/pull/3">PR #3</a> as is;</li><li>the four A-10 causes are now fixed in it (PR updated at 63648ea);</li><li>decided: keep the logo/avatar policy; the iconography line is accepted. Merge is yours.</li></ul><p>Then Loop 4: websites.</p></div>
+  <div class="card"><p>Design loop 4 (<code>/koushik-jr:design</code>): the website run, the width sweep, section detection and the website canvas.</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>Loop 3: 7 of 8 stages. Shipped as PR #3 and compounded; publishing (your merge) is the one step left. 1.2.1 is live. Published at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
+  <div class="card"><p>Loop 4: 2 of 8 stages. 1.3.0 is merged and live at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
 
   <h2>Command guide</h2>
   <table>

@@ -1,303 +1,265 @@
-# deep-taste: SPEC (loop 3: finish products)
+# deep-taste: SPEC (loop 4: websites, structure and still frames)
 
-Loop 2's spec is archived at `docs/specs/2026-12-14-loop2-SPEC.md`, and loop 1's at
-`docs/specs/2026-12-09-loop1-SPEC.md`. Their requirements stay in force as shipped behaviour
-(R-09 below keeps them true).
+The loop 3 spec is archived at `docs/specs/2026-12-18-loop3-SPEC.md`. Loops 1–2 are archived there too. Their requirements stay in
+force as shipped behaviour (R-14 keeps them true).
 
 ## Sources
 
-- **The A-14 re-run on 1.2.0** (2026-12-17, `~/Documents/deep-taste-bench/A14-v120.md`): GitHub and
-  ClickUp, 3 blind rebuilds and a blind judge each. Overall judge scores were flat at 7.2–7.3:
-  gains in type, palette and icons were cancelled out by guessed surfaces and layout. Its
-  "recommended next loop" list is the core of this spec.
-- **The guard design for 1.2.1** (`docs/design/2026-12-17-guard-121.md`, "Check pass 2"): the
-  word-based loosening (U2–U4) failed two security reviews and was withdrawn. Four view-only
-  controls still ask.
-- **Loop 2's deferred walk issues** (the archived loop-2 spec, "Exclusions"): 11 single-product
-  run-log issues logged as loop-3 candidates.
-- **Probes made today** (`docs/leverage/2026-12-18-manifest.md`).
-- **The head-to-head with ibelick/skills** (`~/Documents/deep-taste-bench/github-ibelick/`): its
-  baseline (ibelick's extract + refine against deep-taste 1.2.0) feeds R-07; the final run
-  against the shipped loop 3 is A-10.
+- **The website extraction list** agreed in chat on 2026-12-19: every ✚ new and ◐ partial item, with loop 4 taking structure and still
+  frames, and loop 5 taking motion.
+- **Probes made today:** `docs/leverage/2026-12-19-manifest.md`.
+- **The loop 3 benchmark method:** blind rebuilds, a blind three-way judge, the key kept outside the bench (bench `A10-v130b.md`).
 
-## Settled decisions (2026-12-18)
+## Settled decisions (2026-12-19)
 
-- **Scope:** products only. Websites move to loop 4.
-- **In scope:** icon artwork and logo, surfaces per region, a guard that asks less and decides by
-  structure, rendered-font scoring in the bench, the deferred walk issues still present, and the
-  gaps the ibelick baseline exposes.
-- **Benchmark:** GitHub, the three A-14 screens and briefs.
-  - ibelick's side runs its full pipeline: `extract-taste`, then one auto run of `refine-taste`
-    (the user: "ibelick uses two skills to do the job, extract and refine, so check it to be fair").
-  - It sees the two public screens measured signed out, plus the signed-in screenshots of all three
-    screens as images. That is the best its own instructions allow for an app.
-  - deep-taste's side is the shipped loop-3 version, not 1.2.0 (the user: "make the updates of
-    loop 3, ship it and then test").
+- **Scope:** all kinds of website (SaaS marketing, shops, editorial and blogs, agencies and portfolios), through one shared vocabulary
+  of section types and page types, with no genre-specific code.
+- **"Same feel" means:** a new page built from the canvas feels like it belongs on the site. Five systems decide that: composition, display
+  type, surface and imagery treatment, motion, and responsive behaviour. Motion is loop 5.
+- **Drawn heroes** (WebGL, canvas, Lottie, Rive): detected and described in loop 4; their feel comes back in loop 5 through generic stand-ins.
+- **Output:** the canvas stays the single source of truth. Section pieces are canvas pieces.
+- **Benchmark sites:** Linear (SaaS), Allbirds (shop), The Verge (editorial), basement.studio (agency). The user chose them on
+  2026-12-19; probes found no bot wall on any of them.
 - **Close:** the loop stops at an open PR, and the user merges.
 
 ## Target class
 
-**agent-skill**, unchanged: `SKILL.md` plus Node scripts the agent runs.
-
-- Nothing in this loop needs hooks, agents, commands or tools exposed to the model, so a plugin or
-  MCP server would add surface with no requirement behind it.
-- Portable tier (frontmatter `name` and `description` only).
+**agent-skill**, unchanged: `SKILL.md` plus Node scripts the agent runs, portable tier. Nothing here needs hooks, agents or tools
+exposed to the model.
 
 ## Purpose and users
 
-Unchanged from loop 2: a canvas of a product's measured style for a coding agent to build from.
-
+A canvas of a site's measured style, for a coding agent to build *new* pages that feel like the site.
 - **Primary user:** the repo owner.
 - **Secondary users:** people who install it from github.com/koushikeverything/deep-taste.
 
-Loop 3 closes the gaps that still make blind rebuilds of a product guess:
-
-- the icons and the logo;
-- which surface each region of the screen sits on, in each theme;
-- approvals the walk asks for on controls that only change the view.
-
 ## Trigger moments
 
-All loop-2 moments are kept. New this loop, in the user's words:
-
-- "use the product's real icons", "draw the icons the way they look", "the icons are wrong"
-- "the sidebar colour is wrong in dark mode", "get the surfaces of each region", "style each region
-  of the page"
-- "it keeps asking me to approve things that only open a menu"
+All earlier moments are kept. New this loop, in the user's words:
+- "get the taste of this website", "extract this site's style", "make my landing page feel like linear.app"
+- "what are this site's sections", "how does it change on mobile", "get the breakpoints"
+- "the hero type is wrong at other widths", "capture its fluid type"
 
 Not this skill:
-
-- cloning a site's layout and pages (`clone-it`);
+- copying a site's pages into a project (`clone-it`);
 - Figma files and variables (Figma connector);
-- deep capture of a marketing website (loop 4).
+- motion capture (loop 5, planned).
 
 ## Requirements
 
-### R-01 Icon artwork in the canvas
+### R-01 A website run
+- **What it is:** a run for a public site that finds its page types and walks a bounded sample.
+- **Finding page types:** `E sitemap` patterns, or the nav and footer links when there is no sitemap. One to two pages per page type
+  (home, feature or product, pricing, about, blog index and article, docs, changelog, careers, legal, 404, product listing and product detail).
+  The total is capped.
+- **The browser:** a throwaway profile; no saved sign-in is created for a public site.
+- **The rules:** read-only, as in every run. Consent banners are measured and then declined. Forms are never submitted.
+- **Bot challenges:** the run stops on one (F-01).
 
-Evidence: icons were the weakest judge dimension in every run, at 5.7–7.0. On 1.2.0, ClickUp's
-builders "drew every icon by guess" from Unicode stand-ins. ClickUp's view-tab icons are coloured
-tiles but were recorded as `#202020 · link`.
+### R-02 Width sweep and the breakpoint table
+- **Widths:** each sampled page at 375, 768, 1024, 1280, 1440 and 1920.
+- **At each width:** content widths and side padding, column counts per section, where the nav collapses, elements hidden or shown,
+  picture swaps (`<picture>` and `srcset`), section reordering, and type sizes.
+- **Breakpoints:** from the authored `@media` and `@container` rules (R-05's DevTools route) and from what visibly changes. The output is a table
+  of what changes at each breakpoint.
 
-- **Open sets** (`vendorable: true`, for example Octicons): every recurring icon a piece shows uses
-  the path drawn on screen, at the measured box, paint and colour. `coverage.md` carries the
-  licence line.
-- **Product-own icons** (`vendorable: false`): the canvas uses the nearest glyph from an
-  allow-listed open set, chosen by the icon's meaning, which comes from its symbol id, label or
-  accessible name (for example `cu3-icon-v4IaSidebarCalendar` → a calendar glyph). It is drawn at
-  the measured box, paint, stroke and colour, and `coverage.md` labels it "stand-in for <symbol>".
-- **Icon containers:** when an icon sits in a filled tile, badge or circle, the digest records the
-  container's fill, radius and box with the icon, and the piece draws both.
-- **No text glyphs as icons:** Unicode symbols and emoji standing in for an icon are forbidden in a
-  piece. `M check` fails on them.
-- **A recurring-icon piece:** the canvas has one `Icons · …` piece showing each icon the key
-  screens repeat (rail, tabs, row states, header), in its states and colours.
+### R-03 Sections
+- **Splitting:** each page is split into sections.
+- **Section types:** each section is classified into one shared vocabulary: hero, logo-wall, feature-grid, bento, showcase, testimonials,
+  stats, pricing, faq, cta-band, product-grid, product-detail, article-body, blog-list, newsletter, footer, other.
+- **Per section:**
+  - box and vertical padding;
+  - theme (light or dark band) and background;
+  - full-bleed or contained, and the content width;
+  - grid columns, gap and spans (bento);
+  - dividers (lines, SVG edges).
+- **Page templates:** the section order per page type is that page type's template.
 
-### R-02 The logo mark
+### R-04 Hero composition
+- Headline size and measure.
+- The subheading.
+- The call-to-action pair (primary and secondary).
+- Media placement.
+- The share of the first screen it fills.
 
-Evidence: the 1.2.0 GitHub judge named the swapped logo "the biggest gap". The digest already
-flags the logo (`logo: true`) and keeps it out of what is copied into the canvas.
+### R-05 Display and long-form type
+- **Fluid type:**
+  - the authored expression (`clamp()`, `vw`, `max(min())`), read through DevTools `CSS.getMatchedStylesForNode`, which works whatever the
+    stylesheet's origin;
+  - plus a fit of the measured size across R-02's widths, written as a `clamp()` token.
+- **Display details:**
+  - letter spacing at each size;
+  - `text-wrap`;
+  - maximum measure in characters;
+  - eyebrow labels;
+  - mixed families inside one headline.
+- **Fonts:** variable axes and `font-feature-settings` in use, and the face that actually rendered.
+- **Text effects:** clipped or gradient text, outlined text, highlighted words.
+- **Long-form text** on article and docs pages: headings, lists, code, quotes, figures and captions.
 
-- A product logo is a trademark, whatever the licence of the icon set it ships in. It is kept as
-  a reference-only file beside the canvas (`logo.svg`, git-ignored like `source.*`), never drawn
-  into a piece as the product's own mark.
-- The canvas records the logo's slot: box, colour per theme, and position in the header. The header
-  piece draws a neutral mark of the same size, shape class and colour, labelled as a stand-in.
-- `SKILL.md`'s "Building with a taste" says a build for the user's own use may place the
-  reference logo itself, and that the canvas never does.
+### R-06 Surfaces and effects
+- Section themes inside one page, separate from `prefers-color-scheme`.
+- Background art: radial and mesh gradients, grain, grid and dot patterns, blend modes.
+- Glass (`backdrop-filter`), gradient borders, glow.
+- Selection colour, scrollbar style, cursor style.
 
-### R-03 Surfaces per region, per theme
+### R-07 Imagery and media (style, never the assets)
+- **Kind:** photo, illustration, product screenshot in a frame, 3D render, or abstract, classified from the element and a crop the agent looks at.
+- **Treatment:** ratio, `object-fit`, radius, border and shadow, mask and `clip-path`, filters, device or browser frames.
+- **Video style:** poster, controls, whether it plays inline or in an overlay.
+- **Drawn heroes** (canvas, WebGL, Lottie, Rive): detected, sized, and described in words, plus palette. Never captured as an asset.
+- **Logo walls at rest:** count, size and monochrome treatment. Each logo is a placeholder.
+- **Spot illustration style.**
 
-Evidence: in GitHub dark, the 1.2.0 builders swapped the sidebar and canvas tones and made the
-header 12px too tall. ClickUp's board columns were tinted to full height, and its chips came out
-round. `elements.json` records `fill: null` on `main` (the colour is painted by an ancestor), so
-the colour a region actually shows is never written down.
+### R-08 Header and footer at rest
+- The announcement bar.
+- The header at rest and with its mega menu open. Opening a menu changes only the view, so it goes through the guard.
+- The mobile menu open at 375.
+- The footer: column structure and legal row.
 
-- **The digest records regions:** the header, sidebars, main canvas, right rail, footer, and repeated
-  columns or lanes. For each: its box and height, the **effective painted background** (the first
-  painted ancestor, including `body` and `html`), the edges that separate it from its neighbours
-  (border side, width and colour, or none), and whether its fill spans the full height or ends
-  with its content. This is done per theme.
-- **`app-digest.md`** has a region table per theme.
-- **The canvas** carries region tokens (`--surface-header`, `--surface-sidebar`, `--surface-canvas`,
-  …) with a dark value for each. A `Layout · regions` piece shows the screen's regions at their
-  true proportions, with their surfaces and edges.
-- **`M check`** warns when a region token has no dark value, when two regions' measured surfaces
-  are swapped in a piece, and when a header or rail piece's height differs from the measurement
-  by more than 2px.
+### R-09 Website components at rest
+- Pricing: plan cards, the highlighted plan, and the toggle in both positions.
+- FAQ with one item open, tabs, carousels (the first frame), testimonial sliders.
+- Forms: measured, never submitted.
+- The cookie banner's style, measured before it is declined.
+- Language switcher, code snippets with tabs, changelog entries, blog and product cards.
 
-### R-04 The guard asks less, deciding by structure
+### R-10 Voice, described
+Copy style as measured patterns:
+- sentence length;
+- sentence or title case;
+- how calls to action are worded;
+- eyebrow use;
+- use of numbers and proof.
 
-Evidence: GitHub "Files changed" and "Close user navigation menu", and ClickUp "Goals" and
-"Close window", still ask. The label-based fix failed two security reviews (pass 2: P1-A, P2-B,
-P2-C, P3-D–F).
+The canvas describes the voice and never carries the site's words.
 
-- A control passes without a code only on **structural** evidence, never on looser wording:
-  - **a close of the interface:** the control is the close control of an open `dialog`, `menu`,
-    `popover` or `[aria-modal]` container (its own button, or the button whose `aria-controls` or
-    `aria-expanded` points at that container), and the container itself holds no form to submit;
-  - **a tab or link:** an `<a href>` (any role) whose resolved URL is same-origin and passes
-    `goCheck`, with no script handler attributes, and which sits in a `tablist`, `nav`, or a
-    `menu` whose items are all links. Its label is not read at all;
-  - **anything else** keeps 1.2.1's rules.
-- Every refused row in the 1.2.1 tests stays refused, including the security lens's scenarios
-  (P1-A "Hide navigation" with `aria-expanded=true`, P2-B "Collapse sidebar" in a dialog, P2-C,
-  P3-D–F).
-- The check stage's security lens must pass. Per the jr rule, after two failed rounds the
-  question goes back to the user.
+### R-11 Quality signals
+- Focus styles and contrast of the main text pairs.
+- Light performance signals: number of font files, image formats, and the share of the page that is drawn.
 
-### R-05 The bench scores the rendered font
+### R-12 The website canvas
+- **Section pieces:** one per section type found, drawn with invented content.
+- **Page-type templates:** the section order with sizes, one `Layout · <page type>` piece each, as the layouts were in 1.3.0.
+- **The breakpoint table piece.**
+- **Fluid type tokens** in `tokens.json` and `tailwind.theme.css`.
+- **`coverage.md`:** each page type and section type gets a piece or a line.
+- **`M check`:** holds website canvases to the site digest:
+  - section widths;
+  - fluid sizes at each width (±1px);
+  - section themes;
+  - every section type found has a piece or a line.
 
-- `~/Documents/deep-taste-bench/tools/compare.mjs` scores type family by the face that rendered,
-  by default, with the declared family kept as a second column. `rendered-family.py` is retired.
-- This is a local bench tool. It is never part of a release.
+### R-13 The benchmark
+- **Sites:** Linear, Allbirds, The Verge, basement.studio.
+- **Briefs per site:**
+  - a rebuild of an existing page;
+  - a new page in the site's style that the site does not have.
+- **Each side:** rebuilt blind from its own output plus the brief, and captured by `M site` at 1440 and 375, in both themes where the site has them.
+- **Sides:**
+  - deep-taste;
+  - ibelick extract + refine (one auto pass);
+  - clone-it in Mode B.
+- **Judging:** a blind three-way judge per site and brief. The key is held outside the bench.
 
-### R-06 Loop 2's deferred walk issues
+### R-14 Compatibility
+The product walk, the guard, regions and layouts, and every test from 1.3.0 behave as shipped. A website run is a new mode, not a change
+to the product path.
 
-Re-verify each at design, and fix those still present:
+### R-15 Loop 5, planned (recorded, not built now)
+Motion:
+- on load;
+- reveal on scroll;
+- tied to scroll position (pinned sections, parallax, horizontal scroll);
+- always running (marquees);
+- interaction;
+- text and SVG;
+- JS-driven animation, with library detection;
+- motion tokens;
+- smooth scroll;
+- the header on scroll;
+- cursor followers;
+- marquee logo walls;
+- component transitions;
+- drawn-hero feel through generic stand-ins;
+- what the source does under reduced motion;
+- recordings and filmstrips;
+- `motion.js`.
 
-- `E key Escape` and menu closing (Figma #7);
-- submenu hover (Figma #8);
-- tree rows in `look` (Figma #9);
-- `E links` on canvas apps (Figma #10);
-- content colours in merge (Figma #11);
-- hashed icon labels (GitHub #8): this overlaps with R-01's naming;
-- inline link text in samples (GitHub #9);
-- the consent message (Figma #15);
-- header width for Swaps (Figma #17);
-- `look`/`snap` viewport text (Vercel #13);
-- waiting for SPA routes (Notion #10).
-
-### R-07 Gaps from the ibelick baseline
-
-Baseline (2026-12-18, `~/Documents/deep-taste-bench/github-h2h/`): one blind judge saw the three
-candidates per screen, unlabelled and in random order; the key was kept outside the bench. Averages
-over the three screens and both themes:
-
-| side | palette | type | spacing | shape | components | icons | layout | overall | measured (rendered font) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| deep-taste 1.2.0 | 8.0 | 7.7 | 7.0 | 7.7 | 7.3 | 7.3 | 7.0 | 7.0 | 97 |
-| ibelick extract only | 7.8 | 6.3 | 7.3 | 7.7 | 6.7 | 7.0 | 7.7 | 6.7 | 84 |
-| ibelick extract + refine | 7.7 | 6.3 | 7.0 | 7.7 | 6.7 | 7.0 | 7.0 | 7.0 | 85 |
-
-deep-taste wins on type (system font as rendered; ibelick loads Mona Sans), components, palette
-and icons. ibelick's raw canvas wins on spacing and layout: on the repository screen, the judge
-ranked ours last, because its tab bar was about 12px too tall and its About column about 24px too
-wide. ibelick's canvas has a `Layout` piece with measured column shares (74:22), and deep-taste has
-nothing like it. Every side missed the sidebar and canvas surfaces (light sidebar grey instead of
-white; dark sidebar and main swapped), the Languages bar, and centred table headers.
-
-Gaps added to this loop:
-
-- **R-07a, region geometry:** this is folded into R-03. The `Layout · regions` piece carries the measured
-  column widths and shares and the header, tab-bar and rail heights, and `M check` holds pieces to
-  them (±2px).
-- **R-07b, key-screen components:** each distinct component on a key screen (for example a
-  language bar, or a rendered table with its alignment) gets a piece, or a `coverage.md` line with
-  a reason. `M check` warns when a component the digest saw on a key screen has neither.
-
-### R-08 Refine pass: dropped
-
-The rule set at define was to adopt refine-taste's loop only if it gained a judged point or more. It
-gained 0.33 overall (6.67 → 7.0), and it lowered spacing and layout. ibelick's extraction-time
-measurements of region proportions are what beat us, and R-07a takes that over. The judged
-overall tie met the manifest's written flip condition, but the evidence puts the cause in region
-geometry, not in a refine loop, so the verdict stays hybrid with that slice added.
-
-### R-09 Compatibility
-
-- Loops 1 and 2 stay true (their R-IDs, A-IDs and the 1.2.1 guard rows).
-- The CLI stays backward compatible. New output sits in new keys and files.
-- No runtime dependencies. Icon data comes from the page itself, or from the allow-listed open sets
-  over the network permitted below.
-- `SKILL.md` stays under 500 lines.
-- New code has `node:test` tests on fixtures, without the network.
+Its benchmark adds a motion dimension judged from filmstrips.
 
 ## Acceptance
 
 - **A-01 (R-01):**
-  - On fixtures with Octicons, a symbol-sprite set with meaningful ids, hashed classes, and an icon
-    in a coloured tile, the digest records the name or meaning, paint, box and container.
-  - The canvas written from the 1.2.0 GitHub and ClickUp runs has an `Icons` piece with no Unicode
-    or emoji icon. `M check` fails on a planted `☰`.
-- **A-02 (R-02):** GitHub's `mark-github` is saved as `logo.svg`, git-ignored. No piece contains its
-  path. The header piece has a stand-in in the measured slot.
+  - On each of the four sites, a run finds at least four page types and walks a bounded sample.
+  - It leaves no saved profile behind.
+  - A fixture with a challenge page stops with F-01's message, and nothing is snapped.
+- **A-02 (R-02):**
+  - The breakpoint table for Linear names every width where the column count or the nav changes, checked against hand-read captures at the six widths.
+  - The six widths are captured for every sampled page.
 - **A-03 (R-03):**
-  - On a fixture whose `main` is transparent over a painted `body`, the region table gives `body`'s
-    colour.
-  - On GitHub dark (the saved 1.2.0 snaps, re-measured), the sidebar and canvas surfaces differ
-    and match the originals' pixels within ΔE 2.
-  - `M check` flags a planted swap and a header 12px off.
-- **A-04 (R-04):**
-  - The four named controls pass on recorded DOM fixtures.
-  - Every 1.2.1 refused row still refuses.
-  - The check-stage security lens reports no P0 or P1.
-- **A-05 (R-05):** compare.mjs on the 1.2.0 GitHub run scores type by rendered face: 97, ±1.
-- **A-06 (R-06):** each issue still present has a fixture test that failed before the fix.
-- **A-08 (R-07b):** on the 1.2.0 GitHub run, `M check` warns about the missing Languages bar and
-  README table pieces, and is silent once they exist or are dismissed in `coverage.md`.
-- **A-07 (R-09):** the full suite passes; `tsc` is clean; `SKILL.md` is under 500 lines.
-- **A-10 (benchmark, after ship):**
-  - The shipped loop-3 deep-taste and ibelick's extract + refine are run on the same 3 GitHub
-    screens and briefs: blind rebuilds, one blind judge seeing both sides unlabelled and in random
-    order, compare.mjs, and attribution.
-  - **Pass:** deep-taste's overall judge score is above ibelick's refined canvas; its iconography
-    and surface/layout scores are each at least 8.0; and no dimension is below ibelick's by more
-    than 0.5. Every dimension where it loses is written up with its cause.
+  - On the four home pages, the section split matches a hand-labelled list for at least 80% of sections.
+  - The section type matches for at least 70%.
+- **A-04 (R-05):**
+  - The fluid fit reproduces the measured headline size within ±1px at all six widths on each site.
+  - A cross-origin fixture (a stylesheet served from another origin) yields the authored `clamp()`.
+- **A-05 (R-06–R-09):** each item has a fixture test, or a measured value in at least one benchmark site's digest that a reader can check against the page.
+- **A-06 (R-01, R-09):**
+  - No form is submitted and no consent is accepted. Guard tests drive a newsletter form, a cookie banner and a pricing toggle.
+  - The pricing toggle is the only control that should pass, because it only changes the view.
+- **A-07 (R-12):** check reports a missing section piece, a fluid size off by more than 1px at some width, and a swapped section theme.
+- **A-08 (R-14):** the full 1.3.0 suite passes, and `tsc` is clean.
+- **A-09 (R-13), after ship:**
+  - deep-taste's judged overall beats both contenders on the new-page brief, and every dimension is at least 8.0 against the source.
+  - On the rebuild brief, it is within 0.5 of clone-it.
+  - Every loss is written up with its cause.
 
 ## Failure and edge behaviour
 
-- **F-01:** an icon with no name, symbol or label (a hashed class only). Matching by outline is out of scope, so it is drawn as a measured box with
-  the right paint and listed in `coverage.md` as "unnamed icon, size only".
-- **F-02:** no allow-listed open set is reachable (offline). Stand-ins fall back to drawn
-  primitives, and the canvas says so. The walk never fails for it.
-- **F-03:** the logo is an `<img>` or a CSS background, not inline SVG. Save the reference file
-  as-is; the slot is still recorded.
-- **F-04:** a region has no landmark role (div soup). Find it by geometry: a full-height block at the
-  left or right edge is a sidebar, and a full-width block at the top is a header. Label it as
-  inferred.
-- **F-05:** the structural guard cannot decide. It falls back to 1.2.1's refusal, never to a pass.
+- **F-01:** a bot challenge or "access denied" page. The run stops and names the site and the page. It never retries with changed flags, user
+  agents or delays meant to evade.
+- **F-02:** no sitemap and no `robots.txt` sitemap. Page types come from the nav and footer links, labelled as found that way.
+- **F-03:** stylesheets the page can't read. Use the DevTools route. If that fails too, use the measured fit alone, marked as fitted.
+- **F-04:** very long or endless pages (editorial). Height is capped, as `settle` already caps it, and the section cap is noted in `coverage.md`.
+- **F-05:** a drawn hero, video or carousel. Capture the first steady frame; the hero is described, never saved as an asset.
+- **F-06:** a sign-in wall on a page. It is skipped and listed; product sign-in is the product path.
+- **F-07:** a section that fits no type. It becomes `other`, with a one-line description.
 
 ## Exclusions (this loop)
 
-- Marketing websites (loop 4).
-- Copying a product's own icon artwork that is not openly licensed, and drawing any logo into a
-  piece.
-- Matching icons by outline shape (image similarity).
-- Spoofing user agents, hiding automation flags, or solving challenges.
-- Loop 1's still-deferred plan tasks (lint-build, web components, contrast, OKLab, limits as
-  flags, eval harness changes, changelog).
+- Motion of any kind beyond today's transitions and keyframes (loop 5).
+- Copying the site's words, pictures, logos, code or non-open fonts.
+- Evading bot detection.
+- Submitting forms, accepting consent, signing in to a website.
+- Pages behind sign-in (the product path covers apps).
 
 ## Leverage verdict
 
-**hybrid.** See [docs/leverage/2026-12-18-manifest.md](docs/leverage/2026-12-18-manifest.md).
-
-- **Leverage:**
-  - `@primer/octicons` (MIT, 410 icons) and `lucide-static` (ISC), from jsdelivr, for open glyphs
-    and stand-ins (R-01);
-  - the page's own inline SVG paths for vendorable sets;
-  - the 1.2.0 bench runs as fixtures.
-- **Build:** the deep-taste logic for every R-ID.
-- **The contender:** ibelick's `extract-taste` + `refine-taste`, the upstream deep-taste was forked
-  from. It cannot sign in, has no app walk, no dark pass, no icon or region capture, and its
-  instructions forbid using the source's icons. Baseline: tied on the judged overall (7.0), behind on
-  measured (85 vs 97), ahead on spacing and layout. R-07a takes that slice over.
-- **What would flip it:** the baseline shows extract + refine matching or beating deep-taste 1.2.0
-  overall on GitHub. Then loop 3 would adopt its refine loop first, before the capture work.
+**hybrid.** See [docs/leverage/2026-12-19-manifest.md](docs/leverage/2026-12-19-manifest.md).
+- **Leverage:** the existing walk and guard, `E sitemap`, `M site` and `M shot`, `viewport()`, the DevTools CSS domain, regions and layouts,
+  and the tokens and check pipeline.
+- **Build:** the website logic, R-01–R-12.
+- **Contenders:**
+  - clone-it covers the analysis ground as instructions, but outputs a page copy, not a canvas;
+  - ibelick captures one page at one width.
+  
+  Both are benchmarked in R-13.
+- **What would flip it:** clone-it matches deep-taste on the new-page brief. Then the website mode would shrink to the canvas, and rebuilds
+  would point to clone-it.
 
 ## Permissions, network, secrets
 
-Loop 2's table stands. New this loop:
+The loop 3 table stands. New this loop:
 
 | Need | Why (R-ID) | Scope |
 | --- | --- | --- |
-| Fetch `cdn.jsdelivr.net/npm/@primer/octicons@<pinned>/…` and `…/lucide-static@<pinned>/icons/<name>.svg` | R-01 | GET only, pinned versions, allow-listed packages, only the glyphs a canvas uses. User approved 2026-12-18: "Yes, open sets only". Amended at check 2026-12-19, user chose "Amend to add both": also exactly `@primer/octicons@19.44.0/build/data.json` and `lucide-static@1.94.0/tags.json` (the catalogues, sha256-pinned, cached once); nothing else in those packages |
-| Read the logo's inline SVG and save it beside the canvas | R-02 | Reference only, git-ignored, never inside a piece |
-| Read computed styles of ancestors for regions | R-03 | In-page, read-only, as the existing digest |
+| DevTools `CSS` and `DOM` domains, read only (`getMatchedStylesForNode`, `getDocument`, `querySelector`) | R-02, R-05 | The page being measured, no writes |
+| Throwaway browser profile for website runs | R-01 | A temp folder, removed at close |
+| Viewport changes to six widths | R-02 | `Emulation` on the run's own tab |
 
-No secrets. Sign-ins stay in the local Chrome profile.
+No new network hosts: the site itself, and its own `robots.txt` and sitemap through the existing `E sitemap`. No secrets.
 
 ## Publish channel
 
-The user's GitHub repo, through a curated `release-1.3.0` branch from `origin/main`, with only the
-release paths. The loop stops at an open PR; merging is the user's act.
+The user's GitHub repo, through a curated `release-1.4.0` branch from `origin/main` with only the release paths. The loop stops at an open
+PR; merging is the user's act.
