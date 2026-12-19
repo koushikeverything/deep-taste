@@ -114,14 +114,16 @@ The agent runs these. You can too.
 - **Icons as drawn:** `measure.mjs icons` writes the product's recurring icons as real files, from
   open sets when the product uses them, with a labelled stand-in otherwise. Each icon keeps its
   colour per place (tab, sidebar, button), and the logo is a neutral slot in the canvas.
-- **Surfaces per region:** each region of the page (header, sidebar, canvas, rail, columns) is
-  measured with its box, surface and edges in light and dark, and the canvas draws it at that size
-  on its own `--taste-surface-*` value. One-page runs (`site`) get the regions too.
+- **Surfaces per region, per layout:** each region of the page (header, sidebar, canvas, rail,
+  columns) is measured with its box, surface and edges in light and dark. Screens are grouped by
+  shell (a dashboard with a sidebar, a repository page with a centred column), so each shell keeps
+  its own sizes, content width and colours. Regions that only show the page behind them are marked
+  so, and get no fill of their own. One-page runs (`site`) get the regions too.
 - **Components on the key screens:** tables (with header alignment), segmented bars and code
   blocks are found and each gets a piece.
 - **A guard that reads structure:** a link in a navigation bar, tab list or menu that holds only
-  links passes without asking, as long as its label says no action. GitHub's "Files changed" no
-  longer asks for a code. Every other control is judged as before, and a few cases are now stricter.
+  links (and at most one "more" menu button) passes without asking, as long as its label says no
+  action. GitHub's "Files changed" no longer asks for a code, signed in or out. Every other control is judged as before, and a few cases are now stricter.
 - **Smoother walks:** a second Escape when a menu stays open, hover reports what it opened, `snap`
   waits for loading skeletons, and nine smaller fixes.
 
