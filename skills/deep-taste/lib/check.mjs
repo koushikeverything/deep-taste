@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { audit, canvasChecks, leaks, loadDigest } from './audit.mjs'
+import { audit, canvasChecks, copiedPhrases, leaks, loadDigest, loadSite, siteChecks } from './audit.mjs'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { isSystemFont } from './fonts.mjs'
 import { CHECK } from './page.mjs'
@@ -108,10 +108,62 @@ export function measuredSizes(d) {
   return Object.keys(one).length ? { L1: one } : {}
 }
 
+/**
+ * loop 4 U9 (R-12, A-07): the six-width pass held to the site digest. passes: page/check.js's site pass at each
+ * width ({ width, pieces: [{ id, sections, roles, pages }] }). Problems: a [data-section] whose content width
+ * is more than 2px off its type's at some width (where the digest gives one), a [data-text-role] more than
+ * 1px off its role's measured size at some width, a section drawn in the other theme from its type's.
+ * Warnings: data-section, data-page-type and data-text-role values the digest does not have. Pure.
+ * @param {{ width: number, pieces: { id: string, sections: { type: string, contentWidth: number, marked: boolean, theme: string | null }[], roles: { role: string, size: number }[], pages: string[] }[] }[]} passes
+ * @param {import('./audit.mjs').Site} site @returns {{ problems: string[], warnings: string[] }}
+ */
+export function siteWidthChecks(passes, site) {
+  const problems = [], warnings = []
+  const types = new Map(site.sections.map((t) => [t.type, t]))
+  const pageTypes = new Set(site.pageTypes)
+  const roles = Object.keys(site.fluid)
+  const list = (/** @type {Iterable<string>} */ xs) => [...xs].slice(0, 12).join(', ') || 'none'
+  /** @type {Map<string, string[]>} */
+  const off = new Map()
+  const note = (/** @type {string} */ key, /** @type {string} */ what) => off.set(key, [...(off.get(key) ?? []), what])
+  const unknown = new Set(), themed = new Set()
+  for (const p of passes) {
+    const w = p.width
+    for (const it of p.pieces) {
+      for (const sec of it.sections) {
+        const t = types.get(sec.type)
+        if (!t) { unknown.add(`${it.id}: unknown data-section "${sec.type}": use one of the digest's section types (${list(types.keys())}).`); continue }
+        const want = t.contentWidths[w] ?? (w === 1440 ? t.contentWidth : null)
+        if (want !== null && want !== undefined && Math.abs(sec.contentWidth - want) > 2) note(`${it.id}|section|${sec.type}|${sec.marked}`, `${sec.contentWidth} at ${w}, measured ${want}`)
+        const tally = Object.entries(t.theme).sort((a, b) => b[1] - a[1])
+        const main = tally.length && (tally.length === 1 || tally[0][1] > tally[1][1]) ? tally[0][0] : null
+        const key = `${it.id}|${sec.type}`
+        if (main && sec.theme && sec.theme !== main && !themed.has(key)) { themed.add(key); problems.push(`${it.id}: [data-section=${sec.type}] is drawn ${sec.theme}, but the site's ${sec.type} sections are ${main} (${tally.map(([k, v]) => `${k} ${v}`).join(', ')}): paint it on the ${main} ground the digest gives.`) }
+      }
+      for (const r of it.roles) {
+        const f = site.fluid[r.role]
+        if (!f) { unknown.add(`${it.id}: unknown data-text-role "${r.role}": use one of the digest's fluid roles (${list(roles)}).`); continue }
+        const want = f.sizes[w]
+        if (want !== undefined && Math.abs(r.size - want) > 1) note(`${it.id}|role|${r.role}`, `${r.size}px at ${w}, measured ${want}`)
+      }
+      for (const pt of it.pages) if (!pageTypes.has(pt)) unknown.add(`${it.id}: unknown data-page-type "${pt}": use one of the digest's page types (${list(pageTypes)}).`)
+    }
+  }
+  for (const [key, whats] of off) {
+    const [id, kind, name, marked] = key.split('|')
+    if (kind === 'section') problems.push(`${id}: [data-section=${name}] content is ${whats.join('; ')}${marked === 'false' ? ' (no [data-content] column: the section\'s own width less its padding)' : ''}: draw the content column at the measured width, ±2px, and mark it data-content.`)
+    else problems.push(`${id}: [data-text-role=${name}] is ${whats.join('; ')}: size it with --taste-text-${name} (the digest's fit), ±1px at every width.`)
+  }
+  warnings.push(...unknown)
+  return { problems, warnings }
+}
+
 /** The gate before a canvas is done: prints problems (exit 1) and warnings, then shoots every piece alone. @param {string} file index.html @param {string} out folder @param {{ run?: string }} [opts] */
 export async function check(file, out, opts = {}) {
   const found = findDigest(file, opts.run)
   const digest = found.path ? loadDigest(found.path) : null
+  // loop 4 U9: a website run's digest carries a site key; a product digest has none, and nothing below changes for it
+  const site = found.path ? loadSite(found.path) : null
   mkdirSync(out, { recursive: true })
   const url = pathToFileURL(resolve(file)).href
   let failed = false
@@ -120,6 +172,7 @@ export async function check(file, out, opts = {}) {
     await go(send, events, url + '?check')
     // R-03 / R-07a (loop 3 U7): the measured regions and bars, for page/check.js to hold [data-region] to
     if (digest) await evaluate(send, `window.__deepTasteMeasured = ${JSON.stringify(measuredSizes(digest))}`)
+    if (site) await evaluate(send, 'window.__deepTasteSite = true')
     const r = await evaluate(send, CHECK)
     const shots = []
     for (const it of r.items) {
@@ -184,9 +237,30 @@ export async function check(file, out, opts = {}) {
       r.problems.push(...a.problems)
       r.warnings.push(...a.warnings)
     }
+    if (site) {
+      // R-12 (A-07): the six-width pass. At each width the viewport is that wide (so vw resolves as on the
+      // site) and so is each website piece's frame; page/check.js then only reads sizes and themes
+      const ids = r.items.filter((/** @type {any} */ it) => it.site).map((/** @type {any} */ it) => it.id)
+      const passes = []
+      if (ids.length)
+        for (const w of site.widths) {
+          await viewport(send, w, 900)
+          await go(send, events, url + '?check')
+          await evaluate(send, `(() => { const ids = ${JSON.stringify(ids)}; for (const el of document.querySelectorAll('.tc-item')) if (ids.includes(el.dataset.id)) el.querySelector('.tc-frame').style.width = '${w}px'; window.__deepTasteSite = true; window.__deepTasteSitePass = ${w}; return true })()`)
+          passes.push(await evaluate(send, CHECK))
+        }
+      const sw = siteWidthChecks(passes, site)
+      const sc = siteChecks({ html, coverage: covText, site })
+      r.problems.push(...sc.problems, ...sw.problems)
+      r.warnings.push(...sc.warnings, ...sw.warnings)
+      // W7: the site's words, as the run kept them (element labels, type samples, page titles); never written anywhere
+      const cp = copiedPhrases(html, accountStrings(dirname(/** @type {string} */ (found.path))).labels)
+      r.problems.push(...cp.problems)
+      if (!cp.ran) r.warnings.push('The copied-words check (W7) could not run: the run holds none of the site\'s text to compare against (no element label or type sample of 8 or more words in its snaps). Read the canvas\'s copy against the site yourself: no run of 8 words may match.')
+    }
     failed = r.problems.length > 0
     console.log(`${r.title} · ${r.items.length} items`)
-    console.log(digest ? `Held to ${show(found.path)} (${digest.N} ${digest.theme ? digest.theme + ' ' : ''}screens).` : found.note)
+    console.log(digest ? `Held to ${show(found.path)} (${digest.N} ${digest.theme ? digest.theme + ' ' : ''}screens${site ? `; the website part at ${site.widths.join(', ')}` : ''}).` : found.note)
     console.log(r.problems.length ? '\nFix:\n' + r.problems.map((p) => '- ' + p).join('\n') : '\nNo problems.')
     if (r.warnings.length) console.log('\nLook at:\n' + r.warnings.map((p) => '- ' + p).join('\n'))
     console.log('\nEach item alone at 1:1 (2x), to compare with the source:\n' + shots.join('\n'))
