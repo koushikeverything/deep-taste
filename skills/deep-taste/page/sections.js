@@ -220,6 +220,8 @@
     }
     return out
   }
+  // SVG filters that draw grain (feTurbulence), used through filter: url(#id)
+  const grainIds = new Set([...document.querySelectorAll('filter')].filter((f) => f.querySelector('feTurbulence') && f.id).map((f) => f.id))
   /** background: colour, gradients, image, pattern; from the section's own layers, its pseudo-elements and a decorative child covering it */
   const backgroundOf = (els, r) => {
     const el = els[0]
@@ -231,6 +233,8 @@
       if (!(outOfFlow(d) || /^(img|video|canvas|picture)$/i.test(d.tagName))) continue
       if (/^(img|picture|video|canvas|svg)$/i.test(d.tagName)) { cover = d.tagName.toLowerCase(); break }
       layers.push(...sideBg(d).map((x) => ({ ...x, where: 'child' })))
+      const ref = (String(cs(d).filter).match(/url\(["']?[^#)]*#([^"')]+)/) || [])[1]
+      if (ref && grainIds.has(ref)) layers.push({ where: 'child', image: 'feTurbulence', size: '' })
     }
     const all = layers.map((l) => l.image).join(', ')
     const radial = (all.match(/radial-gradient\(/g) || []).length

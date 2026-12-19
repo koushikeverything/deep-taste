@@ -31,6 +31,9 @@ export const REGIONS = load('regions')
 export const SECTIONS = load('sections')
 // loop 4 U4 (R-05): text roles (display, h1–h3, body, eyebrow, prose roles), display details and text effects, read-only
 export const TYPE = load('type')
+// loop 4 U5 (R-06, R-07): surface effects and background art; media kinds, treatment, video, drawn heroes, logo walls. Read-only, no pixels
+export const EFFECTS = load('effects')
+export const MEDIA = load('media')
 // U15b P3-5: the shared write-verb list goes into the page script
 const CONTROLS_SRC = load('controls')
 if (!CONTROLS_SRC.includes("/*WRITE_SOURCE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_SOURCE placeholder')
