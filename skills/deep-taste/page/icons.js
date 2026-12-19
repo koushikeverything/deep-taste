@@ -14,6 +14,11 @@
 // - The SVG markup kept (up to 30 distinct icons) is rebuilt from an allow-list: elements svg g path
 //   circle rect line polyline polygon ellipse use; geometry and paint attributes only; a <use> keeps
 //   only a local #id. No script, style, foreignObject, on* attribute, url() or external href survives.
+// R-01 (loop 3): each icon also gets `meaning` (lookup words from its symbol id, data-icon, <title>,
+// aria-label or control label; P5: [a-z] words only), `container` ({ fill, radius, box } of the tile it
+// sits in, or null) and `key` (set:name, else the meaning, else size:WxH). R-02: the result's `logo`
+// is { kind: svg|img|css, slot: { box, color }, logoSvg? (sanitised as above), src? (a reference,
+// F-03: never fetched here) } or null.
 // Plain JS, no Node APIs. Loaded by lib/walk.mjs and passed to Runtime.evaluate as one expression.
 (() => {
   const hex = (c) => {
@@ -64,8 +69,12 @@
     }
     if (dataIcon && el.getAttribute('data-prefix')?.startsWith('fa')) sets.set('fontawesome', dataIcon)
     const set = sets.size === 1 ? [...sets.keys()][0] : sets.size > 1 ? 'ambiguous' : null
-    const name = set && set !== 'ambiguous' ? sets.get(set) || extra || dataIcon : dataIcon
-    return { set, name: name ? String(name).slice(0, 60) : null, classes: classes.slice(0, 12).map((c) => c.slice(0, 60)), dataIcon: dataIcon ? dataIcon.slice(0, 60) : null, symbol: symbol ? symbol.slice(0, 60) : null }
+    const raw = set && set !== 'ambiguous' ? sets.get(set) || extra || dataIcon : dataIcon
+    // check S-P2-2: a name is [a-z0-9-]{1,60} ("_" read as "-") or nothing: page prose in a data-icon
+    // or a ligature never becomes a key or a stand-in's "stand-in for"; the meaning or size keys it then
+    const low = raw ? String(raw).toLowerCase().replace(/_/g, '-') : ''
+    const name = /^[a-z0-9-]{1,60}$/.test(low) ? low : null
+    return { set, name, classes: classes.slice(0, 12).map((c) => c.slice(0, 60)), dataIcon: dataIcon ? dataIcon.slice(0, 60) : null, symbol: symbol ? symbol.slice(0, 60) : null }
   }
   // a logo: inside a link to the site's root, labelled with the site's name, or within a brand/logo element
   const site = (document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') || location.hostname.replace(/^www\./, '').split('.').slice(-2, -1)[0] || '').toLowerCase()
@@ -207,9 +216,72 @@
     return kids ? `<${tag}${attrs}>${kids}</${tag}>` : `<${tag}${attrs}/>`
   }
 
+  // R-01 / P5: an icon's meaning, as lookup words only: lowercase [a-z]{2,20}, at most 4, from the
+  // first of: its <use> symbol id, data-icon, the SVG <title>, aria-label, the nearest control's label.
+  // A prefix up to an "icon" marker (cu3-icon-, icon-, ic-) goes, camelCase is split, and digits,
+  // version tags (v4) and filler (ia, svg) are dropped: cu3-icon-v4IaSidebarCalendar → sidebar calendar
+  const FILLER = new Set(['icon', 'icons', 'ic', 'icn', 'ico', 'svg', 'ia', 'glyph', 'sym', 'symbol', 'img', 'image'])
+  const MARKER = new Set(['icon', 'icons', 'ic', 'icn', 'ico'])
+  /** @param {string | null | undefined} raw @returns {string[]} */
+  const wordsOf = (raw) => {
+    if (!raw) return []
+    let parts = String(raw).slice(0, 200).split(/[^A-Za-z0-9]+/).filter(Boolean)
+    const mark = parts.findIndex((p) => MARKER.has(p.toLowerCase()))
+    if (mark >= 0 && mark < parts.length - 1) parts = parts.slice(mark + 1)
+    const out = []
+    for (const p of parts) {
+      if (/\d.*\d/.test(p) && !/[a-z][A-Z]/.test(p)) continue // a hashed token (a1b2c3)
+      const toks = p.match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+/g) || []
+      toks.forEach((t, n) => {
+        if (/^\d/.test(t) || /^\d/.test(toks[n + 1] || '')) return // a digit, or a tag before one (v4, cu3)
+        const w = t.toLowerCase()
+        if (/^[a-z]{2,20}$/.test(w) && !FILLER.has(w) && !out.includes(w)) out.push(w)
+      })
+    }
+    return out.slice(0, 4)
+  }
+  const CONTROL = 'button, a[href], summary, [role=button], [role=tab], [role=link], [role=menuitem], [role=option], [role=treeitem]'
+  const controlLabel = (el) => {
+    const c = el.parentElement?.closest(CONTROL)
+    if (!c) return null
+    const t = c.getAttribute('aria-label') || c.getAttribute('title') || (c.textContent || '').replace(/\s+/g, ' ').trim()
+    return t && t.length <= 60 ? t : null
+  }
+  /** @param {Element} el @param {{ symbol: string | null, dataIcon: string | null }} id */
+  const meaningOf = (el, id) => {
+    const sources = [id.symbol, id.dataIcon, el.querySelector?.(':scope > title')?.textContent, el.getAttribute('aria-label'), controlLabel(el)]
+    for (const s of sources) {
+      const w = wordsOf(s)
+      if (w.length) return w.join(' ')
+    }
+    return null
+  }
+  // R-01: the tile, badge or circle an icon sits in: the nearest ancestor within 2.5× the icon's box
+  // that paints a background or is rounded by a quarter of its size or more
+  /** @param {Element} el @param {DOMRect} r */
+  const containerOf = (el, r) => {
+    for (let e = el.parentElement, i = 0; e && e !== document.body && i < 6; e = e.parentElement, i++) {
+      const b = e.getBoundingClientRect()
+      if (b.width > r.width * 2.5 + 0.5 || b.height > r.height * 2.5 + 0.5) return null
+      const cs = getComputedStyle(e)
+      const fill = colorOf(cs.backgroundColor)
+      const radius = parseFloat(cs.borderTopLeftRadius) || 0
+      if (fill || (radius > 0 && radius >= Math.min(b.width, b.height) / 4)) return { fill, radius: round(radius), box: [Math.round(b.left), Math.round(b.top), round(b.width), round(b.height)] }
+    }
+    return null
+  }
+  /** R-01: set:name, else the meaning, else the size. @param {{ set: string | null, name: string | null }} id @param {string | null} meaning @param {DOMRect} r */
+  const keyOf = (id, meaning, r) => (id.set && id.set !== 'ambiguous' && id.name ? `${id.set}:${id.name}` : meaning || `size:${Math.round(r.width)}x${Math.round(r.height)}`)
+  const extra = (el, id, r) => {
+    const meaning = meaningOf(el, id)
+    return { meaning, container: containerOf(el, r), key: keyOf(id, meaning, r) }
+  }
+
   const icons = []
   const svgs = []
   const seen = new Map()
+  /** @type {any} R-02: the logo's slot, its sanitised markup when inline SVG, else its src as a reference (F-03) */
+  let logoFound = null
   const SHAPES = 'path, circle, rect, line, polyline, polygon, ellipse, use'
   for (const svg of document.querySelectorAll('svg')) {
     if (icons.length >= 300) break
@@ -247,13 +319,46 @@
       seen.set(markup, ref)
       svgs.push({ set: id.set, name: id.name, vendorable, ...(logo ? { logo: true } : {}), markup })
     }
+    const box = [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)]
+    if (logo && !logoFound && markup.length <= 40000) logoFound = { kind: 'svg', slot: { box, color }, logoSvg: markup }
     icons.push({
-      kind: 'svg', box: [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)], extent, stroke: stroked ? stroke : null, paint, color,
+      kind: 'svg', box, extent, stroke: stroked ? stroke : null, paint, color,
       context: contextOf(svg),
       ...id, vendorable, ...(logo ? { logo: true } : {}),
       style: `${Math.round(Math.max(r.width, r.height))}px ${paint}${stroked ? ' ' + stroke : ''} ${color}`,
       svg: ref ?? null,
+      ...extra(svg, id, r),
     })
+  }
+  // F-03: a logo drawn by an <img> or a CSS background: the slot, and its src as a reference only.
+  // The page script never fetches it.
+  const srcRef = (s) => {
+    const v = String(s || '').trim()
+    if (/^data:/i.test(v)) return v.slice(0, Math.min(40, v.indexOf(',') > 0 ? v.indexOf(',') : 40)) + ',…' // check S-P2-2: 40 characters at most
+    try { const u = new URL(v, location.href); return /^https?:$/.test(u.protocol) ? u.href.slice(0, 500) : null } catch { return null }
+  }
+  const logoBox = (el) => {
+    const r = el.getBoundingClientRect()
+    return r.width >= 8 && r.height >= 8 && r.width <= 320 && r.height <= 120 && r.right > 0 && r.left < innerWidth && !hiddenUp(el) ? r : null
+  }
+  if (!logoFound) {
+    for (const img of [...document.querySelectorAll('img')].slice(0, 200)) {
+      const r = logoBox(img)
+      const alt = (img.getAttribute('alt') || '').toLowerCase()
+      if (!r || !(isLogo(img) || (site.length > 2 && alt.includes(site)) || /logo/.test(alt))) continue
+      logoFound = { kind: 'img', slot: { box: [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)], color: null }, src: srcRef(img.currentSrc || img.getAttribute('src')) }
+      break
+    }
+  }
+  if (!logoFound) {
+    for (const el of [...document.querySelectorAll('a[href], [class*="logo" i], [class*="brand" i], [id*="logo" i]')].slice(0, 300)) {
+      const bg = getComputedStyle(el).backgroundImage
+      const m = bg && bg.match(/url\(["']?([^"')]+)["']?\)/)
+      const r = m ? logoBox(el) : null
+      if (!r || !isLogo(el) || el.querySelector('svg, img')) continue
+      logoFound = { kind: 'css', slot: { box: [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)], color: null }, src: srcRef(m[1]) }
+      break
+    }
   }
   // I1: CSS mask icons: an element 8–32 px with a mask-image and a background colour, painted that colour
   for (const el of document.body.querySelectorAll('*')) {
@@ -269,9 +374,10 @@
     const name = (mask.match(/([\w-]+)\.svg/) || [])[1] || null
     icons.push({
       kind: 'mask', box: [Math.round(r.left), Math.round(r.top), round(r.width), round(r.height)], extent: [round(r.width), round(r.height)], stroke: null, paint: 'fill', color,
-      context: contextOf(el), set: null, name, vendorable: false,
+      context: contextOf(el), set: null, name: name && /^[a-z0-9-]{1,60}$/.test(name.toLowerCase()) ? name.toLowerCase() : null, vendorable: false,
       style: `${Math.round(Math.max(r.width, r.height))}px fill ${color}`,
       svg: null,
+      ...extra(el, { set: null, name: null, symbol: name, dataIcon: el.getAttribute('data-icon') }, r),
     })
   }
   // icon fonts: a ligature (Material) or a private-use glyph in ::before (Font Awesome, Phosphor, Tabler,
@@ -308,7 +414,8 @@
       ...id, vendorable: !logo && !!id.set && VENDORABLE.has(id.set), ...(logo ? { logo: true } : {}),
       style: `${round(parseFloat(src.fontSize))}px font ${color}`,
       svg: null,
+      ...extra(el, id, r),
     })
   }
-  return { url: location.href, count: icons.length, icons, svgs }
+  return { url: location.href, count: icons.length, icons, svgs, logo: logoFound }
 })()

@@ -4,7 +4,7 @@
 // pixels, font { size, weight, lineHeight, family, stack }, padding [t, r, b, l], radius, border, fill,
 // ink and shadow. An open layer's elements come first (layer: true), then main (or the largest content
 // region) with its controls and items (rows, list items), then the shell's landmarks and controls (at
-// most 30). Invisible elements (zero size, hidden, transparent, clipped, covered) are left out. Labels are page text: data, cleaned to one line of 60 characters.
+// most 30). Component kinds (table, bar, code) follow the content landmark (component: kind). Invisible elements (zero size, hidden, transparent, clipped, covered) are left out. Labels are page text: data, cleaned to one line of 60 characters.
 // Plain JS, no Node APIs. Loaded by lib/walk.mjs and passed to Runtime.evaluate as one expression.
 (() => {
   const hex = (c) => {
@@ -152,8 +152,47 @@
     }
     content = best
   }
+  if (content && content.matches(LANDMARK)) add(content, 'landmark', {})
+  // loop 3 U6 (R-07b): component kinds a canvas needs a piece for, after the content landmark and
+  // before its controls, at most 12: a table (its header cells' text-align), a segmented bar (under
+  // 12px tall, over 100px wide, two or more side-by-side children of different fills spanning its
+  // width) and a code block (pre). Each has kind and component set to table, bar or code.
+  const COMPONENTS = 12
+  let comps = 0
+  const component = (el, kind, extra) => {
+    if (comps >= COMPONENTS || out.length >= CAP || taken.has(el) || layers.some((l) => l.contains(el))) return
+    const r = shown(el)
+    if (!r) return
+    taken.add(el)
+    out.push({ ...describe(el, r, false), kind, component: kind, ...extra })
+    comps++
+  }
+  const alignOf = (cs) => {
+    const a = cs.textAlign.replace(/^-(internal|webkit)-/, '')
+    return a === 'start' ? (cs.direction === 'rtl' ? 'right' : 'left') : a === 'end' ? (cs.direction === 'rtl' ? 'left' : 'right') : a
+  }
+  for (const t of document.querySelectorAll('table')) {
+    const head = [...(t.tHead?.rows[0]?.cells || t.rows[0]?.querySelectorAll('th') || [])].filter((c) => c.tagName === 'TH')
+    const aligns = head.slice(0, 12).map((c) => alignOf(getComputedStyle(c)))
+    const count = new Map()
+    for (const a of aligns) count.set(a, (count.get(a) || 0) + 1)
+    const headAlign = [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || null
+    component(t, 'table', { headAlign, headAligns: aligns, cols: Math.max(head.length, t.rows[0]?.cells.length || 0), rows: t.rows.length })
+  }
+  for (const el of document.querySelectorAll('pre')) if (!el.parentElement?.closest('pre')) component(el, 'code', { lines: Math.min(9999, (el.innerText.match(/\n/g) || []).length + 1) })
+  for (const el of [...document.body.querySelectorAll('*')].slice(0, 4000)) {
+    if (comps >= COMPONENTS || el.children.length < 2) continue
+    const r = el.getBoundingClientRect()
+    if (r.height >= 12 || r.height < 2 || r.width <= 100) continue
+    const kids = [...el.children].map((k) => ({ r: k.getBoundingClientRect(), fill: hex(getComputedStyle(k).backgroundColor) })).filter((k) => k.r.width > 0 && k.r.height > 0)
+    const painted = kids.filter((k) => k.fill)
+    if (painted.length < 2 || new Set(painted.map((k) => k.fill)).size < 2) continue
+    if (painted.some((k) => Math.abs(k.r.top - r.top) > 2)) continue // side by side, not stacked
+    const span = painted.reduce((n, k) => n + k.r.width, 0)
+    if (span < r.width * 0.9) continue
+    component(el, 'bar', { segments: painted.slice(0, 12).map((k) => ({ fill: k.fill, share: Math.round((k.r.width / r.width) * 1000) / 1000 })) })
+  }
   if (content) {
-    if (content.matches(LANDMARK)) add(content, 'landmark', {})
     for (const el of content.querySelectorAll(CONTROL + ', ' + ITEM)) {
       if (out.length >= CAP) break
       if (layers.some((l) => l.contains(el))) continue

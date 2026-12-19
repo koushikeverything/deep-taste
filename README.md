@@ -1,7 +1,7 @@
 # deep-taste
 
 An [Agent Skill](https://agentskills.io/specification) that captures a product's look and feel as a
-canvas of working code: colors, fonts, type scale, icons, the signature moment, every key element
+canvas of working code: colors, fonts, type scale, icons as drawn, each region's surface, the signature moment, every key element
 and its states, light and dark themes, plus design-token files (DTCG `tokens.json` and a Tailwind v4
 theme) and the open-licence font files. An agent then builds from that canvas instead of guessing.
 
@@ -62,12 +62,13 @@ The agent runs these. You can too.
 | `node measure.mjs site <url> <dir> [--themes light,dark] [--states 4]` | Desktop and phone screenshots and a digest of what renders: fonts, type styles, colours, borders, radii, shadows, spacing, transitions, root variables. Also the first screen's actions at rest, hovered, keyboard-focused and pressed; one safe form field; disabled controls. Then a dark pass: if the page changes under `prefers-color-scheme: dark`, the dark digest, screenshots, and what changes. |
 | `node measure.mjs image <file> <dir>` | Palette with shares, plus a pixel grid to read sizes off. |
 | `node measure.mjs crop`, `pick`, `grid` | A region enlarged, exact colours at points, a labelled grid. |
-| `node measure.mjs check <index.html> [<dir>] [--run <R>]` | The quality gate for a canvas: problems to fix, then every piece shot alone. With `--run`, it also holds the canvas to the app's measurements: values no piece uses, rules that forbid a measured value, edges drawn as rings where the app uses borders, type sizes never measured, pieces missing their dark look, and shell elements with no piece. |
+| `node measure.mjs check <index.html> [<dir>] [--run <R>]` | The quality gate for a canvas: problems to fix, then every piece shot alone. With `--run`, it also holds the canvas to the app's measurements: values no piece uses, rules that forbid a measured value, edges drawn as rings where the app uses borders, type sizes never measured, pieces missing their dark look, shell elements with no piece, recurring icons with no Icons piece or licence line, regions without their surface (or with light and dark swapped), `data-region` elements more than 2px off their measured size, and key-screen components (tables, segmented bars, code blocks) with no piece. It fails on a Unicode symbol or emoji standing in for an icon, and on the logo drawn inside a piece. |
+| `node measure.mjs icons <taste/slug> --run <R>` | Turns each icon that recurs across the walk into a file in `icons/`: the product's own glyph when its set is open (Octicons, Lucide), else a Lucide stand-in matched by meaning, else nothing (size only). `icons/icons.json` lists the source and licence of each. Saves the logo as `logo.svg`, a git-ignored reference that is never drawn in a piece. |
 | `node measure.mjs fonts <taste/slug> [--run <R>]` | Checks each font's licence with Fontsource. Open fonts (OFL, Apache, MIT) are downloaded into `fonts/` with their licence and wired up with a local `@font-face`. A proprietary font is never copied; it names an open substitute. With `--run` (or an app digest beside the canvas) it skips a family that never rendered. |
 | `node measure.mjs tokens <index.html>` | `tokens.json` (DTCG 2025.10), `tailwind.theme.css` (Tailwind v4), and `tokens.dark.json` plus `taste.resolver.json` when the canvas has dark values. |
 | `node explore.mjs classify <url>` | Says whether a link is a website, a sign-in or sign-up page, or the app, and finds the app behind a website. |
 | `node explore.mjs docs <product-url> <R>` | Reads the product's `llms.txt`, help-centre article list or sitemaps into `docs.json`, and seeds `map.md` with one row per module. `docs <R> --search "<term>"` finds an article. |
-| `node explore.mjs open`, `login`, `look`, `click`, `snap`, `states`, `merge`, `close` … | The whole-product walk, in a hidden Chrome with a saved sign-in. Each `snap` is 1440×900 at 1× and writes the style digest, `elements.json` (each control's box, font, padding) and `icons.json`. `merge` splits light and dark and lists the persistent shell. |
+| `node explore.mjs open`, `login`, `look`, `click`, `snap`, `states`, `merge`, `close` … | The whole-product walk, in a hidden Chrome with a saved sign-in. Each `snap` is 1440×900 at 1× and writes the style digest, `elements.json` (each control's box, font, padding), `icons.json` and the page's regions (header, sidebar, canvas, rail: box, surface, edges). `merge` splits light and dark and lists the persistent shell, the recurring icons, the logo slot, the regions per theme and the key-screen components. |
 | `node explore.mjs coverage <R>` | Modules visited, left and skipped, against `map.md`. |
 | `node explore.mjs status <R>` | Hidden or visible, signed in or not. |
 
@@ -100,10 +101,31 @@ The agent runs these. You can too.
   a sign-in page.
 - **Bounded reading of docs and fonts.** `docs` makes GET requests only, to the product's own domain
   (plus a help URL you pass), within page, size and time limits. `fonts` downloads only from
-  Fontsource and only open-licence files, into the canvas's `fonts/` folder.
+  Fontsource and only open-licence files, into the canvas's `fonts/` folder. `icons` fetches only from
+  `cdn.jsdelivr.net`, only two pinned packages (`@primer/octicons@19.44.0`, `lucide-static@1.94.0`):
+  their two catalogue files (hash-checked, cached once) and single SVG icons, GET only, size-capped.
+  Every SVG is rebuilt from an allow-list of shapes and attributes: no scripts, links or styles.
 - **Consent banners.** `site` and `open` decline a recognised cookie or consent banner when it has
   a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
   the banner, and never click at all once you're signed in.
+
+## What's new in 1.3.0
+
+- **Icons as drawn:** `measure.mjs icons` writes the product's recurring icons as real files, from
+  open sets when the product uses them, with a labelled stand-in otherwise. Each icon keeps its
+  colour per place (tab, sidebar, button), and the logo is a neutral slot in the canvas.
+- **Surfaces per region, per layout:** each region of the page (header, sidebar, canvas, rail,
+  columns) is measured with its box, surface and edges in light and dark. Screens are grouped by
+  shell (a dashboard with a sidebar, a repository page with a centred column), so each shell keeps
+  its own sizes, content width and colours. Regions that only show the page behind them are marked
+  so, and get no fill of their own. One-page runs (`site`) get the regions too.
+- **Components on the key screens:** tables (with header alignment), segmented bars and code
+  blocks are found and each gets a piece.
+- **A guard that reads structure:** a link in a navigation bar, tab list or menu that holds only
+  links (and at most one "more" menu button) passes without asking, as long as its label says no
+  action. GitHub's "Files changed" no longer asks for a code, signed in or out. Every other control is judged as before, and a few cases are now stricter.
+- **Smoother walks:** a second Escape when a menu stays open, hover reports what it opened, `snap`
+  waits for loading skeletons, and nine smaller fixes.
 
 ## What's new in 1.2.1
 

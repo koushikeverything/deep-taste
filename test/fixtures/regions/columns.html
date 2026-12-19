@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Regions: columns</title>
+<!-- R-03 columns: a board of three equal lanes, each tinted only to its cards (content height), and
+     a second board whose lanes are tinted to the full height of the board. -->
+<style>
+  * { box-sizing: border-box }
+  html, body { margin: 0 }
+  body { background: #ffffff; font: 14px/20px system-ui, sans-serif }
+  main { padding: 16px }
+  .board { display: flex; gap: 12px; align-items: flex-start; height: 700px }
+  .board.full { align-items: stretch; margin-top: 16px }
+  .lane { width: 272px; min-height: 0 }
+  .tint { background: #f1f2f4; border-radius: 8px; padding: 8px }
+  .card { height: 64px; margin-bottom: 8px; background: #ffffff; border-radius: 6px }
+</style></head>
+<body><main>
+<div class="board" id="content">
+  <div class="lane"><div class="tint"><div class="card"></div><div class="card"></div><div class="card"></div></div><div style="height:400px"></div></div>
+  <div class="lane"><div class="tint"><div class="card"></div><div class="card"></div></div><div style="height:400px"></div></div>
+  <div class="lane"><div class="tint"><div class="card"></div></div><div style="height:400px"></div></div>
+</div>
+<div class="board full" id="full">
+  <div class="lane tint"><div class="card"></div></div>
+  <div class="lane tint"><div class="card"></div></div>
+  <div class="lane tint"><div class="card"></div></div>
+</div>
+</main></body></html>

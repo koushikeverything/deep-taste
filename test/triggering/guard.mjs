@@ -23,3 +23,18 @@ export function isolationProblem(skills, arm, underTest) {
 
 /** A run that hit the turn cap before calling any skill: a fire (or a misfire) may have been cut off. */
 export const capped = (subtype, fired) => subtype === 'error_max_turns' && fired.length === 0
+
+/**
+ * A run that never reached the model is no result (docs/solutions/evals/headless-triggering-evals.md,
+ * fourth way): every call refused (an API 403, a signed-out CLI) reads as "did not fire", so every
+ * negative case "passes". Refuse the whole report when any run errored or nothing was spent.
+ * @param {{ error: string | null, cost: number }[]} results
+ * @returns {string | null} why the run is invalid, or null
+ */
+export function invalidRun(results) {
+  if (!results.length) return 'no runs'
+  const errs = results.filter((r) => r.error)
+  if (errs.length) return `${errs.length} of ${results.length} run(s) errored (first: ${errs[0].error}): those cases never reached the model`
+  if (results.reduce((s, r) => s + (r.cost || 0), 0) === 0) return 'total cost $0: no run reached the model'
+  return null
+}

@@ -14,7 +14,9 @@ import { blankLayer, color, parseShadow, readTasteVars, splitTop } from './token
 /** @typedef {{ value: string, weight?: number, screens: number, only?: string, sample?: string }} Row */
 /** @typedef {{ N: number, rows: (cat: string) => Row[] }} Theme */
 /** @typedef {{ kind?: string, label?: string, box?: number[], screens?: number, N?: number }} Shell */
-/** @typedef {Theme & { theme: string | null, dark: Theme | null, shell: Shell[] }} Digest */
+/** @typedef {{ light: any[], dark: any[] }} PerTheme */
+/** @typedef {{ id: string, regions: any[], bars: any[], container: { box: number[], maxWidth: number | null } | null }} Layout */
+/** @typedef {Theme & { theme: string | null, dark: Theme | null, shell: Shell[], recurring: any[], regions: PerTheme, bars: PerTheme, layouts: Layout[], components: any[] }} Digest */
 /** @typedef {[number, number, number, number]} RGBA */
 
 const count = (s) => (Array.isArray(s) ? s.length : Number.isFinite(+s) ? +s : 0)
@@ -36,8 +38,19 @@ export function loadDigest(file) {
     theme: light ? 'light' : null,
     dark: dark ? theme(dark, count(dark.screens)) : null,
     shell: Array.isArray(d.shell) ? d.shell.filter((s) => s && typeof s === 'object') : [],
+    // loop 3 (R-01, R-03, R-07): new keys; an older digest has none of them
+    recurring: objs(d.recurring),
+    regions: { light: objs(d.regions?.light), dark: objs(d.regions?.dark) },
+    bars: { light: objs(d.bars?.light), dark: objs(d.bars?.dark) },
+    // 1.3.1 L-1: the layouts; an older digest has none
+    layouts: objs(d.layouts)
+      .filter((l) => /^L\d{1,2}$/.test(String(l.id)))
+      .map((l) => ({ id: String(l.id), regions: objs(l.regions), bars: objs(l.bars), container: l.container && typeof l.container === 'object' && Array.isArray(l.container.box) ? { box: l.container.box.map(Number), maxWidth: Number.isFinite(+l.container.maxWidth) && l.container.maxWidth !== null ? +l.container.maxWidth : null } : null })),
+    components: objs(d.components),
   }
 }
+/** @param {unknown} a @returns {any[]} */
+const objs = (a) => (Array.isArray(a) ? a.filter((x) => x && typeof x === 'object') : [])
 
 /** ● rows of a category. @param {Theme} t @param {string} c */
 const system = (t, c) => (t.N > 0 ? t.rows(c).filter((r) => r.screens / t.N >= 0.5) : [])
@@ -80,6 +93,19 @@ export function rgba(v) {
   if (!c || c.colorSpace !== 'srgb') return null
   return /** @type {RGBA} */ ([...c.components.map((x) => x * 255), c.alpha ?? 1])
 }
+
+/** sRGB 0–255 to CIELAB (D65). @param {RGBA} c */
+function lab(c) {
+  const lin = c.slice(0, 3).map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
+  const xyz = [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.072175], [0.0193339, 0.119192, 0.9503041]].map((row) => row.reduce((s, k, i) => s + k * lin[i], 0))
+  const f = (t) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116)
+  const [fx, fy, fz] = [xyz[0] / 0.95047, xyz[1], xyz[2] / 1.08883].map(f)
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]
+}
+/** ΔE (CIE76) between two colours, alpha ignored; Infinity when either is unreadable. @param {RGBA | null} a @param {RGBA | null} b */
+export const deltaE = (a, b) => { if (!a || !b) return Infinity; const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) }
+/** Within ΔE 2 (A-03's tolerance), with nearly the same alpha. @param {RGBA | null} a @param {RGBA | null} b */
+const nearColor = (a, b) => deltaE(a, b) <= 2 && Math.abs(a[3] - b[3]) <= 0.05
 
 /** @param {RGBA | null} a @param {RGBA | null} b */
 const sameColor = (a, b) => !!a && !!b && ((a[3] === 0 && b[3] === 0) || ([0, 1, 2].every((i) => Math.abs(a[i] - b[i]) <= 2.5) && Math.abs(a[3] - b[3]) <= 0.02))
@@ -468,15 +494,241 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
     const b = Array.isArray(s.box) ? s.box : null
     warnings.push(`Shell element ${place} (${cut(String(s.kind ?? 'shell'), 30)}${s.screens ? `, ${s.screens}/${s.N ?? t.N} screens` : ''}${b ? `, box ${b[0]},${b[1]} ${b[2]}×${b[3]}` : ''}) has no piece and no coverage.md line: draw it, or cite it in coverage.md by its place ("${place} · skipped: …") and say why not.`)
   })
+
+  // 7. R-01: recurring icons need an Icons piece
+  if (t.recurring.length && !pieces(html).some((p) => /^Icons?\b/i.test(p.name))) warnings.push(`The app digest has ${t.recurring.length} recurring icon${t.recurring.length > 1 ? 's' : ''} but the canvas has no “Icons · …” piece: draw each from icons/ (after \`M icons\`) in its colours and states.`)
+
+  // 8. R-03: a --taste-surface-<region> per measured region, with its dark value, never another region's surface
+  warnings.push(...regionChecks(html, t))
+
+  // 9. R-07b: each component kind seen on a key screen has a piece or a coverage.md line
+  warnings.push(...componentChecks(pieces(html).map((p) => p.name), coverage, t.components))
   return { problems, warnings }
 }
 
 /**
- * Checks on the canvas alone, digest or not: remote font files, and the :root cap (20 a theme).
- * @param {{ html: string, dir: string }} input @returns {{ warnings: string[] }}
+ * R-03 (loop 3 U7): the region tokens against the Regions tables. Warns when a measured region has no
+ * --taste-surface-<name>, when a token has no dark value while dark regions exist (unless the dark
+ * surface is the light one), and when a token is another region's measured surface in that theme
+ * and not its own ("swapped"; colours within ΔE 2 are the same).
+ * 1.3.1 L-4: with layouts, name-agnostic instead: every (layout, region) with panel: yes needs some
+ * --taste-surface-* token whose light value is within ΔE 2 of its light surface and, when dark was
+ * captured, whose dark value is within ΔE 2 of its dark surface; panel: no regions (they show the
+ * page) need none. The swapped check runs per layout.
+ * @param {string} html @param {Pick<Digest, 'regions'> & { layouts?: Layout[] }} t @returns {string[]}
  */
-export function canvasChecks({ html, dir }) {
+export function regionChecks(html, t) {
+  const out = []
+  const { light, dark } = readTasteVars(html)
+  const L = t.regions.light, D = t.regions.dark
+  const layouts = t.layouts ?? []
+  if (!L.length && !D.length && !layouts.length) return out
+  const res = resolver(canvasRules(html))
+  /** a token's value in a theme, var() resolved (dark first, then light) */
+  const valueIn = (name, theme) => {
+    const v = theme === 'dark' ? (dark.get(name) ?? light.get(name)) : light.get(name)
+    if (v === undefined) return null
+    const own = theme === 'dark' ? v.replace(/var\(\s*(--taste-[\w-]+)\s*\)/g, (all, n) => dark.get(n) ?? all) : v
+    return rgba(res(own))
+  }
+  /** "swapped": a token that is another region's measured surface in that theme and not its own; `elsewhere` (1.3.1) holds each name's surfaces in the other layouts, which are not a swap */
+  const swapped = (theme, list, elsewhere = (_n) => []) => {
+    for (const a of list) {
+      const tok = `--taste-surface-${a.name}`
+      const c = valueIn(tok, theme)
+      if (!c || nearColor(c, rgba(a.surface))) continue
+      if (elsewhere(a.name).some((x) => nearColor(c, rgba(x)))) continue
+      const b = list.find((x) => x.name !== a.name && nearColor(c, rgba(x.surface)) && !nearColor(rgba(x.surface), rgba(a.surface)))
+      if (b) out.push(`${tok} (${theme}) is ${b.surface}, the measured surface of ${b.name}, not of ${a.name} (${a.surface ?? '?'})${layouts.length > 1 ? ` in layout ${list.layout}` : ''}: the two look swapped; take each region's surface from its own ${layouts.length ? 'Layout' : 'Regions'} row.`)
+    }
+  }
+  if (layouts.length) {
+    const tokens = [...light.keys()].filter((k) => k.startsWith('--taste-surface-'))
+    const surf = (r, theme) => (r.surface && typeof r.surface === 'object' ? r.surface[theme] : null) ?? null
+    for (const l of layouts)
+      for (const r of l.regions) {
+        if (r.panel !== 'yes' || !/^[a-z]+$/.test(String(r.name))) continue
+        const sl = surf(r, 'light'), sd = surf(r, 'dark')
+        if (!sl && !sd) continue
+        const ok = tokens.some((k) => (!sl || nearColor(valueIn(k, 'light'), rgba(sl))) && (!sd || nearColor(valueIn(k, 'dark'), rgba(sd))))
+        if (!ok) out.push(`Layout ${l.id} region ${r.name} is a panel (${[sl && 'light ' + sl, sd && 'dark ' + sd].filter(Boolean).join(', ')}) but no --taste-surface-* token has ${sl && sd ? 'that light value and that dark value' : sl ? 'that light value' : 'that dark value'} (within ΔE 2): add one in :root${sd ? ', with its dark value in the dark block' : ''}.`)
+      }
+    for (const theme of /** @type {const} */ (['light', 'dark']))
+      for (const l of layouts) {
+        const list = Object.assign(l.regions.filter((r) => /^[a-z]+$/.test(String(r.name)) && surf(r, theme)).map((r) => ({ name: r.name, surface: surf(r, theme) })), { layout: l.id })
+        swapped(theme, list, (n) => layouts.filter((o) => o !== l).flatMap((o) => o.regions.filter((r) => r.name === n).map((r) => surf(r, theme)).filter(Boolean)))
+      }
+    return out
+  }
+  const names = [...new Set([...L, ...D].map((r) => String(r.name)).filter((n) => /^[a-z]+$/.test(n)))]
+  for (const n of names) {
+    const tok = `--taste-surface-${n}`
+    if (!light.has(tok)) { out.push(`Region ${n} is measured (${[L.some((r) => r.name === n) && 'light', D.some((r) => r.name === n) && 'dark'].filter(Boolean).join(', ')}) but the canvas has no ${tok}${dark.has(tok) ? ' outside the dark block' : ''}: add it in :root from its Regions row's surface${D.length && !dark.has(tok) ? ', and its dark value' : ''}.`); continue }
+    if (D.length && light.has(tok) && !dark.has(tok)) {
+      const row = D.find((r) => r.name === n)
+      if (!row || !nearColor(valueIn(tok, 'light'), rgba(row.surface))) out.push(`${tok} has no dark value, and the app digest has dark regions${row?.surface ? ` (${n} dark: ${row.surface})` : ''}: add it to the dark :root block.`)
+    }
+  }
+  swapped('light', L)
+  swapped('dark', D)
+  return out
+}
+
+// R-07b: words that name a component kind in a piece name or a coverage.md line. "Tab bar" or a
+// "Code" tab is not a segmented bar or a code block.
+const KIND = {
+  table: { piece: /\btables?\b/i, line: /\btables?\b/i, say: 'table' },
+  bar: { piece: /\b(segmented|languages?|progress|meter|stacked|proportion)\b/i, line: /\b(segmented|languages?|progress|meter|stacked|proportion)\b/i, say: 'segmented bar' },
+  code: { piece: /^code\b|\bcode (blocks?|samples?|snippets?)\b|\bsnippets?\b/i, line: /\bcode (blocks?|samples?|snippets?)\b|\bsnippets?\b/i, say: 'code block' },
+}
+
+/**
+ * R-07b (loop 3 U7): a component kind the digest saw on a key screen with no piece name and no
+ * coverage.md line that names it (or "component <kind>").
+ * @param {string[]} names piece names @param {string} coverage @param {any[]} components @returns {string[]}
+ */
+export function componentChecks(names, coverage, components) {
+  const lines = coverage.split('\n')
+  const out = []
+  for (const c of components) {
+    const k = KIND[c.kind]
+    if (!k) continue
+    const covered = names.some((n) => k.piece.test(n)) || lines.some((l) => k.line.test(l) || new RegExp(`\\bcomponent ${c.kind}\\b`, 'i').test(l))
+    if (covered) continue
+    const shape = c.kind === 'table' && c.headAlign ? `, header cells ${c.headAlign}` : c.kind === 'bar' && c.height ? `, ${c.height}px tall, ${c.segments} segments` : ''
+    out.push(`Component ${k.say} (${c.count ?? '?'} on ${c.screens ?? '?'}/${c.N ?? '?'} screens${shape}) has no piece and no coverage.md line: draw it, or add “component ${c.kind} · skipped: <why>” to coverage.md.`)
+  }
+  return out
+}
+
+// ——— R-01 / R-02: icons drawn, never typed; the logo never in a piece ———
+
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
+/** @typedef {{ tag: string, attrs: string, kids: (Node | string)[] }} Node */
+
+/** A forgiving element tree of some markup; <style>, <script> and comments are left out. @param {string} src @returns {Node} */
+export function tree(src) {
+  /** @type {Node} */
+  const root = { tag: '#root', attrs: '', kids: [] }
+  const stack = [root]
+  const ent = (t) => t.replace(/&#x([0-9a-f]+);|&#(\d+);|&(amp|lt|gt|quot|nbsp);/gi, (all, h, d, n) => (h ? String.fromCodePoint(parseInt(h, 16)) : d ? String.fromCodePoint(+d) : { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: '\u00a0' }[n.toLowerCase()]))
+  const re = /<!--[\s\S]*?-->|<(style|script)\b[^>]*>[\s\S]*?<\/\1\s*>|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)|</g
+  for (const m of src.matchAll(re)) {
+    const top = stack[stack.length - 1]
+    if (m[2]) {
+      const at = stack.map((n) => n.tag).lastIndexOf(m[2].toLowerCase())
+      if (at > 0) stack.length = at
+    } else if (m[3]) {
+      const el = { tag: m[3].toLowerCase(), attrs: ' ' + (m[4] ?? ''), kids: [] }
+      top.kids.push(el)
+      if (!VOID.has(el.tag) && !/\/\s*$/.test(m[4] ?? '')) stack.push(el)
+    } else if (m[5]) top.kids.push(ent(m[5]))
+  }
+  return root
+}
+/** @param {Node} n @returns {string} */
+const textOf = (n) => n.kids.map((k) => (typeof k === 'string' ? k : textOf(k))).join('')
+/** @param {Node} n @returns {boolean} */
+const drawsPicture = (n) => n.kids.some((k) => typeof k !== 'string' && (/^(svg|img|canvas|picture|video)$/.test(k.tag) || drawsPicture(k)))
+
+// Arrows, Misc Technical, Geometric Shapes, Misc Symbols, Dingbats, the Private Use Areas, and emoji
+const GLYPH = /^(?:[\u2190-\u21ff\u2300-\u23ff\u25a0-\u25ff\u2600-\u26ff\u2700-\u27bf\ue000-\uf8ff\u{f0000}-\u{10fffd}\u{1f1e6}-\u{1f1ff}]|\p{Extended_Pictographic})$/u
+/** The text is one to three symbols from those blocks and nothing else (joiners and variation selectors aside). @param {string} t */
+export function glyphOnly(t) {
+  const cps = [...t.replace(/[\s\ufe0e\ufe0f\u200d\u{1f3fb}-\u{1f3ff}]/gu, '')]
+  return cps.length >= 1 && cps.length <= 3 && cps.every((c) => GLYPH.test(c) && !/[\u00a9\u00ae\u2122]/.test(c))
+}
+
+/**
+ * R-01 (loop 3 U7, A-01): a Unicode symbol or emoji standing in for an icon: alone in an element
+ * that is aria-hidden or has an icon class, or the only content of a button, tab or link (no SVG or
+ * picture with it). Prose is left alone. One problem per piece.
+ * @param {string} html @returns {string[]}
+ */
+export function textGlyphs(html) {
+  const out = []
+  for (const p of templates(html)) {
+    const hits = []
+    /** @param {Node} n */
+    const walk = (n) => {
+      for (const k of n.kids) {
+        if (typeof k === 'string' || k.tag === 'svg') continue
+        const role = (attr(k.attrs, 'role') ?? '').toLowerCase()
+        const hidden = /\saria-hidden\b/i.test(k.attrs) && (attr(k.attrs, 'aria-hidden') ?? '').toLowerCase() !== 'false'
+        const iconish = hidden || (attr(k.attrs, 'class') ?? '').split(/\s+/).some((c) => /icon/i.test(c))
+        const control = k.tag === 'button' || k.tag === 'a' || /^(tab|link|button)$/.test(role)
+        const text = textOf(k)
+        if (glyphOnly(text) && (iconish || (control && !drawsPicture(k)))) { hits.push({ k, text: text.trim(), why: iconish ? (hidden ? 'aria-hidden' : 'icon class') : `the only content of a ${role || (k.tag === 'a' ? 'link' : 'button')}` }); continue }
+        walk(k)
+      }
+    }
+    walk(tree(p.src))
+    if (!hits.length) continue
+    const h = hits[0], cp = [...h.text].filter((c) => GLYPH.test(c)).map((c) => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+    out.push(`${p.id || p.name || 'a template'}: “${h.text}” (${cp}) in <${h.k.tag}> (${h.why}) stands in for an icon${hits.length > 1 ? ` (and ${hits.length - 1} more)` : ''}: draw the icon from icons/ as an inline copy of its file, or a box of the measured size when it has none; never a Unicode symbol or emoji.`)
+  }
+  return out
+}
+
+/** Every <template>, named or not, with its markup. @param {string} html */
+function templates(html) {
+  return [...stripComments(html).matchAll(/<template\b([^>]*)>([\s\S]*?)<\/template>/gi)].map((m) => ({ id: attr(m[1], 'id') ?? '', name: attr(m[1], 'data-name') ?? '', src: m[2] }))
+}
+
+/**
+ * R-02 / P4 (loop 3 U7, A-02): the logo never enters a piece: a template holding a path of logo.svg
+ * (whole, or its first 40 characters, whitespace collapsed; paths under 20 characters are too
+ * common to tell), or one that loads logo.svg. Names the piece, never the path.
+ * @param {string} html @param {string | null} logoSvg the text of logo.svg beside the canvas @returns {string[]}
+ */
+export function logoInPiece(html, logoSvg) {
+  const norm = (s) => s.replace(/\s+/g, ' ').replace(/\s*([,MmLlHhVvCcSsQqTtAaZz])\s*/g, '$1').trim()
+  const ds = logoSvg ? [...logoSvg.matchAll(/\sd\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => norm(m[1] ?? m[2])).filter((d) => d.length >= 20) : []
+  const out = []
+  for (const p of templates(html)) {
+    const src = norm(p.src)
+    const drawn = ds.some((d) => src.includes(d) || src.includes(d.slice(0, 40)))
+    const loads = /(?:src|href)\s*=\s*["']?[^"'\s>]*\blogo\.svg\b|url\(\s*["']?[^"')]*\blogo\.svg\b/i.test(p.src)
+    if (drawn || loads) out.push(`${p.id || p.name || 'a template'} ${drawn ? 'draws the logo (a path from logo.svg)' : 'loads logo.svg'}: the logo is a trademark and never enters a piece; draw a neutral mark of the measured slot's size and colour, labelled “logo slot · stand-in”.`)
+  }
+  return out
+}
+
+/**
+ * R-01 (loop 3 U7): every icon file icons.json lists needs a licence line in coverage.md, naming the
+ * file (or its key) and, after a " · ", the licence as a whole word ("submit" is not MIT).
+ * @param {any} icons icons/icons.json, parsed @param {string} coverage @returns {string[]}
+ */
+export function iconLicences(icons, coverage) {
+  const rows = Array.isArray(icons?.icons) ? icons.icons.filter((r) => r && typeof r === 'object' && typeof r.file === 'string') : []
+  const lines = coverage.toLowerCase().split('\n')
+  const out = []
+  for (const r of rows) {
+    const file = r.file.split('/').pop().toLowerCase(), key = typeof r.key === 'string' ? r.key.toLowerCase() : null
+    const lic = typeof r.licence === 'string' && r.licence.trim() ? r.licence.trim().split(/\s+/)[0].toLowerCase() : null
+    const word = lic ? new RegExp(`(?:^|[^a-z0-9.-])${lic.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9-]|\\.[a-z0-9])`) : /\blicen[cs]e\b/
+    // check DX-P3-2: the licence after the " · " separator, as a whole word
+    const ok = lines.some((l) => { const at = l.indexOf(' · '); return at >= 0 && (l.includes(file) || (key && l.includes(key))) && word.test(l.slice(at + 3)) })
+    if (!ok) out.push(`Icon ${r.file} (${r.source ?? '?'}${r.licence ? ', ' + r.licence : ''}) has no licence line in coverage.md: add “${r.file} · ${r.licence ?? 'licence: <which>'}${r.standInFor ? ` · stand-in for ${r.standInFor}` : ''}”.`)
+  }
+  return out
+}
+
+/**
+ * Checks on the canvas alone, digest or not: remote font files, and the :root cap (20 a theme,
+ * --taste-surface-* not counted). Loop 3 U7: Unicode or emoji icons and the logo in a piece are
+ * problems; an icon file without its licence line in coverage.md is a warning.
+ * @param {{ html: string, dir: string, logoSvg?: string | null, icons?: any, coverage?: string }} input @returns {{ problems: string[], warnings: string[] }}
+ */
+export function canvasChecks({ html, dir, logoSvg = null, icons = null, coverage = '' }) {
   const warnings = []
+  const problems = [...textGlyphs(html), ...logoInPiece(html, logoSvg)]
+  if (icons) warnings.push(...iconLicences(icons, coverage))
+  // check DX-P2-4: an offline icons run drew size-only boxes; coverage.md says so
+  if (icons?.offline === true && !/icons · offline/i.test(coverage)) {
+    const n = Array.isArray(icons.icons) ? icons.icons.filter((r) => r && r.source === 'none').length : 0
+    warnings.push(`icons/icons.json was written offline (jsdelivr unreachable): ${n} icon${n === 1 ? ' is a' : 's are'} size-only box${n === 1 ? '' : 'es'}. Add “icons · offline: ${n} size only” to coverage.md, or run \`node measure.mjs icons <taste/slug> --run <R>\` again online.`)
+  }
   // C8: a Dismissed: entry check cannot read is silently ignored otherwise
   for (const v of parseHeader(html).unread) warnings.push(`Dismissed: entry “${cut(v, 60)}” has no reason, so it is not read: write \`<value>: <reason>\`, entries separated by \`;\`.`)
   const h = stripComments(html)
@@ -493,8 +745,12 @@ export function canvasChecks({ html, dir }) {
   }
   for (const r of [...new Set(remote)]) warnings.push(`Remote font file (${cut(r, 100)}): a builder offline gets a fallback face. Run \`M fonts ${dir}\` to ship open-licence fonts beside the canvas, or name the swap.`)
   const { light, dark } = readTasteVars(html)
-  for (const [label, m] of /** @type {[string, Map<string, string>][]} */ ([['light', light], ['dark', dark]])) if (m.size > 20) warnings.push(`:root has ${m.size} --taste-* values (${label}); keep each theme to 20: the rest belong in the pieces that use them.`)
-  return { warnings }
+  // loop 3: region surfaces (--taste-surface-*) are outside the cap
+  for (const [label, m] of /** @type {[string, Map<string, string>][]} */ ([['light', light], ['dark', dark]])) {
+    const n = [...m.keys()].filter((k) => !k.startsWith('--taste-surface-')).length
+    if (n > 20) warnings.push(`:root has ${n} --taste-* values (${label}); keep each theme to 20 (--taste-surface-* not counted): the rest belong in the pieces that use them.`)
+  }
+  return { problems, warnings }
 }
 
 // ——— T6: nothing from the user's account ships in the canvas ———

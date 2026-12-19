@@ -134,14 +134,28 @@
       return el.labels?.[0]?.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.name || ''
     const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ').trim()
     const t = texts(el)
-    return el.getAttribute('aria-label') || by || t.seen || (tag === 'input' ? el.value : '') || el.querySelector('img[alt]')?.alt || el.querySelector('svg title')?.textContent || el.title || t.sr || el.getAttribute('data-tooltip') || el.getAttribute('data-content') || el.getAttribute('data-tip') || ''
+    return el.getAttribute('aria-label') || by || t.seen || (tag === 'input' ? el.value : '') || el.querySelector('img[alt]')?.alt || el.querySelector('svg title')?.textContent || el.title || t.sr || el.getAttribute('data-tooltip') || el.getAttribute('data-content') || el.getAttribute('data-tip') || tipOf(el)
+  }
+  // U9 GitHub #8: a tooltip element that names the control: <tool-tip for=id> (GitHub), or the
+  // tooltip a [popovertarget] opens (only a tooltip: a menu's text is not a name)
+  const tipOf = (el) => {
+    const tip = (el.id && document.querySelector(`tool-tip[for="${CSS.escape(el.id)}"], [role=tooltip][for="${CSS.escape(el.id)}"]`)) || (el.getAttribute('popovertarget') && document.getElementById(el.getAttribute('popovertarget')))
+    return tip && (tip.tagName === 'TOOL-TIP' || tip.getAttribute('role') === 'tooltip') ? one(tip.textContent) : ''
+  }
+  // U9 GitHub #8: a generated id or class says nothing to a person: a React id (_R_…, :r…:), an
+  // emotion or styled-components class (css-…, sc-…), or a CSS-module hash suffix (-9n-Xk, ___3xQ1a)
+  const hashed = (s) => {
+    if (/^(_R_|:r|:R|css-|sc-)/.test(s)) return true
+    const tail = (s.match(/[-_]((?:[A-Za-z0-9]{1,3}[-_])?[A-Za-z0-9]{1,6})$/) || ['', ''])[1].replace(/[-_]/g, '')
+    return tail.length >= 4 && /\d|[a-z][A-Z]|[A-Z][a-z]*[A-Z]/.test(tail)
   }
   // the label look prints: the name, else "(icon: <testid, id or class>)" for an unnamed icon control
   const shownLabel = (el) => {
     const name = one(labelOf(el))
     if (name) return name.slice(0, 70)
     if (!el.querySelector('svg, img, i, [class*=icon]')) return ''
-    const hint = el.getAttribute('data-testid') || (el.getAttribute('aria-describedby') && document.getElementById(el.getAttribute('aria-describedby'))?.innerText) || el.id || String(el.className && el.className.baseVal === undefined ? el.className : '').split(' ')[0]
+    const classes = String(el.className && el.className.baseVal === undefined ? el.className : '').split(/\s+/)
+    const hint = [el.getAttribute('data-testid'), el.getAttribute('aria-describedby') && document.getElementById(el.getAttribute('aria-describedby'))?.innerText, el.id, ...classes].find((h) => h && !hashed(one(h))) || ''
     return `(icon${hint ? ': ' + one(hint).slice(0, 30) : ''})`.slice(0, 70)
   }
   // a selector that finds the control again after a re-render (id when unique, else an nth-of-type path)
@@ -182,6 +196,12 @@
   // U15b P3-5: the one shared verb list (lib/verbs.mjs, inlined by lib/page.mjs), with -ed, -ion, -al
   const WRITE_WORD = new RegExp('\\b(?:' + /*WRITE_SOURCE*/ 'delete' + ')\\b', 'i')
   const writeWord = (label) => strong.test(label) || oneClick.test(bare(label)) || WRITE_WORD.test(bare(label))
+  // check pass (security P1-1, P1-2, P2-1): the structural rules refuse any write verb in its base form, a
+  // one-click word or a commit word; only past participles ("Files changed") name a state and may pass
+  const WRITE_BASE = new RegExp('\\b(?:' + /*WRITE_BASE*/ 'delete' + ')\\b', 'i')
+  const baseWrite = (label) => strong.test(label) || oneClick.test(bare(label)) || commit.test(bare(label)) || WRITE_BASE.test(bare(label))
+  // check pass (P3-4): a custom element or a shadow root in a container hides its controls from querySelector
+  const opaque = (c) => [...c.querySelectorAll('*')].some((e) => e.shadowRoot || e.tagName.includes('-'))
   const dialogOf = (el) => {
     const d = el.closest('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]')
     if (!d) return null
@@ -197,9 +217,120 @@
     for (let t = w.nextNode(); t && out.join(' ').length < 600; t = w.nextNode()) if (!t.parentElement?.closest('button, a, [role=button], input, select, textarea, label')) out.push(t.textContent || '')
     return one(out.join(' '))
   }
+  // Loop 3 U8 (R-04, P6): three structural rules, tried before 1.2.1's. Each only adds passes: true when
+  // the structure proves the control view-only, else false, and 1.2.1's verdict stands unchanged (F-05:
+  // undecidable never passes). A label is never read to pass, only to refuse (a strong verb anywhere,
+  // 1.2.1 P2-2). aria-expanded=true alone is never evidence (pass 2 P1-A).
+  const openLayer = (e) => {
+    if (!e || e.closest('[hidden], [inert]')) return false
+    if (e.hasAttribute('popover') && !e.matches(':popover-open')) return false
+    if (e.tagName === 'DIALOG' && !e.open) return false
+    const r = e.getBoundingClientRect()
+    const cs = getComputedStyle(e)
+    return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none'
+  }
+  const isLinkEl = (e) => e.tagName === 'A' && e.hasAttribute('href')
+  // the link rule without the label check: same origin, http(s), no download, no SCRIPTED attribute, not
+  // checked or pressed, and (stricter than a plain link) another document: a fragment of this page only
+  // triggers a script, so it is no evidence of a view
+  const structuralLink = (el, label, base) => {
+    if (el.hasAttribute('download') || el.hasAttribute('aria-checked') || el.hasAttribute('aria-pressed')) return false
+    let u
+    try { u = new URL(el.getAttribute('href'), base) } catch { return false }
+    if (!/^https?:$/.test(u.protocol) || u.origin !== new URL(base).origin) return false
+    if ([...el.attributes].some((a) => SCRIPTED.test(a.name))) return false
+    if (u.href.replace(/#.*$/, '') === base.replace(/#.*$/, '')) return false
+    return !baseWrite(label)
+  }
+  // structuralTab: an <a href role=tab> whose tablist holds only <a href> tabs
+  const structuralTab = (el, label, base) => {
+    if (!isLinkEl(el) || el.getAttribute('role') !== 'tab') return false
+    const list = el.parentElement?.closest('[role=tablist]')
+    if (!list || !openLayer(list)) return false
+    const tabs = [...list.querySelectorAll('[role=tab]')]
+    return tabs.includes(el) && tabs.every(isLinkEl) && !opaque(list) && structuralLink(el, label, base)
+  }
+  // structuralNav (SPEC R-04 "a nav"): a plain <a href> in a shown <nav> / role=navigation whose controls are
+  // all <a href> (a button, field or toggle in it breaks the evidence), outside any dialog or menu layer, in a
+  // nav not about a write by its name; the label only refuses (a strong verb, or a one-click word: "Star",
+  // "New issue")
+  const NAV_OTHER = 'button, input, select, textarea, summary, [role=button], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=slider], [role=tab], [contenteditable]:not([contenteditable=false])'
+  const structuralNav = (el, label, base) => {
+    if (!isLinkEl(el) || (el.getAttribute('role') || 'link') !== 'link') return false
+    const nav = el.parentElement?.closest('nav, [role=navigation]')
+    if (!nav || !openLayer(nav) || nav.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [popover]')) return false
+    // 1.3.0 A-10 (live GitHub "Files changed"): a nav may hold ONE overflow opener ("More items": a button
+    // with aria-haspopup true|menu and aria-expanded, in no form (a typeless button reports "submit" anywhere), label with no write word); any other
+    // control, or a second opener, breaks the evidence
+    const others = [...nav.querySelectorAll(NAV_OTHER)]
+    const overflow = (b) => b.tagName === 'BUTTON' && !b.getAttribute('role') && /^(true|menu)$/.test(b.getAttribute('aria-haspopup') || '') && b.hasAttribute('aria-expanded') && !b.form && !baseWrite(shownLabel(b) || b.textContent || '') && !writeWord(shownLabel(b) || b.textContent || '')
+    if (others.length > 1 || (others.length === 1 && !overflow(others[0])) || opaque(nav)) return false
+    // A-10 fix review (P2): a layer between the link and its nav (the overflow's panel, a menu, a popover
+    // rendered inside the nav) is no evidence either; nor a link inside what the overflow opener targets
+    for (let a = el.parentElement; a && a !== nav; a = a.parentElement) if (a.matches('dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [popover]')) return false
+    if (others.length === 1) for (const at of ['aria-controls', 'popovertarget', 'commandfor']) for (const id of (others[0].getAttribute(at) || '').split(/\s+/)) if (id && document.getElementById(id)?.contains(el)) return false
+    // check pass (P2-1): a nav inside a panel that an opener shows (an account dropdown) is a layer;
+    // walked from the link, so a panel inside the nav counts too
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (a.id && document.querySelector(`[aria-controls~="${CSS.escape(a.id)}"], [aria-owns~="${CSS.escape(a.id)}"]`)) return false
+    const name = (nav.getAttribute('aria-label') || '') + ' ' + (nav.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')
+    if (writeWord(one(name))) return false
+    return structuralLink(el, label, base)
+  }
+  // linkMenu: an <a href role=menuitem> in an open role=menu whose items are all <a href role=menuitem>
+  // (any other control in it, a pin or a checkbox, breaks the evidence), in a menu that is not about a
+  // write by its own name or its opener's (1.2.1 P2-1)
+  const MENU_ITEM = '[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=button], [role=switch], [role=checkbox], [role=radio], button, input, select, textarea, [contenteditable]:not([contenteditable=false])'
+  const linkMenu = (el, label, base) => {
+    if (!isLinkEl(el) || el.getAttribute('role') !== 'menuitem') return false
+    const menu = el.parentElement?.closest('[role=menu]')
+    if (!menu || !openLayer(menu)) return false
+    const items = [...menu.querySelectorAll(MENU_ITEM)]
+    if (!items.includes(el) || !items.every((i) => isLinkEl(i) && i.getAttribute('role') === 'menuitem') || opaque(menu)) return false
+    const opener = menu.id ? document.querySelector(`[aria-controls~="${CSS.escape(menu.id)}"]`) : null
+    const name = (menu.getAttribute('aria-label') || '') + ' ' + (menu.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ') + ' ' + (opener ? shownLabel(opener) : '')
+    return !writeWord(one(name)) && structuralLink(el, label, base)
+  }
+  // a field in the layer that holds what the user typed or chose; a contenteditable with text counts
+  // (its text may be a draft, and that cannot be told apart)
+  const filled = (d) => {
+    for (const f of d.querySelectorAll('input, textarea, select, [contenteditable]:not([contenteditable=false])')) {
+      if (f.tagName === 'SELECT') { if ([...f.options].some((o) => o.selected !== o.defaultSelected)) return true }
+      else if (f.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(f.type)) { if (f.checked !== f.defaultChecked) return true }
+      else if (f.tagName === 'INPUT' && /^(hidden|submit|button|reset|image)$/i.test(f.type)) continue
+      else if (/^(INPUT|TEXTAREA)$/.test(f.tagName)) { if (f.value !== f.defaultValue) return true }
+      else if (one(f.textContent)) return true
+    }
+    return false
+  }
+  // structuralClose: a button inside an open layer d that names d, by id, as what it closes
+  const LAYER = 'dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [popover]'
+  const structuralClose = (el, label) => {
+    const role = el.getAttribute('role') || ''
+    if (!((el.tagName === 'BUTTON' && !role) || role === 'button')) return false
+    const d = el.parentElement?.closest(LAYER)
+    if (!d || !d.id || !openLayer(d)) return false
+    const id = d.id
+    // check pass (P1-2): aria-controls means "controls", not "closes": it and data-close-dialog-id count only
+    // with a close word as the label; commandfor+close and popovertargetaction=hide are browser-defined closes
+    const closeLabel = /^(close|cancel|dismiss|hide|collapse|shut|exit)\b/i.test(bare(label))
+    const refs = (closeLabel && (el.getAttribute('aria-controls') || '').split(/\s+/).includes(id))
+      || (closeLabel && el.getAttribute('data-close-dialog-id') === id)
+      || (el.getAttribute('commandfor') === id && /^(close|request-close|hide-popover)$/.test(el.getAttribute('command') || ''))
+      || (el.getAttribute('popovertarget') === id && el.getAttribute('popovertargetaction') === 'hide')
+    if (!refs) return false
+    if (el.form && (el.tagName !== 'BUTTON' || /^(submit|image)$/i.test(el.type))) return false // a submit control of a form
+    // its label may only refuse: past its close word, any write word ("Save", "Close and delete") does
+    if (strong.test(label) || commit.test(bare(label)) || writeWord(bare(label).replace(/\b(close|cancel|dismiss|hide|collapse|shut|exit)\b/gi, ' ')) || filled(d)) return false
+    const name = (d.getAttribute('aria-label') || '') + ' ' + (d.getAttribute('aria-labelledby') || '').split(/\s+/).map((x) => (x && document.getElementById(x)?.textContent) || '').join(' ')
+    return !writeWord(one(name)) && !writeWord(dialogText(d)) // U15b P2-3: not a dialog about a write
+  }
   const viewWhy = (el, label, base = location.href) => {
     const tag = el.tagName.toLowerCase()
     const role = el.getAttribute('role') || ''
+    if (structuralTab(el, label, base) || structuralNav(el, label, base) || linkMenu(el, label, base) || structuralClose(el, label)) return '' // U8
+    // U8 (P6, found by its fixture): a link with a role (tab, menuitem) that a framework turns into a write
+    // was judged by its role's label rule only, so a neutral label passed it; now it is refused as a plain link is
+    if (tag === 'a' && el.hasAttribute('href') && role && [...el.attributes].some((a) => SCRIPTED.test(a.name))) return 'a link that a script handles (it may write)'
     if (tag === 'a' && el.hasAttribute('href') && !role) {
       if (el.hasAttribute('download')) return 'a download link'
       let u
@@ -394,7 +525,9 @@
 
   // all: off-screen too. only: describe control n as numbered by the last look, renumbering nothing.
   function controls(all, only, ref) {
-    const sel = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=treeitem], [role=slider], [contenteditable=""], [contenteditable=true], [tabindex]:not([tabindex="-1"])'
+    // U9 Figma #9: rows, grid cells and tree items are listed even at tabindex=-1 (layers, file cards):
+    // a click on one still goes through viewWhy, which asks for a code
+    const sel = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=treeitem], [role=row], [role=gridcell], [role=slider], [contenteditable=""], [contenteditable=true], [tabindex]:not([tabindex="-1"])'
     const inView = (r) => r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
     const shown = (el) => {
       const r = el.getBoundingClientRect()

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Regions: a centred column</title>
+<!-- 1.3.1 L-2: a header of 100px (a 48px tab row inside it), then a transparent main over the page,
+     whose content sits in a column 1216px wide (max-width 1216px, margin auto), at x 112. -->
+<style>
+  * { box-sizing: border-box }
+  html, body { margin: 0 }
+  body { background: #ffffff; color: #1f2328; font: 14px/20px system-ui, sans-serif }
+  header { height: 100px; background: #f6f8fa; border-bottom: 1px solid #d1d9e0 }
+  header .top { height: 52px; padding: 0 16px; display: flex; align-items: center }
+  header nav { height: 48px; display: flex; gap: 16px; align-items: center; padding: 0 16px }
+  main { min-height: 800px }
+  .column { max-width: 1216px; margin: 0 auto; padding: 24px 0 }
+  .column p { margin: 0 0 12px }
+  .full { padding: 8px 16px }
+</style></head>
+<body>
+<header><div class="top"><strong>Logo</strong></div>
+  <nav aria-label="Repository"><a href="#c">Code</a><a href="#i">Issues</a><a href="#p">Pull requests</a></nav>
+</header>
+<main>
+  <div class="full"><span>Banner</span></div>
+  <div class="column">
+    <h1>Repository</h1>
+    <p>Readme one</p><p>Readme two</p><p>Readme three</p><p>Readme four</p>
+    <ul><li>File a</li><li>File b</li><li>File c</li></ul>
+  </div>
+</main>
+</body></html>

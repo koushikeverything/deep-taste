@@ -99,7 +99,7 @@ test('A-04: without a digest the audit is skipped in one line that says how to t
 test('A-04: --run on a folder with no app-digest.json stops with what to run first', () => {
   const r = m(['check', canvas('canvas-audit-ok'), tmp(), '--run', tmp()])
   assert.equal(r.code, 1) // A-04: never a silent pass without the measurements asked for
-  assert.match(r.err, /No app-digest\.json in .*Run `merge .*` first/) // F-12: no E shorthand in messages
+  assert.match(r.err, /No app-digest\.json in .*Run `node explore\.mjs merge .*` first/) // F-12: no E shorthand in messages; check DX-P1-1: the binary named
 })
 
 test('R-04: the header parser reads Dismissed:, and the audit honours it', async () => {
@@ -225,4 +225,307 @@ test('C8: Dismissed: entries split on ; or ·, and an entry without a reason is 
   assert.deepEqual(parseHeader(bad).unread, ['transform/rotate 0.2s']) // C8
   assert.ok(canvasChecks({ html: bad, dir: '.' }).warnings.some((w) => w.startsWith('Dismissed: entry “transform/rotate 0.2s” has no reason')), 'C8: check warns') // C8
   assert.deepEqual(parseHeader('<body><!--\nRules: - a 1\nDismissed:  none\n-->').unread, [])
+})
+
+// ——— loop 3 U7: icons drawn, the logo kept out, surfaces per region, key-screen components ———
+
+const lib = () => import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+const piece = (id, name, body) => `<template id="${id}" data-name="${name}" data-w="320">${body}</template>`
+const LOGO_D = 'M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95z'
+const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="${LOGO_D}"/></svg>`
+
+test('A-01 (R-01): a Unicode symbol or emoji standing in for an icon is a problem; prose is left alone', async () => {
+  const { textGlyphs, canvasChecks } = await lib()
+  const fails = [
+    ['menu', '<button type="button" aria-label="Menu">☰</button>', '“☰” (U+2630) in <button> (the only content of a button)'], // A-01: the planted ☰
+    ['hidden', '<span aria-hidden="true">⚙️</span> Settings', '(aria-hidden)'], // emoji (with VS16), aria-hidden
+    ['cls', '<i class="octicon-x">&#9776;</i>', '“☰” (U+2630) in <i> (icon class)'], // an entity, an icon class
+    ['tab', '<div role="tablist"><div role="tab">▾</div></div>', '(the only content of a tab)'], // Geometric Shapes in a tab
+    ['link', '<a href="#"><span>→</span></a>', 'in <a> (the only content of a link)'], // Arrows: the link, reported once
+    ['pua', '<span class="icon">\uE001</span>', '(U+E001)'], // Private Use Area
+  ]
+  for (const [id, body, want] of fails) {
+    const got = textGlyphs(piece(id, 'Bits · ' + id, body))
+    assert.equal(got.length, 1, `${id}: ${got.join('\n')}`)
+    assert.ok(got[0].startsWith(id + ': ') && got[0].includes(want), got[0])
+  }
+  const prose = [
+    '<p>Press ☰ to open the menu, then → to go on.</p>', // a symbol inside prose
+    '<span>→</span>', // alone, but not hidden, not an icon class, not a control
+    '<button type="button">Next →</button>', // a label with an arrow
+    '<button type="button"><svg viewBox="0 0 16 16"><path d="M0 0h16"/></svg>▾</button>', // drawn icon next to a caret
+    '<a href="#">©</a>', '<button type="button">×</button>', // Latin-1, not an icon block
+    '<style>.x::before { content: "☰" }</style><p>Text</p>',
+  ]
+  for (const body of prose) assert.deepEqual(textGlyphs(piece('p', 'Prose', body)), [], body)
+  const two = textGlyphs(piece('two', 'Two', '<button type="button">☰</button><button type="button">★</button>'))
+  assert.match(two[0], /\(and 1 more\)/) // one problem per piece
+  assert.ok(canvasChecks({ html: '<html><head></head><body>' + piece('menu', 'Bar', '<button>☰</button>'), dir: '.' }).problems.some((p) => p.startsWith('menu: “☰”'))) // canvasChecks carries it
+})
+
+test('A-02 (R-02, P4): the logo path in any template is a problem, by piece, never quoting the path', async () => {
+  const { logoInPiece } = await lib()
+  assert.deepEqual(logoInPiece(piece('h', 'Header', `<svg viewBox="0 0 16 16"><path d="${LOGO_D}"/></svg>`), LOGO).length, 1) // A-02: whole path
+  const cutCopy = logoInPiece(`<template id="nameless"><svg><path d="${LOGO_D.slice(0, 44).replace(/ /g, '  ')} 9 9z"/></svg></template>`, LOGO)
+  assert.equal(cutCopy.length, 1) // first 40 characters, whitespace aside, in a template with no data-name
+  assert.match(cutCopy[0], /^nameless draws the logo/)
+  assert.match(logoInPiece(piece('img', 'Header', '<img src="logo.svg" alt="">'), LOGO)[0], /^img loads logo\.svg/) // loading the file is the same
+  assert.match(logoInPiece(piece('img', 'Header', '<i style="background:url(../logo.svg)"></i>'), null)[0], /loads logo\.svg/)
+  assert.deepEqual(logoInPiece(piece('ok', 'Header', '<svg viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg><span class="slot">logo slot · stand-in</span>'), LOGO), []) // a neutral mark passes
+  for (const p of logoInPiece(piece('h', 'Header', `<path d="${LOGO_D}"/>`), LOGO)) assert.ok(!p.includes(LOGO_D.slice(0, 20)), p) // never the path
+})
+
+const REGIONS = {
+  light: [
+    { name: 'header', box: [0, 0, 700, 64], surface: '#f6f8fa' },
+    { name: 'sidebar', box: [0, 64, 200, 384], surface: '#eaeef2' },
+    { name: 'canvas', box: [200, 64, 500, 384], surface: '#ffffff' },
+  ],
+  dark: [
+    { name: 'header', box: [0, 0, 700, 64], surface: '#010409' },
+    { name: 'sidebar', box: [0, 64, 200, 384], surface: '#151b23' },
+    { name: 'canvas', box: [200, 64, 500, 384], surface: '#0d1117' },
+  ],
+}
+const surfaces = (light, dark) => `<html><head><style>:root { ${Object.entries(light).map(([k, v]) => `--taste-surface-${k}: ${v};`).join(' ')} --taste-white: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { ${Object.entries(dark).map(([k, v]) => `--taste-surface-${k}: ${v};`).join(' ')} } }</style></head><body></body></html>`
+const RIGHT_L = { header: '#f6f8fa', sidebar: '#eaeef2', canvas: 'var(--taste-white)' }
+const RIGHT_D = { header: '#010409', sidebar: '#151b23', canvas: '#0d1117' }
+
+test('A-03 (R-03): region tokens: a planted swap warns, and so do a missing token and a missing dark value', async () => {
+  const { regionChecks } = await lib()
+  assert.deepEqual(regionChecks(surfaces(RIGHT_L, RIGHT_D), { regions: REGIONS }), []) // right tokens (var() resolved, #fff within ΔE 2): silent
+  const swap = regionChecks(surfaces(RIGHT_L, { ...RIGHT_D, sidebar: '#0d1117', canvas: '#151b23' }), { regions: REGIONS })
+  assert.deepEqual(swap, [
+    '--taste-surface-sidebar (dark) is #0d1117, the measured surface of canvas, not of sidebar (#151b23): the two look swapped; take each region\'s surface from its own Regions row.',
+    '--taste-surface-canvas (dark) is #151b23, the measured surface of sidebar, not of canvas (#0d1117): the two look swapped; take each region\'s surface from its own Regions row.',
+  ]) // A-03: the planted swap
+  assert.deepEqual(regionChecks(surfaces({ ...RIGHT_L, sidebar: '#e9edf1' }, RIGHT_D), { regions: REGIONS }), []) // within ΔE 2 is the same colour
+  const { canvas, ...noCanvas } = RIGHT_L
+  const { sidebar, ...noSidebarDark } = RIGHT_D
+  const w = regionChecks(surfaces(noCanvas, noSidebarDark), { regions: REGIONS })
+  assert.ok(w.some((x) => x.startsWith('Region canvas is measured (light, dark) but the canvas has no --taste-surface-canvas outside the dark block: add it in :root')), w.join('\n'))
+  assert.ok(w.some((x) => x.startsWith('--taste-surface-sidebar has no dark value, and the app digest has dark regions (sidebar dark: #151b23)')), w.join('\n'))
+  const same = { light: [{ name: 'header', surface: '#ffffff' }], dark: [{ name: 'header', surface: '#ffffff' }] }
+  assert.deepEqual(regionChecks(surfaces({ header: '#fff' }, {}), { regions: same }), []) // a dark surface equal to the light one needs no dark value
+  assert.deepEqual(regionChecks(surfaces({}, {}), { regions: { light: [], dark: [] } }), []) // an older digest: nothing to hold
+})
+
+test('A-08 (R-07b): a key-screen component with no piece and no coverage line warns, and goes silent once one exists', async () => {
+  const { componentChecks } = await lib()
+  const comps = [{ kind: 'bar', screens: 1, N: 3, count: 1, height: 8, segments: 5 }, { kind: 'table', screens: 1, N: 3, count: 2, headAlign: 'center' }, { kind: 'code', screens: 2, N: 3, count: 3 }]
+  const w = componentChecks(['Tabs · Tab bar in the header', 'Header · repo'], '- Code tab · snapped\n', comps)
+  assert.deepEqual(w, [
+    'Component segmented bar (1 on 1/3 screens, 8px tall, 5 segments) has no piece and no coverage.md line: draw it, or add “component bar · skipped: <why>” to coverage.md.',
+    'Component table (2 on 1/3 screens, header cells center) has no piece and no coverage.md line: draw it, or add “component table · skipped: <why>” to coverage.md.',
+    'Component code block (3 on 2/3 screens) has no piece and no coverage.md line: draw it, or add “component code · skipped: <why>” to coverage.md.',
+  ]) // A-08: the Languages bar and README table missing; a "Tab bar" piece and a "Code tab" line cover neither
+  assert.deepEqual(componentChecks(['Languages · the segmented bar', 'Code · README blocks'], '- README table · skipped: drawn in prose only\n', comps), []) // A-08: silent once they exist or are dismissed
+  assert.deepEqual(componentChecks([], '- component bar · skipped: x\n- component table · skipped: y\n- component code · skipped: z\n', comps), [])
+})
+
+test('R-01: an icon file in icons.json needs a coverage.md licence line', async () => {
+  const { iconLicences } = await lib()
+  const icons = { icons: [{ key: 'octicons:repo', file: 'icons/octicons-repo.svg', source: 'page', licence: 'MIT' }, { key: 'sidebar calendar', file: 'icons/sidebar-calendar.svg', source: 'lucide', licence: 'ISC (lucide-static 1.94.0)', standInFor: 'sidebar calendar' }, { key: 'size:16x16', file: null, source: 'none', licence: null }] }
+  assert.deepEqual(iconLicences(icons, ''), [
+    'Icon icons/octicons-repo.svg (page, MIT) has no licence line in coverage.md: add “icons/octicons-repo.svg · MIT”.',
+    'Icon icons/sidebar-calendar.svg (lucide, ISC (lucide-static 1.94.0)) has no licence line in coverage.md: add “icons/sidebar-calendar.svg · ISC (lucide-static 1.94.0) · stand-in for sidebar calendar”.',
+  ]) // a file with no line warns; a size-only icon has no file to license
+  assert.deepEqual(iconLicences(icons, '- octicons-repo.svg · MIT (@primer/octicons)\n- sidebar calendar: icons/sidebar-calendar.svg · Lucide, ISC, stand-in for sidebar calendar\n'), [])
+  assert.equal(iconLicences(icons, '- octicons-repo.svg · drawn in Icons\n- sidebar-calendar.svg · ISC\n').length, 1) // naming the file without its licence is not a licence line
+})
+
+test('check DX-P3-2: the licence is a whole word after the " · " separator; "submit" is not MIT', async () => {
+  const { iconLicences } = await lib()
+  const icons = { icons: [{ key: 'octicons:repo', file: 'icons/octicons-repo.svg', source: 'page', licence: 'MIT' }] }
+  assert.equal(iconLicences(icons, '- octicons-repo.svg · submit button glyph\n').length, 1) // check DX-P3-2: a substring is not the licence
+  assert.equal(iconLicences(icons, '- octicons-repo.svg (MIT) drawn in Icons\n').length, 1) // check DX-P3-2: not after the separator
+  assert.equal(iconLicences(icons, '- octicons-repo.svg · MIT\n').length, 0) // check DX-P3-2
+  assert.equal(iconLicences(icons, '- octicons-repo.svg · page markup · MIT.\n').length, 0)
+  const apache = { icons: [{ key: 'material-symbols:home', file: 'icons/home.svg', source: 'page', licence: 'Apache-2.0' }] }
+  assert.equal(iconLicences(apache, '- home.svg · Apache-2.0 (Google)\n').length, 0)
+  assert.equal(iconLicences(apache, '- home.svg · Apache-2.01\n').length, 1)
+})
+
+test('check DX-P2-4: an offline icons.json without an "icons · offline" coverage line warns', async () => {
+  const { canvasChecks } = await lib()
+  const icons = { offline: true, icons: [{ key: 'octicons:repo', file: null, source: 'none', licence: null }, { key: 'bell', file: null, source: 'none', licence: null }] }
+  const html = '<html><head></head><body></body></html>'
+  assert.deepEqual(canvasChecks({ html, dir: '.', icons, coverage: '' }).warnings, ['icons/icons.json was written offline (jsdelivr unreachable): 2 icons are size-only boxes. Add “icons · offline: 2 size only” to coverage.md, or run `node measure.mjs icons <taste/slug> --run <R>` again online.']) // check DX-P2-4
+  assert.deepEqual(canvasChecks({ html, dir: '.', icons, coverage: '- icons · offline: 2 size only\n' }).warnings, []) // check DX-P2-4: silent once said
+  assert.deepEqual(canvasChecks({ html, dir: '.', icons: { ...icons, offline: undefined }, coverage: '' }).warnings, [])
+})
+
+test('R-03: --taste-surface-* values are outside the :root cap of 20', async () => {
+  const { canvasChecks } = await lib()
+  const vars = (n, s) => `<html><head><style>:root { ${Array.from({ length: n }, (_, i) => `--taste-v${i}: ${i}px;`).join(' ')} ${['header', 'sidebar', 'canvas', 'rail', 'footer', 'column'].slice(0, s).map((r) => `--taste-surface-${r}: #fff;`).join(' ')} }</style></head><body></body></html>`
+  assert.deepEqual(canvasChecks({ html: vars(20, 6), dir: '.' }).warnings, []) // 26 names, 20 counted
+  assert.match(canvasChecks({ html: vars(21, 6), dir: '.' }).warnings[0], /^:root has 21 --taste-\* values \(light\); keep each theme to 20 \(--taste-surface-\* not counted\)/)
+})
+
+test('R-03 / R-07a: measuredSizes gives page/check.js each region and the header tab bar', async () => {
+  const { measuredSizes } = await import(pathToFileURL(join(SKILL, 'lib', 'check.mjs')).href)
+  const d = { regions: REGIONS, bars: { light: [{ kind: 'nav', in: 'header', height: 40, width: 300 }, { kind: 'tablist', in: 'header', height: 48, width: 680 }], dark: [] } }
+  assert.deepEqual(measuredSizes(d), { L1: { header: { w: 700, h: 64 }, sidebar: { w: 200, h: 384 }, canvas: { w: 500, h: 384 }, tabbar: { w: 680, h: 48 }, navbar: { w: 0, h: 40 } } }) // check DX-P3: the header nav row as navbar, height only; 1.3.1 L-4: an older digest is one layout, L1
+  assert.deepEqual(measuredSizes({ regions: { light: [], dark: [] }, bars: { light: [], dark: [] } }), {})
+})
+
+// Through the entrypoint: canvas-audit-ok plus pieces, in a temp folder
+const canvasWith = (pieces, edit = (h) => h) => {
+  const dir = tmp('dt-u7-')
+  copyFileSync(join(FIX, 'canvas-audit-ok', 'canvas.js'), join(dir, 'canvas.js'))
+  writeFileSync(join(dir, 'index.html'), edit(readFileSync(canvas('canvas-audit-ok'), 'utf8').replace('</body>', pieces + '\n</body>')))
+  return dir
+}
+
+test('A-01 / A-02 via M check: a planted ☰ and the logo path fail, exit 1; listed icon files and logo.svg are not stray pictures', { skip: needsChrome }, () => {
+  const dir = canvasWith(`
+<template id="menu-button" data-name="Header · menu button and logo slot" data-w="320">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); padding: 20px; }
+    button { font: 500 15px/1 var(--taste-sans); border: 1px solid var(--taste-line); border-radius: var(--taste-radius); background: transparent; color: inherit; }
+    button:focus-visible { outline: 2px solid var(--taste-accent); }
+  </style>
+  <button type="button" aria-label="Menu">☰</button>
+  <svg width="32" height="32" viewBox="0 0 16 16" fill="currentColor"><path d="${LOGO_D}"/></svg>
+</template>`)
+  writeFileSync(join(dir, 'logo.svg'), LOGO)
+  writeFileSync(join(dir, '.gitignore'), 'source.*\n')
+  mkdirSync(join(dir, 'icons'))
+  writeFileSync(join(dir, 'icons', 'octicons-repo.svg'), '<svg viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>')
+  writeFileSync(join(dir, 'icons', 'stray.svg'), '<svg viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>')
+  writeFileSync(join(dir, 'icons', 'icons.json'), JSON.stringify({ icons: [{ key: 'octicons:repo', file: 'icons/octicons-repo.svg', source: 'page', licence: 'MIT' }] }))
+  const r = m(['check', join(dir, 'index.html'), tmp()])
+  assert.equal(r.code, 1, r.out + r.err)
+  const got = problems(r.out)
+  assert.ok(got.some((p) => p.startsWith('menu-button: “☰” (U+2630) in <button> (the only content of a button) stands in for an icon')), got.join('\n')) // A-01
+  assert.ok(got.includes('menu-button draws the logo (a path from logo.svg): the logo is a trademark and never enters a piece; draw a neutral mark of the measured slot\'s size and colour, labelled “logo slot · stand-in”.'), got.join('\n')) // A-02
+  assert.ok(got.includes('Add “logo.svg” to the .gitignore beside the canvas: the logo is a trademark, kept for reference, never committed.'), got.join('\n')) // P4
+  assert.ok(got.some((p) => p.startsWith('Picture files beside the canvas (icons/stray.svg)')), got.join('\n')) // only the unlisted SVG; logo.svg and the listed file are not stray
+  assert.ok(warnings(r.out).some((w) => w.startsWith('Icon icons/octicons-repo.svg (page, MIT) has no licence line in coverage.md')), r.out)
+  assert.equal(got.length, 4, got.join('\n'))
+})
+
+const layoutRegions = (header = 76) => `
+<template id="layout-regions" data-name="Layout · regions" data-w="700" data-h="${header + 384}">
+  <style>
+    :host { display: block; background: var(--taste-ground); }
+    .shell { display: grid; grid-template-columns: 200px 500px; grid-template-rows: ${header}px 384px; }
+    .h { grid-column: 1 / 3; background: var(--taste-surface-header); border-bottom: 1px solid var(--taste-line); }
+    .s { background: var(--taste-surface-sidebar); } .c { background: var(--taste-surface-canvas); }
+  </style>
+  <div class="shell"><div class="h" data-region="header"></div><div class="s" data-region="sidebar"></div><div class="c" data-region="canvas"></div></div>
+</template>`
+const withSurfaces = (light, dark) => (h) => h.replace('--taste-ease: cubic-bezier(.2,.8,.2,1);', `--taste-ease: cubic-bezier(.2,.8,.2,1);\n    ${Object.entries(light).map(([k, v]) => `--taste-surface-${k}: ${v};`).join(' ')}`).replace('--taste-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);', `--taste-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);\n      ${Object.entries(dark).map(([k, v]) => `--taste-surface-${k}: ${v};`).join(' ')}`)
+
+test('A-03 / A-08 via M check --run: a swap, a header 12px off and missing component pieces warn; fixed, they go silent', { skip: needsChrome }, () => {
+  const R = run((d) => ({ ...d, regions: REGIONS, bars: { light: [], dark: [] }, components: [{ kind: 'bar', screens: 1, N: 4, count: 1, height: 8, segments: 5 }, { kind: 'table', screens: 1, N: 4, count: 1, headAlign: 'center' }] }))
+  const bad = canvasWith(layoutRegions(76), withSurfaces({ ...RIGHT_L, canvas: '#ffffff' }, { ...RIGHT_D, sidebar: '#0d1117', canvas: '#151b23' }))
+  const r = m(['check', join(bad, 'index.html'), tmp(), '--run', R])
+  assert.equal(r.code, 0, r.out + r.err) // warnings only
+  const w = warnings(r.out)
+  assert.ok(w.some((x) => x.startsWith('--taste-surface-sidebar (dark) is #0d1117, the measured surface of canvas, not of sidebar (#151b23)')), w.join('\n')) // A-03: planted swap
+  assert.ok(w.includes('layout-regions: [data-region=header] is 700×76, measured 700×64 (height +12px): draw it at the measured size, ±2px.'), w.join('\n')) // A-03: header 12px off
+  assert.ok(!w.some((x) => /data-region=(sidebar|canvas)/.test(x)), w.join('\n'))
+  assert.ok(w.some((x) => x.startsWith('Component segmented bar (1 on 1/4 screens')), w.join('\n')) // A-08: the Languages bar
+  assert.ok(w.some((x) => x.startsWith('Component table (1 on 1/4 screens, header cells center)')), w.join('\n')) // A-08: the README table
+  const good = canvasWith(layoutRegions(64), withSurfaces({ ...RIGHT_L, canvas: '#ffffff' }, RIGHT_D))
+  writeFileSync(join(good, 'coverage.md'), '- Languages bar · skipped: one repository only\n- README table · skipped: drawn as prose\n')
+  const ok = m(['check', join(good, 'index.html'), tmp(), '--run', R])
+  assert.equal(ok.code, 0, ok.out + ok.err)
+  const w2 = warnings(ok.out)
+  assert.ok(!w2.some((x) => /swapped|data-region|^Component |--taste-surface/.test(x)), w2.join('\n')) // A-03 / A-08: silent once right
+})
+
+test('check DX-P3 via M check --run: an unknown data-region name warns with the measured names; navbar is held to the nav row\'s height', { skip: needsChrome }, () => {
+  const R = run((d) => ({ ...d, regions: REGIONS, bars: { light: [{ kind: 'nav', label: 'Global', in: 'header', height: 40, width: 300 }, { kind: 'tablist', label: 'Tabs', in: 'header', height: 48, width: 680 }], dark: [] }, components: [] }))
+  const dir = canvasWith(`
+<template id="bars" data-name="Layout · nav row" data-w="700" data-h="140">
+  <style>
+    :host { display: block; background: var(--taste-ground); }
+    .n { height: 52px; width: 333px; } .t { height: 40px; }
+  </style>
+  <div class="n" data-region="navbar"></div><div class="t" data-region="topbar"></div>
+</template>`, withSurfaces({ ...RIGHT_L, canvas: '#ffffff' }, RIGHT_D))
+  const r = m(['check', join(dir, 'index.html'), tmp(), '--run', R])
+  assert.equal(r.code, 0, r.out + r.err)
+  const w = warnings(r.out)
+  assert.ok(w.includes('bars: unknown region name "topbar": use one of header, sidebar, canvas, tabbar, navbar.'), w.join('\n')) // check DX-P3: not skipped silently
+  assert.ok(w.includes('bars: [data-region=navbar] is 333×52, measured 40px tall (height +12px): draw it at the measured size, ±2px.'), w.join('\n')) // check DX-P3: height only, the width is free
+})
+
+// 1.3.1 L-4: layouts in the app digest, as merge writes them (GitHub-shaped: a repository shell and a dashboard shell)
+const LAYOUTS = [
+  { id: 'L1', screens: ['03-repo', '04-repo-dark'], regions: [
+    { name: 'header', box: [0, 0, 700, 100], surface: { light: '#f6f8fa', dark: '#010409' }, ownFill: { light: '#f6f8fa', dark: '#010409' }, panel: 'yes' },
+    { name: 'canvas', box: [0, 100, 700, 384], surface: { light: '#ffffff', dark: '#0d1117' }, ownFill: { light: null, dark: null }, panel: 'no' },
+  ], bars: [{ kind: 'nav', in: 'header', height: 48, width: 700 }], container: { box: [112, 100, 476, 384], maxWidth: 476 } },
+  { id: 'L2', screens: ['01-dash', '02-dash-dark'], regions: [
+    { name: 'header', box: [0, 0, 700, 64], surface: { light: '#f6f8fa', dark: '#010409' }, ownFill: { light: '#f6f8fa', dark: '#010409' }, panel: 'yes' },
+    { name: 'sidebar', box: [0, 64, 200, 384], surface: { light: '#ffffff', dark: '#0d1117' }, ownFill: { light: '#ffffff', dark: '#0d1117' }, panel: 'yes' },
+    { name: 'canvas', box: [200, 64, 500, 384], surface: { light: '#ffffff', dark: '#010409' }, ownFill: { light: null, dark: null }, panel: 'no' },
+    { name: 'rail', box: [560, 64, 140, 384], surface: { light: '#ffffff', dark: '#010409' }, ownFill: { light: null, dark: null }, panel: 'no' },
+  ], bars: [], container: null },
+  { id: 'L3', screens: ['05-settings'], regions: [
+    { name: 'sidebar', box: [0, 64, 272, 384], surface: { light: '#f6f8fa', dark: null }, ownFill: { light: '#f6f8fa', dark: null }, panel: 'yes' },
+  ], bars: [], container: null },
+]
+const L1_REGIONS = { light: [{ name: 'header', box: [0, 0, 700, 100], surface: '#f6f8fa' }, { name: 'canvas', box: [0, 100, 700, 384], surface: '#ffffff' }], dark: [{ name: 'header', box: [0, 0, 700, 100], surface: '#010409' }, { name: 'canvas', box: [0, 100, 700, 384], surface: '#0d1117' }] }
+
+test('1.3.1 L-4: measuredSizes gives each layout its own sizes, and the container by its width', async () => {
+  const { measuredSizes } = await import(pathToFileURL(join(SKILL, 'lib', 'check.mjs')).href)
+  const got = measuredSizes({ regions: L1_REGIONS, bars: { light: [], dark: [] }, layouts: LAYOUTS })
+  assert.deepEqual(Object.keys(got), ['L1', 'L2', 'L3']) // 1.3.1 L-4
+  assert.deepEqual(got.L1, { header: { w: 700, h: 100 }, canvas: { w: 700, h: 384 }, navbar: { w: 0, h: 48 }, container: { w: 476, h: 0 } }) // 1.3.1 L-4: container held by width
+  assert.deepEqual(got.L2.header, { w: 700, h: 64 }) // 1.3.1 L-4: not a median of 64 and 100
+  assert.equal(got.L2.container, undefined)
+})
+
+test('1.3.1 L-4: regionChecks with layouts: each panel needs some token for its light and dark surface; a bare rail needs none', async () => {
+  const { regionChecks } = await lib()
+  const t = { regions: L1_REGIONS, layouts: LAYOUTS }
+  // name-agnostic: tokens named however the builder likes, one per distinct panel surface pair
+  const ok = surfaces({ bar: '#f6f8fa', panel: '#ffffff', settings: '#f6f8fa' }, { bar: '#010409', panel: '#0d1117' })
+  assert.deepEqual(regionChecks(ok, t), []) // 1.3.1 L-4: L3's sidebar has no dark: its light value is enough; the bare rail and canvases need none
+  const missing = regionChecks(surfaces({ bar: '#f6f8fa' }, { bar: '#010409' }), t)
+  assert.deepEqual(missing, ['Layout L2 region sidebar is a panel (light #ffffff, dark #0d1117) but no --taste-surface-* token has that light value and that dark value (within ΔE 2): add one in :root, with its dark value in the dark block.']) // 1.3.1 L-4: names the layout and region; L3's sidebar (#f6f8fa light only) is met by bar
+  const wrongDark = regionChecks(surfaces({ bar: '#f6f8fa', panel: '#ffffff' }, { bar: '#010409', panel: '#010409' }), t)
+  assert.ok(wrongDark.some((w) => w.startsWith('Layout L2 region sidebar is a panel')), wrongDark.join('\n')) // 1.3.1 L-4: the dark value must match too
+  assert.ok(!wrongDark.some((w) => /region (rail|canvas)/.test(w)), wrongDark.join('\n')) // 1.3.1 L-4: panel: no needs no token
+})
+
+test('1.3.1 L-4: the swapped check runs per layout, and a surface another layout measures for that name is no swap', async () => {
+  const { regionChecks } = await lib()
+  const t = { regions: L1_REGIONS, layouts: LAYOUTS }
+  // --taste-surface-canvas dark #0d1117 is L1's canvas; in L2 it equals the sidebar's dark surface, but it is no swap
+  const named = surfaces({ header: '#f6f8fa', sidebar: '#ffffff', canvas: '#ffffff' }, { header: '#010409', sidebar: '#0d1117', canvas: '#0d1117' })
+  assert.deepEqual(regionChecks(named, t), []) // 1.3.1 L-4
+  const swap = regionChecks(surfaces({ header: '#f6f8fa', sidebar: '#ffffff' }, { header: '#010409', sidebar: '#010409' }), t)
+  assert.ok(swap.includes('--taste-surface-sidebar (dark) is #010409, the measured surface of header, not of sidebar (#0d1117) in layout L2: the two look swapped; take each region\'s surface from its own Layout row.'), swap.join('\n')) // 1.3.1 L-4: per layout
+})
+
+test('1.3.1 L-4 via M check --run: a region passes at any layout\'s size, or only its data-layout\'s; the container is held by width', { skip: needsChrome }, () => {
+  const R = run((d) => ({ ...d, regions: L1_REGIONS, bars: { light: [], dark: [] }, layouts: LAYOUTS, components: [] }))
+  const dir = canvasWith(`
+<template id="shells" data-name="Layout · shells" data-w="700" data-h="600">
+  <style>
+    :host { display: block; background: var(--taste-ground); }
+    .h100 { height: 100px; } .h64 { height: 64px; } .h76 { height: 76px; } .col { width: 476px; height: 10px; } .col2 { width: 500px; height: 10px; }
+  </style>
+  <div class="h100" data-region="header"></div>
+  <div class="h64" data-region="header"></div>
+  <div class="h76" data-region="header"></div>
+  <div data-layout="L1"><div class="h64" data-region="header"></div><div class="col" data-region="container"></div></div>
+  <div data-layout="L2"><div class="col2" data-region="container"></div></div>
+  <div data-layout="L9"><div class="h64" data-region="header"></div></div>
+</template>`, withSurfaces({ ...RIGHT_L, canvas: '#ffffff' }, RIGHT_D))
+  const r = m(['check', join(dir, 'index.html'), tmp(), '--run', R])
+  assert.equal(r.code, 0, r.out + r.err)
+  const w = warnings(r.out).filter((x) => x.startsWith('shells:'))
+  assert.deepEqual(w, [
+    'shells: [data-region=header] is 700×76, measured 700×64 in L2 (nearest; 700×100 in L1) (height +12px): draw it at one layout\'s size, ±2px, and mark the piece with data-layout="L<n>".',
+    'shells: [data-region=header] is 700×64, measured 700×100 in L1 (height -36px): draw it at that layout\'s size, ±2px.',
+    'shells: unknown region name "container" in layout L2: use one of header, sidebar, canvas, rail.',
+    'shells: unknown layout "L9": use one of L1, L2, L3.',
+  ], w.join('\n')) // 1.3.1 L-4: 100 and 64 pass unpinned; 64 under data-layout="L1" does not; the 476 container passes in L1
 })

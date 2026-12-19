@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>U9 walk</title>
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; }
+  main { padding: 24px 24px 24px 320px; }
+  [role=menu] { position: fixed; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 4px; width: 220px; }
+  #main-menu { left: 16px; top: 16px; }
+  #file-menu { left: 240px; top: 16px; }
+  [role=menuitem] { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; font: inherit; }
+  .skeleton-row { height: 16px; width: 400px; margin: 8px 0; background: linear-gradient(90deg, #eee, #f6f6f6, #eee); border-radius: 4px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 180px); gap: 16px; }
+  .card { height: 110px; border: 1px solid #ddd; border-radius: 8px; background: #fff; font: inherit; text-align: left; padding: 8px; }
+</style>
+</head>
+<body>
+<main id="content"></main>
+<script>
+  // U9 Figma #7, #8, #10 and Notion #10, one mode per query:
+  //   menu (default)  the main menu is open and ignores Escape; "File" opens its submenu only after the
+  //                   pointer has moved inside it (two moves), like an editor's menu
+  //   ?closable       the same menu, closed by Escape
+  //   ?busy=<ms|forever>  a loading skeleton, replaced by the page after <ms>
+  //   ?cards          file cards that are buttons, no links
+  const q = new URLSearchParams(location.search)
+  let escapes = 0, clicks = 0
+  const title = () => (document.title = `U9 walk · escapes ${escapes} · clicks ${clicks}`)
+  addEventListener('click', () => { clicks++; title() }, true)
+  const main = document.getElementById('content')
+  if (q.has('busy')) {
+    main.innerHTML = '<div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div>'
+    if (q.get('busy') !== 'forever') setTimeout(() => { main.innerHTML = '<h1>Page not found</h1><p>This page does not exist.</p>' }, +q.get('busy'))
+  } else if (q.has('cards')) {
+    main.innerHTML = '<div class="cards"><button class="card">Brand kit</button><button class="card">Wireframes</button><button class="card">Icons</button></div>'
+  } else {
+    document.body.insertAdjacentHTML('beforeend', '<div id="main-menu" role="menu" aria-label="Main menu"><button role="menuitem" id="file">File</button><button role="menuitem">Edit</button></div>')
+    main.innerHTML = '<p>Canvas</p>'
+    let moves = 0
+    document.getElementById('file').addEventListener('mousemove', () => {
+      if (++moves === 2) setTimeout(() => { if (!document.getElementById('file-menu')) document.body.insertAdjacentHTML('beforeend', '<div id="file-menu" role="menu" aria-label="File"><button role="menuitem">New design file</button></div>') }, 300)
+    })
+    document.getElementById('file').addEventListener('mouseleave', () => { moves = 0 })
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return
+      escapes++
+      title()
+      if (q.has('closable')) for (const m of document.querySelectorAll('[role=menu]')) m.remove()
+    })
+  }
+  title()
+</script>
+</body>
+</html>
