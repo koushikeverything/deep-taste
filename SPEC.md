@@ -253,7 +253,7 @@ The loop 3 table stands. New this loop:
 
 | Need | Why (R-ID) | Scope |
 | --- | --- | --- |
-| DevTools `CSS` and `DOM` domains, read only (`getMatchedStylesForNode`, `getDocument`, `querySelector`) | R-02, R-05 | The page being measured, no writes |
+| DevTools `CSS` and `DOM` domains, read only, through `lib/fluid.mjs:CSS_ALLOW` (`CSS.enable`, `CSS.getMatchedStylesForNode`, `CSS.getMediaQueries`, `DOM.enable`, `DOM.getDocument`, `DOM.querySelector`, `DOM.querySelectorAll`, `DOM.describeNode`); the width sweep also uses `Emulation` and `Page.reload`/`captureScreenshot` on the run's own tab, as `snap --phone` does | R-02, R-05 | The page being measured, no writes |
 | Throwaway browser profile for website runs | R-01 | A temp folder, removed at close |
 | Viewport changes to six widths | R-02 | `Emulation` on the run's own tab |
 
