@@ -60,7 +60,7 @@ test('D9 / U2: snap prints what the unsplit explore.mjs printed', { skip: needsC
   pin('walk-snap.out', norm(snap.out + snap.err))
 })
 
-test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on open and `status <run>`, U7\'s docs, coverage and sitemap --locale, and U8\'s classify', () => {
+test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on open and `status <run>`, U7\'s docs, coverage and sitemap --locale, U8\'s classify, and loop 4\'s --site and pages', () => {
   const r = spawnSync(process.execPath, [E], { encoding: 'utf8' })
   assert.equal(r.status, 0)
   const before = readFileSync(join(BASE, 'walk-usage.out'), 'utf8')
@@ -70,6 +70,8 @@ test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on o
     .replace('go <run> <url|back|forward|reload> | ', 'go <run> <url|back|forward|reload> [--ok] | ') // S4: a ⚠ link or a write path needs --ok
     .replace('close <run> [--forget]\n', 'close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>\n') // U7: docs, coverage; U8: classify
     .replaceAll('[--ok]', '[--ok <code>]') // S18: --ok takes the approval code a refusal printed
+    .replace('open <url> <run> [--fresh] [--show] [--ok <code>] | ', 'open <url> <run> [--fresh] [--show] [--ok <code>] [--site] | ') // loop 4 U1 (A-01): a website run
+    .replace('links <run> | ', 'links <run> | pages <run> | ') // loop 4 U1 (A-01): its page types
   assert.notEqual(expected, before)
   assert.equal(r.stdout, expected)
 })

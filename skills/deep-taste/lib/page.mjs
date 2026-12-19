@@ -32,11 +32,10 @@ const CONTROLS_SRC = load('controls')
 if (!CONTROLS_SRC.includes("/*WRITE_SOURCE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_SOURCE placeholder')
 if (!CONTROLS_SRC.includes("/*WRITE_BASE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_BASE placeholder')
 export const CONTROLS = CONTROLS_SRC.replace("/*WRITE_SOURCE*/ 'delete'", JSON.stringify(WRITE_SOURCE)).replace("/*WRITE_BASE*/ 'delete'", JSON.stringify(WRITE_BASE_SOURCE))
-
 /**
  * One call into page/controls.js, as an expression for Runtime.evaluate. Arguments are JSON, and a
  * missing one is null (as the probes always received them).
- * @param {'loginState' | 'controls' | 'overlay' | 'refInfo' | 'focusContext' | 'styleOf' | 'sameSiteLinks' | 'hitCheck' | 'armClick' | 'clickGuard' | 'armType' | 'typeGuard'} name
+ * @param {'loginState' | 'controls' | 'overlay' | 'refInfo' | 'focusContext' | 'styleOf' | 'sameSiteLinks' | 'hitCheck' | 'armClick' | 'clickGuard' | 'armType' | 'typeGuard' | 'challengeState' | 'siteLinks'} name
  * @param {...unknown} args
  */
 export const probe = (name, ...args) => `(${CONTROLS})(${[name, ...args].map((a) => JSON.stringify(a ?? null)).join(', ')})`

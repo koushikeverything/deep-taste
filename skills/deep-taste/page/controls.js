@@ -9,6 +9,8 @@
 //   focusContext()          what has keyboard focus, and whether pressing Enter on it writes (as a click)
 //   styleOf(n)              the computed style of control n that states compare
 //   sameSiteLinks()         every same-origin link on the page
+//   challengeState()        a bot challenge or access-denied page: its signals (loop 4 F-01, W2)
+//   siteLinks()             same-host links in the header, nav and footer (loop 4 F-02)
 // Plain JS, no Node APIs. Loaded by lib/page.mjs; called as (CONTROLS)("name", ...args) through
 // probe() there, one expression per Runtime.evaluate.
 (name, ...args) => {
@@ -729,6 +731,46 @@
     return [...out]
   }
 
-  const probes = { loginState, controls, overlay, refInfo, focusContext, styleOf, sameSiteLinks, hitCheck, armClick, clickGuard, armType, typeGuard }
+  // Loop 4 F-01, W2: a bot challenge or an access-denied page, only detected, never answered. Signals:
+  // - an interstitial title ("Just a moment", "Attention Required", "Access denied", "Verify you are human"…);
+  // - a known challenge element (#challenge-form, #cf-challenge-running, #px-captcha…);
+  // - on a short page (under 2000 characters of text): a challenge frame (challenges.cloudflare.com,
+  //   hCaptcha, reCAPTCHA) or words asking to prove you are human (a form's captcha on a full page is not a wall);
+  // - the main document answered 403, 429 or 503 with a near-empty page (under 600 characters).
+  function challengeState() {
+    const title = one(document.title)
+    const text = document.body ? one(document.body.innerText) : ''
+    const short = text.length < 2000
+    const nav = /** @type {any} */ (performance.getEntriesByType('navigation')[0])
+    const status = nav && typeof nav.responseStatus === 'number' ? nav.responseStatus : 0
+    const ctitle = /^(just a moment|attention required|access denied|verify you are human|are you a robot|security check|checking your browser|one more step|pardon our interruption|request blocked|403 forbidden|access to this page has been denied)\b/i.test(title)
+    const cel = !!document.querySelector('#challenge-form, #challenge-running, #cf-challenge-running, #challenge-stage, #cf-wrapper #cf-error-details, #px-captcha, #sec-if-cpt-container')
+    const cframe = short && !!document.querySelector('iframe[src*="challenges.cloudflare.com"], iframe[src*="hcaptcha.com"], iframe[src*="recaptcha"], iframe[src*="captcha-delivery.com"]')
+    const ctext = short && /verify (that )?you are (a )?human|are you a robot|unusual traffic from your|enable javascript and cookies to continue|checking if the site connection is secure|access (to this page )?(has been )?denied|you have been blocked|press (&|and) hold/i.test(text)
+    const cstatus = [403, 429, 503].includes(status) && text.length < 600
+    const signals = [ctitle && 'challenge page title', cel && 'challenge element', cframe && 'challenge frame', ctext && 'asks to prove you are human or says access is denied', cstatus && `HTTP ${status} with a near-empty page`].filter(Boolean)
+    return { challenge: signals.length > 0, signals, status, url: location.href, title: title.slice(0, 100) }
+  }
+
+  // Loop 4 F-02: the site's own map when it has no sitemap: same-host http(s) links in the header, the
+  // navigation and the footer (landmark tags or roles), once each, without fragments. Text is capped at 60.
+  function siteLinks() {
+    const out = new Map()
+    const zones = 'header, nav, footer, [role=banner], [role=navigation], [role=contentinfo]'
+    for (const a of document.querySelectorAll('a[href]')) {
+      const z = a.closest(zones)
+      if (!z) continue
+      let u
+      try { u = new URL(a.getAttribute('href'), location.href) } catch { continue }
+      if (!/^https?:$/.test(u.protocol) || u.hostname.replace(/^www\./, '') !== location.hostname.replace(/^www\./, '') || a.hasAttribute('download')) continue
+      u.hash = ''
+      const where = z.closest('footer, [role=contentinfo]') ? 'footer' : 'nav'
+      if (!out.has(u.href)) out.set(u.href, { href: u.href.slice(0, 300), text: one(/** @type {HTMLElement} */ (a).innerText || a.getAttribute('aria-label') || '').slice(0, 60), where })
+      if (out.size >= 400) break
+    }
+    return [...out.values()]
+  }
+
+  const probes = { loginState, controls, overlay, refInfo, focusContext, styleOf, sameSiteLinks, hitCheck, armClick, clickGuard, armType, typeGuard, challengeState, siteLinks }
   return probes[name](...args)
 }
