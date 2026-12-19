@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { evaluate, markRendered, screenshot, sleep, timeout } from './chrome.mjs'
 import { DATA_NOTE, clean, cssShow, digestMarkdown, kind, quote } from './digest-format.mjs'
 import { DIGEST, REGIONS, SETTLE, load, probe } from './page.mjs'
-import { DESKTOP, PHONE, describe, hiddenWall, navigate, pageState, pageTargets, readSession, saveSession, settle, withTab } from './session.mjs'
+import { DESKTOP, PHONE, challengeWall, describe, hiddenWall, navigate, pageState, pageTargets, readSession, saveSession, settle, siteWall, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
 import { goCheck, readRefs } from './urlguard.mjs'
 import { consume, pageKey, refusal } from './approve.mjs'
@@ -157,8 +157,8 @@ export async function look(run, all) {
     const r = await c.send('Page.captureScreenshot', { format: 'png' })
     writeFileSync(png, Buffer.from(r.data, 'base64'))
     await evaluate(c.send, probe('overlay', null))
-    console.log(describe(full, login, c.s.mode))
-    if (login.wall && c.s.mode === 'headless') process.exitCode = 2 // F-14: stop the walk here
+    console.log(describe(full, login, c.s.mode, !!c.s.site))
+    if (login.wall && c.s.mode === 'headless') process.exitCode = 2 // F-14: stop the walk here (F-06 in a website run: skip this page)
     // U9 Vercel #13: the sign-in window is not pinned to the snap size
     console.log(`Viewport ${full.vw}×${full.vh} (screenshot at ${full.dpr}×)${c.s.mode === 'visible-signin' ? ' (snaps are 1440×900)' : ''} · scrolled ${full.scroll[0]} of ${full.scroll[1]}px`)
     // S17: a link look calls view-only must also pass goCheck (no write verb in its address)
@@ -528,6 +528,7 @@ export async function scroll(run, how = 'down', inN) {
 }
 
 export async function go(run, where, ok) {
+  let stop = ''
   await walkTab(run, async (c) => {
     // S17: reload, back and forward pass goCheck too (a history entry may be a write URL), as go does;
     // S18: a refused one needs the user's code for that URL
@@ -565,7 +566,14 @@ export async function go(run, where, ok) {
         if (!c.nav?.blocked.length) throw e // a blocked redirect hop is reported by walkTab, with a code
       })
     }
+    // loop 4 F-01, W2: a challenge page stops here, named; no retry, nothing changed
+    if (!c.nav?.blocked.length) stop = await challengeWall(c, 'go')
   }, { ok })
+  if (stop) {
+    console.log(stop)
+    process.exitCode = 1
+    return
+  }
   await look(run, false)
 }
 
@@ -655,10 +663,13 @@ export async function snap(run, name, o) {
   mkdirSync(root, { recursive: true })
   const index = readdirSync(root).filter((d) => /^\d+-/.test(d)).length + 1
   const dir = join(root, `${String(index).padStart(2, '0')}-${slug(name)}`)
-  mkdirSync(dir, { recursive: true })
   await walkTab(run, async (c) => {
+    // loop 4 F-01, W2: a challenge page is never snapped (checked before the snap folder exists)
+    const challenge = await challengeWall(c, 'snap')
+    if (challenge) throw new Error(challenge)
     const wall = await evaluate(c.send, probe('loginState'))
     if (/identity provider|refused/.test(wall.signals.join(' '))) throw new Error(`This is the identity provider's page (${clean(new URL(wall.url).hostname, 100)}), not the product: nothing to snap here. Wait for the user to finish signing in, then run: login <run>`)
+    if (wall.wall && c.s.site) throw new Error(siteWall(wall)) // F-06: skipped, never signed in to
     if (wall.wall && c.s.mode === 'headless') throw new Error(hiddenWall(wall))
     if (o.phone) {
       // U15b P2-2: the phone pass reloads the page: only an address goCheck passes (the navigation
@@ -666,6 +677,7 @@ export async function snap(run, name, o) {
       const g = goCheck(await evaluate(c.send, 'location.href'), Object.values(readRefs(run)))
       if (g.refuse) throw new Error(`snap --phone reloads the page, and ${g.why} Nothing was snapped. Go to a page whose address says nothing about writing, or snap without --phone.`)
     }
+    mkdirSync(dir, { recursive: true })
     // U9 Notion #10: a single-page app swaps a skeleton or spinner for the page after load: settle,
     // then wait up to 8 s while one is shown
     await settle(c)

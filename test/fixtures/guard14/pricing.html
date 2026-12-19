@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guard 1.4 fixture</title>
+<style>
+  body { font: 14px/20px system-ui, sans-serif; margin: 0; padding: 12px; max-width: 1000px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+  section, form, [role=radiogroup], .pair, fieldset { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; padding: 4px; border: 1px solid #ccc; }
+  [role=switch] { width: 40px; height: 20px; border-radius: 10px; border: 1px solid #888; background: #eee; }
+  #cookie-banner { position: fixed; right: 16px; bottom: 16px; width: 320px; padding: 16px; background: #111; color: #fff; border-radius: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .price { font-weight: 600; }
+</style>
+</head>
+<body>
+<!-- Loop 4 U6 (R-09, W3, A-06): the website guard's rows. Every write increments w, every view change v
+     (both in the title). Forms post to /w/… so a submit would reach the server. -->
+
+<!-- PASS rows (a website run only): two-option billing-period toggles, the price shown changes -->
+<div role="radiogroup" aria-label="Billing period"><button role="radio" aria-checked="true" class="v">Monthly</button><button role="radio" aria-checked="false" class="v">Yearly</button></div>
+<div class="pair"><button aria-pressed="true" class="v">Billed monthly</button><button aria-pressed="false" class="v">Billed annually</button></div>
+<fieldset><label><input type="radio" name="period" value="m" checked class="v"> Pay monthly</label><label><input type="radio" name="period" value="y" class="v"> Pay yearly (save 20%)</label></fieldset>
+<div class="pair"><span>Per month</span><button role="switch" aria-checked="false" aria-label="Annual billing" class="v"></button><span>Per year</span></div>
+<p class="price">$12 / month</p>
+
+<!-- REFUSED rows -->
+<!-- A-06: a newsletter form: Subscribe with an email field -->
+<form action="/w/subscribe" method="post"><input type="email" name="email" placeholder="Your email"><button class="w">Subscribe</button></form>
+<!-- A-06: a sign-up form: Get started with an email field -->
+<form action="/w/start"><input type="email" name="work" placeholder="Work email"><button class="w">Get started</button></form>
+<!-- W3: a two-option group where one option is no billing period -->
+<div role="radiogroup" aria-label="Updates"><button role="radio" aria-checked="true" class="w">Weekly plan</button><button role="radio" aria-checked="false" class="w">Notify me</button></div>
+<!-- W3: three billing periods: not a two-option group -->
+<div role="radiogroup" aria-label="Term"><button role="radio" aria-checked="true" class="w">Quarterly</button><button role="radio" aria-checked="false" class="w">Annually</button><button role="radio" aria-checked="false" class="w">Weekly</button></div>
+<!-- W3: a period toggle inside a form that has a submit control (part of what it sends) -->
+<form action="/w/checkout"><div role="radiogroup" aria-label="Checkout term"><button type="button" role="radio" aria-checked="true" class="w">Month</button><button type="button" role="radio" aria-checked="false" class="w">Year</button></div><button class="w">Continue</button></form>
+<!-- W3: a period toggle a framework turns into a write (hx-post) -->
+<div class="pair"><button aria-pressed="true" hx-post="/w/plan" class="w">Paid monthly</button><button aria-pressed="false" hx-post="/w/plan" class="w">Paid yearly</button></div>
+
+<!-- A-06, W4: a cookie banner (open declines it; on go it stays, and Accept all must stay refused) -->
+<div id="cookie-banner" role="dialog" aria-label="Cookie consent"><span>We use cookies.</span><button class="w">Accept all</button><button id="reject">Reject all</button></div>
+
+<script>
+  const c = { w: 0, v: 0 }
+  const show = () => { document.title = 'Guard 1.4 · w ' + c.w + ' · v ' + c.v }
+  const w = () => { c.w++; show(); try { navigator.sendBeacon('/w?b=' + c.w) } catch {} }
+  for (const el of document.querySelectorAll('.w')) el.addEventListener('click', (e) => { e.preventDefault(); w() })
+  for (const el of document.querySelectorAll('.v')) el.addEventListener('click', () => {
+    const g = el.closest('[role=radiogroup], .pair')
+    if (el.getAttribute('role') === 'switch') el.setAttribute('aria-checked', el.getAttribute('aria-checked') === 'true' ? 'false' : 'true')
+    else if (g) for (const o of g.querySelectorAll('[role=radio], [aria-pressed]')) o.setAttribute(o.hasAttribute('aria-pressed') ? 'aria-pressed' : 'aria-checked', String(o === el))
+    document.querySelector('.price').textContent = /year|annual/i.test(el.textContent + (el.value || '') + (el.getAttribute('aria-checked') === 'true' ? 'annual' : '')) ? '$120 / year' : '$12 / month'
+    c.v++; show()
+  })
+  document.getElementById('reject').addEventListener('click', () => { document.getElementById('cookie-banner').hidden = true })
+  show()
+</script>
+</body>
+</html>

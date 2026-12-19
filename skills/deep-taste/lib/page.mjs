@@ -13,8 +13,12 @@ export const load = (name) =>
 export const SETTLE = load('settle')
 export const DIGEST = load('digest')
 const CONSENT_FN = load('consent')
-/** P2-5: the consent probe; hideOnly (a signed-in session) hides banners and never clicks. @param {boolean} [hideOnly] */
-export const consent = (hideOnly = false) => `(${CONSENT_FN})(${hideOnly ? 'true' : 'false'})`
+/**
+ * P2-5: the consent probe; hideOnly (a signed-in session) hides banners and never clicks. Loop 4 W4: with
+ * measure, it returns { result, banner }: the banner's style, measured before the decline.
+ * @param {boolean} [hideOnly] @param {boolean} [measure]
+ */
+export const consent = (hideOnly = false, measure = false) => `(${CONSENT_FN})(${hideOnly ? 'true' : 'false'}${measure ? ', true' : ''})`
 export const CONSENT = consent(false)
 export const CHECK = load('check')
 export const GRID = load('grid')
@@ -41,12 +45,25 @@ export const QUALITY = load('quality')
 const CONTROLS_SRC = load('controls')
 if (!CONTROLS_SRC.includes("/*WRITE_SOURCE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_SOURCE placeholder')
 if (!CONTROLS_SRC.includes("/*WRITE_BASE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_BASE placeholder')
+if (!CONTROLS_SRC.includes('const SITE = /*SITE*/ false')) throw new Error('page/controls.js lost its SITE placeholder')
 export const CONTROLS = CONTROLS_SRC.replace("/*WRITE_SOURCE*/ 'delete'", JSON.stringify(WRITE_SOURCE)).replace("/*WRITE_BASE*/ 'delete'", JSON.stringify(WRITE_BASE_SOURCE))
+// Loop 4 W3: the website run's copy, the only one where page/controls.js's periodToggle can pass
+export const CONTROLS_SITE = CONTROLS.replace('const SITE = /*SITE*/ false', 'const SITE = /*SITE*/ true')
+
+/**
+ * Loop 4 W3: which copy probe() hands to the page. lib/session.mjs:withTab sets it from session.json
+ * (`site`) for the length of one command and clears it after; nothing the page does reaches it.
+ */
+const ctx = { site: false }
+/** @param {boolean} on */
+export const setSiteMode = (on) => {
+  ctx.site = !!on
+}
 
 /**
  * One call into page/controls.js, as an expression for Runtime.evaluate. Arguments are JSON, and a
  * missing one is null (as the probes always received them).
- * @param {'loginState' | 'controls' | 'overlay' | 'refInfo' | 'focusContext' | 'styleOf' | 'sameSiteLinks' | 'hitCheck' | 'armClick' | 'clickGuard' | 'armType' | 'typeGuard'} name
+ * @param {'loginState' | 'controls' | 'overlay' | 'refInfo' | 'focusContext' | 'styleOf' | 'sameSiteLinks' | 'hitCheck' | 'armClick' | 'clickGuard' | 'armType' | 'typeGuard' | 'challengeState' | 'siteLinks'} name
  * @param {...unknown} args
  */
-export const probe = (name, ...args) => `(${CONTROLS})(${[name, ...args].map((a) => JSON.stringify(a ?? null)).join(', ')})`
+export const probe = (name, ...args) => `(${ctx.site ? CONTROLS_SITE : CONTROLS})(${[name, ...args].map((a) => JSON.stringify(a ?? null)).join(', ')})`
