@@ -1,7 +1,8 @@
 // @ts-check
 // Runs in the page, not in Node (R-03, R-07a, F-04): the screen's regions and bars, read from
 // computed styles only (P7: no input events, no DOM writes, no scrolling). Returns
-//   { regions: [{ name, how, box, share, surface, ownFill, edges, spans, ... }], bars: [{ kind, label, box, height, in }] }
+//   { regions: [{ name, how, box, share, surface, ownFill, edges, spans, panel, ... }], bars: [{ kind, label, box, height, in }],
+//     container: { box, maxWidth } | null }
 // - regions: landmarks (header, banner, nav, aside, navigation, complementary, main, footer); where a
 //   name has no landmark, a sidebar, rail, header or canvas inferred by geometry (how: 'inferred');
 //   columns (3 or more equal-width siblings over 200px tall, how: 'columns');
@@ -12,7 +13,13 @@
 //   else the touching neighbour's border, else null;
 // - spans: 'full' when the painted fill covers at least 95% of the region's height (a column: of its
 //   lane's height), else 'content'; tint: the colour of a transparent region's own painted inner block.
+// - panel (1.3.1 L-3): 'yes' when the region paints its own fill or has its own full-height (left or
+//   right) border; 'no' when it only shows the surface behind it (the page beneath, not a panel).
 // - bars: [role=tablist] and horizontal nav rows inside the header or the canvas, with their heights.
+// - container (1.3.1 L-2): within the canvas, the widest element centred in the viewport (left and
+//   right margins equal within 2px, each at least 16px), at least half the viewport wide, holding most
+//   of the canvas's content: its box and computed max-width (px, or null); null when the content runs
+//   edge to edge.
 // Labels are page text: data, cleaned to one line of 60 characters.
 // Plain JS, no Node APIs. Loaded by lib/page.mjs and passed to Runtime.evaluate as one expression.
 (() => {
@@ -138,16 +145,23 @@
   }
   const describe = (el, r, name, how, extra = {}, ref = r.height) => {
     const cover = coverage(el, r, Math.max(1, ref))
+    const edges = edgesOf(el, r)
+    const ownFill = hex(getComputedStyle(el).backgroundColor)
+    const surface = surfaceOf(el)
+    // 1.3.1 L-3: a panel paints its own fill or draws its own full-height edge; else it shows what is behind it
+    const behind = el.parentElement ? surfaceOf(el.parentElement) : hexOf(BASE)
+    const panel = ownFill || edges.left?.own || edges.right?.own || surface !== behind ? 'yes' : 'no'
     return {
     name,
     how,
     box: boxOf(r),
     share: Math.round((r.width / 1440) * 1000) / 1000,
-    surface: surfaceOf(el),
-    ownFill: hex(getComputedStyle(el).backgroundColor),
-    edges: edgesOf(el, r),
+    surface,
+    ownFill,
+    edges,
     spans: cover.share >= 0.95 ? 'full' : 'content',
     ...(cover.tint ? { tint: cover.tint } : {}),
+    panel,
     ...extra,
     }
   }
@@ -250,5 +264,32 @@
     if (!tab && !(r.height <= 80 && r.width > r.height * 2)) continue
     bars.push({ el, kind: tab ? 'tablist' : 'nav', label: clean(el.getAttribute('aria-label')), box: boxOf(r), height: Math.round(r.height), in: where })
   }
-  return { regions: found, bars: bars.map(({ el, ...b }) => b) }
+  // 5. 1.3.1 L-2: the main content container, inside the canvas. Content is the canvas's visible
+  // leaves (elements with their own text, and pictures); the container holds more than half of them.
+  let container = null
+  const canvasEl = taken.find((t) => t.name === 'canvas')?.el
+  if (canvasEl) {
+    const leaves = []
+    for (const el of [canvasEl, ...canvasEl.querySelectorAll('*')].slice(0, 4000)) {
+      const own = /^(img|svg|video|canvas|picture|input|textarea|select)$/i.test(el.tagName) || [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+      if (!own || el.parentElement?.closest('svg')) continue
+      const q = el.getBoundingClientRect()
+      if (q.width > 0 && q.height > 0) leaves.push(el)
+    }
+    let best = null
+    for (const el of [canvasEl, ...canvasEl.querySelectorAll('*')].slice(0, 4000)) {
+      const q = el.getBoundingClientRect()
+      const l = q.left, rm = W - q.right
+      if (q.width < W * 0.5 || l < 16 || rm < 16 || !near(l, rm) || (best && q.width <= best.r.width)) continue
+      if (!visible(el)) continue
+      const held = leaves.filter((x) => el.contains(x)).length
+      if (!leaves.length || held * 2 <= leaves.length) continue
+      best = { el, r: q }
+    }
+    if (best) {
+      const mw = getComputedStyle(best.el).maxWidth
+      container = { box: boxOf(best.r), maxWidth: /^[\d.]+px$/.test(mw) ? Math.round(parseFloat(mw)) : null }
+    }
+  }
+  return { regions: found, bars: bars.map(({ el, ...b }) => b), container }
 })()

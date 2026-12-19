@@ -81,20 +81,31 @@ const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')) } cat
  * R-03 / R-07a: the sizes page/check.js holds each [data-region=<name>] to: per region name its
  * measured box size (the light table, else the dark), the header tab bar as "tabbar", and the header
  * nav row as "navbar" (height only, w 0).
- * @param {import('./audit.mjs').Digest} d @returns {Record<string, { w: number, h: number }>}
+ * 1.3.1 L-4: per layout: { L1: { header: { w, h }, …, container: { w, h: 0 } }, L2: … }; a
+ * [data-region] passes when it matches its name in any layout, or in the one an ancestor's
+ * data-layout="L<n>" names. The container is held by its width only. An older digest (no layouts)
+ * is one layout, L1, from its regions and bars.
+ * @param {Pick<import('./audit.mjs').Digest, 'regions' | 'bars'> & { layouts?: import('./audit.mjs').Layout[] }} d
+ * @returns {Record<string, Record<string, { w: number, h: number }>>}
  */
 export function measuredSizes(d) {
-  /** @type {Record<string, { w: number, h: number }>} */
-  const out = {}
   const n = (v) => (Number.isFinite(+v) ? Math.round(+v) : 0)
-  for (const r of d.regions.light.length ? d.regions.light : d.regions.dark) if (/^[a-z]+$/.test(String(r.name)) && Array.isArray(r.box) && !out[r.name]) out[r.name] = { w: n(r.box[2]), h: n(r.box[3]) }
-  const bars = d.bars.light.length ? d.bars.light : d.bars.dark
-  const tab = bars.find((b) => b.kind === 'tablist' && b.in === 'header') ?? bars.find((b) => b.kind === 'tablist')
-  if (tab) out.tabbar = { w: n(tab.width), h: n(tab.height) }
-  // check DX-P3: a nav row under Bars, held by its height only (its width follows its items)
-  const nav = bars.find((b) => b.kind === 'nav' && b.in === 'header') ?? bars.find((b) => b.kind === 'nav')
-  if (nav) out.navbar = { w: 0, h: n(nav.height) }
-  return out
+  /** @param {any[]} regions @param {any[]} bars @param {any} [container] */
+  const sizes = (regions, bars, container) => {
+    /** @type {Record<string, { w: number, h: number }>} */
+    const out = {}
+    for (const r of regions) if (/^[a-z]+$/.test(String(r.name)) && Array.isArray(r.box) && !out[r.name]) out[r.name] = { w: n(r.box[2]), h: n(r.box[3]) }
+    const tab = bars.find((b) => b.kind === 'tablist' && b.in === 'header') ?? bars.find((b) => b.kind === 'tablist')
+    if (tab) out.tabbar = { w: n(tab.width), h: n(tab.height) }
+    // check DX-P3: a nav row under Bars, held by its height only (its width follows its items)
+    const nav = bars.find((b) => b.kind === 'nav' && b.in === 'header') ?? bars.find((b) => b.kind === 'nav')
+    if (nav) out.navbar = { w: 0, h: n(nav.height) }
+    if (container && Array.isArray(container.box)) out.container = { w: n(container.box[2]), h: 0 }
+    return out
+  }
+  if (d.layouts?.length) return Object.fromEntries(d.layouts.map((l) => [l.id, sizes(l.regions, l.bars, l.container)]))
+  const one = sizes(d.regions.light.length ? d.regions.light : d.regions.dark, d.bars.light.length ? d.bars.light : d.bars.dark)
+  return Object.keys(one).length ? { L1: one } : {}
 }
 
 /** The gate before a canvas is done: prints problems (exit 1) and warnings, then shoots every piece alone. @param {string} file index.html @param {string} out folder @param {{ run?: string }} [opts] */

@@ -319,7 +319,11 @@ test('check DX-P1-2: regionsSection renders one page\'s regions and bars as the 
   const found = { regions: [{ name: 'header', how: 'landmark', box: [0, 0, 1440, 64], share: 1, surface: '#ffffff', ownFill: '#ffffff', edges: { bottom: { border: '1px solid #d1d9e0', own: true } }, spans: 'full' }], bars: [{ kind: 'tablist', label: 'Repo tabs', in: 'header', height: 48, box: [0, 16, 680, 48] }] }
   const md = regionsSection(found, 'light')
   assert.match(md, /^\n## Regions \(light\) · [^\n]*median over 1 screen\n/) // check DX-P1-2
-  assert.match(md, /^\| header \| landmark \| 0,0 1440×64 \| 1 \| #ffffff \| #ffffff \| bottom 1px solid #d1d9e0 \| full \| 1\/1 \|$/m)
+  assert.match(md, /^\| header \| landmark \| 0,0 1440×64 \| 1 \| #ffffff \| #ffffff \| bottom 1px solid #d1d9e0 \| full \| yes \| 1\/1 \|$/m) // 1.3.1 L-5: the panel column (own fill: yes)
+  assert.ok(!md.includes('Container:')) // 1.3.1 L-5: a result from before 1.3.1 has no container key: no line
+  const withC = regionsSection({ ...found, container: { box: [112, 100, 1216, 800], maxWidth: 1216 } }, 'light')
+  assert.match(withC, /^Container: box 112,100 1216×800 · max-width 1216px /m) // 1.3.1 L-5: the container line
+  assert.match(regionsSection({ ...found, container: null }, 'light'), /^Container: none \(the content runs edge to edge\)$/m) // 1.3.1 L-5
   assert.match(md, /^- tablist "Repo tabs" · 48px tall · 680px wide · in header · 1\/1 screens$/m)
   assert.equal(regionsSection(found, 'dark').includes('## Regions (dark)'), true)
   assert.equal(regionsSection({ regions: [], bars: [] }, 'light'), '')
@@ -334,4 +338,94 @@ test('check DX-P1-2: M site writes the Regions table and Bars into digest.md and
   assert.match(light, /\n### Bars \(light\): [^\n]*\n(- [^\n]*\n)*- tablist "Sections" · 48px tall · /) // check DX-P1-2: the bars
   assert.match(dark, /\n## Regions \(dark\) · [^\n]*\n(\|[^\n]*\n)*\| header \| landmark \| 0,0 1440×64 \| [^\n]*\| #010409 \| /) // check DX-P1-2: the dark digest has its own
   assert.ok(!light.includes('## Regions (dark)') && !dark.includes('## Regions (light)'))
+  assert.match(light, /\| header \| landmark \| 0,0 1440×64 \|[^\n]*\| full \| yes \| 1\/1 \|\n/) // 1.3.1 L-5: the panel column
+  assert.match(light, /\| canvas \| landmark \|[^\n]*\| no \| 1\/1 \|\nContainer: none \(the content runs edge to edge\)\n/) // 1.3.1 L-5: the container line
+  assert.match(dark, /\nContainer: none /) // 1.3.1 L-5: in dark too
+})
+
+// 1.3.1 L-1: layouts, not medians. A hand-made run shaped like the GitHub bench: a dashboard shell
+// (header 64, sidebar 336, rail, page #010409 in dark) and a repository shell (header 100, no
+// sidebar, a centred 1216 column, page #0d1117 in dark), plus a light-only settings shell.
+describe('1.3.1 layouts', () => {
+  const R = (name, box, surface, ownFill = null, extra = {}) => ({ name, how: 'landmark', box, share: Math.round((box[2] / 1440) * 1000) / 1000, surface, ownFill, edges: {}, spans: 'full', ...extra })
+  const dash = (dark) => [R('header', [0, 0, 1440, 64], dark ? '#010409' : '#f6f8fa', dark ? '#010409' : '#f6f8fa'), R('sidebar', [0, 64, 336, 900], dark ? '#0d1117' : '#ffffff', dark ? '#0d1117' : '#ffffff', { edges: { right: { border: '1px solid #d1d9e0', own: true } } }), R('canvas', [376, 104, 672, 720], dark ? '#010409' : '#ffffff'), R('rail', [1088, 104, 312, 688], dark ? '#010409' : '#ffffff')]
+  const repo = (dark) => [R('header', [0, 0, 1440, 100], dark ? '#010409' : '#f6f8fa', dark ? '#010409' : '#f6f8fa'), R('canvas', [0, 100, 1440, 2000], dark ? '#0d1117' : '#ffffff')]
+  const settings = () => [R('header', [0, 0, 1440, 64], '#f6f8fa', '#f6f8fa'), R('sidebar', [96, 164, 272, 900], '#ffffff', '#ffffff'), R('canvas', [0, 64, 1440, 1400], '#ffffff')]
+  const C = { box: [112, 100, 1216, 2000], maxWidth: 1216 }
+  const snap = (run, dir, theme, regions, container, bars = []) => {
+    mkdirSync(join(run, 'snaps', dir), { recursive: true })
+    writeFileSync(join(run, 'snaps', dir, 'digest.json'), JSON.stringify({ title: dir, url: 'https://app.example/' + dir, colorScheme: 'normal', snap: { name: dir, themeApplied: theme }, regions, bars, ...(container !== undefined ? { container } : {}) }))
+  }
+  let run, md, d
+  before(async () => {
+    run = join(tmp('dt-layouts-'), 'run')
+    snap(run, '01-dash', null, dash(false), null, [{ kind: 'nav', label: 'Breadcrumbs', in: 'header', height: 32, box: [0, 0, 750, 32] }])
+    snap(run, '02-dash-dark', 'dark', dash(true), null)
+    snap(run, '03-repo', null, repo(false), C, [{ kind: 'nav', label: 'Repository', in: 'header', height: 48, box: [0, 52, 1440, 48] }])
+    snap(run, '04-repo-dark', 'dark', repo(true), C)
+    snap(run, '05-repo-issues', null, repo(false), { box: [113, 100, 1215, 1800], maxWidth: 1216 })
+    snap(run, '06-settings', null, settings(), null)
+    const r = await explore(['merge', run])
+    assert.equal(r.code, 0, r.err)
+    md = readFileSync(join(run, 'app-digest.md'), 'utf8')
+    d = json(join(run, 'app-digest.json'))
+  })
+
+  test('1.3.1 L-1 the dashboard and repository shells are separate layouts, most screens first', () => {
+    assert.match(md, /^## Layout L1 · 3 screens: 03-repo, 04-repo-dark, 05-repo-issues$/m) // 1.3.1 L-1: light and dark of one shell together
+    assert.match(md, /^## Layout L2 · 2 screens: 01-dash, 02-dash-dark$/m) // 1.3.1 L-1
+    assert.match(md, /^## Layout L3 · 1 screen: 06-settings$/m) // 1.3.1 L-1: sidebar 272 is not the dashboard's 336
+    assert.ok(!md.includes('## Regions (')) // 1.3.1 L-1: no blended per-theme table
+    assert.deepEqual(d.layouts.map((l) => [l.id, l.screens]), [['L1', ['03-repo', '04-repo-dark', '05-repo-issues']], ['L2', ['01-dash', '02-dash-dark']], ['L3', ['06-settings']]]) // 1.3.1 L-1: JSON
+  })
+
+  test('1.3.1 L-1 within a layout, values are that layout\'s own: no header 100 with a sidebar, each page colour in dark', () => {
+    const L1 = d.layouts[0], L2 = d.layouts[1]
+    assert.deepEqual(L1.regions.map((r) => r.name), ['header', 'canvas']) // 1.3.1 L-1: no sidebar in the repository shell
+    assert.deepEqual(L1.regions[0].box, [0, 0, 1440, 100])
+    assert.deepEqual(L2.regions.find((r) => r.name === 'header').box, [0, 0, 1440, 64]) // 1.3.1 L-1: not a median of 64 and 100
+    assert.deepEqual(L2.regions.find((r) => r.name === 'sidebar').box, [0, 64, 336, 900])
+    assert.deepEqual(L1.regions[1].surface, { light: '#ffffff', dark: '#0d1117' }) // 1.3.1 L-1: repository page in dark
+    assert.deepEqual(L2.regions.find((r) => r.name === 'canvas').surface, { light: '#ffffff', dark: '#010409' }) // 1.3.1 L-1: dashboard page in dark
+    assert.match(md, /^\| region \| box x,y w×h \| share \| surface light \| surface dark \| own fill \| edges \| spans \| panel \|$/m) // 1.3.1 L-1: the columns
+    assert.match(md, /^\| canvas \| 0,100 1440×2000 \| 1 \| #ffffff \| #0d1117 \| none \| none \| full \| no \|$/m)
+  })
+
+  test('1.3.1 L-1 a layout with no dark screen says its dark surface was not captured', () => {
+    assert.match(md, /^\| header \| 0,0 1440×64 \| 1 \| #f6f8fa \| not captured \| #f6f8fa \| none \| full \| yes \|$/m) // 1.3.1 L-1
+    assert.equal(d.layouts[2].regions[0].surface.dark, null) // 1.3.1 L-1: null in JSON
+  })
+
+  test('1.3.1 L-1 each layout has its own bars and container line; top-level regions and bars are L1\'s', () => {
+    assert.match(md, /### Bars \(L1\)[^\n]*\n- nav "Repository" · 48px tall/) // 1.3.1 L-1
+    assert.match(md, /### Bars \(L2\)[^\n]*\n- nav "Breadcrumbs" · 32px tall/) // 1.3.1 L-1
+    assert.match(md, /## Layout L1 [\s\S]*?\nContainer: box 112,100 1216×2000 · max-width 1216px /) // 1.3.1 L-1 / L-2: median of the layout's containers
+    assert.match(md, /## Layout L2 [\s\S]*?\nContainer: none \(the content runs edge to edge\)\n/) // 1.3.1 L-1 / L-2
+    assert.deepEqual(d.layouts[0].container, { box: [112, 100, 1216, 2000], maxWidth: 1216 })
+    assert.deepEqual(d.regions.light.map((r) => r.name), ['header', 'canvas']) // 1.3.1 L-1: compatibility, L1's
+    assert.deepEqual(d.regions.dark.map((r) => r.surface), ['#010409', '#0d1117']) // 1.3.1 L-1
+    assert.deepEqual(d.bars.light.map((b) => b.label), ['Repository'])
+  })
+
+  test('1.3.1 L-3 panel: a bare rail and a transparent canvas show the page; a filled sidebar is a panel', () => {
+    const L2 = d.layouts[1]
+    assert.deepEqual(L2.regions.map((r) => [r.name, r.panel]), [['header', 'yes'], ['sidebar', 'yes'], ['canvas', 'no'], ['rail', 'no']]) // 1.3.1 L-3: derived for snaps without panel
+    assert.match(md, /^\| rail \| 1088,104 312×688 \| 0\.217 \| #ffffff \| #010409 \| none \| none \| full \| no \|$/m) // 1.3.1 L-3: not a black block
+  })
+
+  test('1.3.1 L-1 past six layouts, the rest fold into the nearest, said in the heading', async () => {
+    const r2 = join(tmp('dt-layouts-fold-'), 'run')
+    // eight shells: sidebars of different widths (each its own 24px bucket), one screen each but the first
+    const widths = [200, 240, 312, 360, 408, 456, 504, 256]
+    widths.forEach((w, i) => snap(r2, `0${i + 1}-s${w}`, null, [R('header', [0, 0, 1440, 64], '#f6f8fa', '#f6f8fa'), R('sidebar', [0, 64, w, 900], '#ffffff', '#ffffff'), R('canvas', [w, 64, 1440 - w, 900], '#ffffff')], null))
+    snap(r2, '09-s200b', null, [R('header', [0, 0, 1440, 64], '#f6f8fa', '#f6f8fa'), R('sidebar', [0, 64, 200, 900], '#ffffff', '#ffffff'), R('canvas', [200, 64, 1240, 900], '#ffffff')], null)
+    assert.equal((await explore(['merge', r2])).code, 0)
+    const j = json(join(r2, 'app-digest.json'))
+    assert.equal(j.layouts.length, 6) // 1.3.1 L-1: capped at six
+    assert.deepEqual(j.layouts[0].screens, ['01-s200', '09-s200b'])
+    const into = j.layouts.find((l) => l.folded.includes('08-s256'))
+    assert.ok(into && into.screens.includes('02-s240'), JSON.stringify(j.layouts.map((l) => l.screens))) // 1.3.1 L-1: 256 folds into 240, the nearest
+    const m2 = readFileSync(join(r2, 'app-digest.md'), 'utf8')
+    assert.match(m2, /^## Layout L\d · 2 screens: 02-s240, 08-s256 \(1 folded in from layouts past 6, nearest by shell: 08-s256\)$/m) // 1.3.1 L-1: said in the heading
+  })
 })
