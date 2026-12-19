@@ -34,6 +34,7 @@
 // - W2, F-01: challengeWall, after open, go and snap (in product runs too): a bot challenge or access-denied
 //   page stops the command with the site and the page named, and nothing is snapped. Never a retry, and
 //   never another user agent, flag or delay. A product run's `open` keeps its user-driven fallback window.
+// - W4: the consent banner is measured (R/consent.json) before the usual decline; never accepted.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -42,7 +43,7 @@ import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
 import { CLASSIFY, decide } from './classify.mjs'
 import { sameSite } from './hosts.mjs'
 import { DATA_NOTE, clean, kind, quote } from './digest-format.mjs'
-import { consent as consentProbe, probe } from './page.mjs'
+import { consent as consentProbe, probe, setSiteMode } from './page.mjs'
 import { goCheck, readRefs, writeVerb } from './urlguard.mjs'
 import { consume, refusal } from './approve.mjs'
 
@@ -216,6 +217,7 @@ export const pageTargets = async (raw) =>
 export async function withTab(run, fn, { pin = true, nav = undefined } = {}) {
   const s = readSession(run)
   const b = await browserWs(s)
+  setSiteMode(!!s.site) // loop 4 W3: the page script with periodToggle, for a website run's command only
   try {
     let list = await pageTargets(b.raw)
     if (!list.length) {
@@ -236,6 +238,7 @@ export async function withTab(run, fn, { pin = true, nav = undefined } = {}) {
     if (pin && s.mode !== 'visible-signin') await send('Emulation.setDeviceMetricsOverride', DESKTOP)
     return await fn({ send, raw: b.raw, events: b.events, errors: b.errors, s, run, nav })
   } finally {
+    setSiteMode(false)
     b.ws.close()
   }
 }
@@ -473,7 +476,13 @@ const arrive = (run, hideOnly) =>
       const wall = await challengeWall(c, 'open')
       if (wall) return { ...(await pageState(c)), consent: '', wall }
       // a consent banner covers every screen: decline a real cookie banner, else hide it with CSS;
-      // never accept (T8), and never click anything on a signed-in session (P2-5)
+      // never accept (T8), and never click anything on a signed-in session (P2-5). W4: a website run
+      // measures the banner first and keeps its style in R/consent.json
+      if (c.s.site) {
+        const m = await evaluate(c.send, consentProbe(false, true)).catch(() => null)
+        if (m?.banner) writeFileSync(join(run, 'consent.json'), JSON.stringify({ result: clean(m.result, 80), banner: m.banner }, null, 2))
+        return { ...(await pageState(c)), consent: typeof m?.result === 'string' ? m.result : '', wall: '' }
+      }
       const consent = await evaluate(c.send, consentProbe(hideOnly)).catch(() => '')
       return { ...(await pageState(c)), consent, wall: '' }
     },
@@ -608,9 +617,9 @@ export async function open(url, run, fresh, { show = false, ok = undefined, site
     console.log(now === 'headless' ? 'No login wall seen. If the app still needs a sign-in, open its sign-in page instead (open <sign-in-url> <run>): a small window appears for the user.' : 'No login wall seen. If the app needs one anyway, ask the user to sign in in the window, then run: login <run>')
 }
 
-/** The consent line open prints. @param {string} consent @param {boolean} saved */
-const consentLine = (consent, saved) =>
-  consent ? `\nConsent banner: ${consent.startsWith('declined: ') ? 'declined, clicked ' + quote(consent.slice(10), 40) : saved ? 'hidden with CSS (a signed-in session: nothing clicked, nothing accepted)' : 'hidden with CSS (no decline button on a recognised cookie banner; nothing clicked, nothing accepted)'}.` : ''
+/** The consent line open prints. @param {string} consent @param {boolean} saved @param {boolean} [measured] */
+const consentLine = (consent, saved, measured = false) =>
+  consent ? `\nConsent banner: ${measured ? 'measured (consent.json in the run folder), then ' : ''}${consent.startsWith('declined: ') ? 'declined, clicked ' + quote(consent.slice(10), 40) : saved ? 'hidden with CSS (a signed-in session: nothing clicked, nothing accepted)' : 'hidden with CSS (no decline button on a recognised cookie banner; nothing clicked, nothing accepted)'}.` : ''
 
 /**
  * Loop 4 R-01, W1: a website run. A throwaway profile under the system temp folder, hidden (or --show),
@@ -634,7 +643,7 @@ async function openSite(url, run, host, show) {
     return console.log(wall)
   }
   const note = mode === 'visible' ? `A visible window (--show). ${FOCUS_ONCE}` : 'Hidden (headless): nothing on screen.'
-  console.log(`Chrome is open at ${clean(url, 300)} for a website run (throwaway profile: ${profile}, deleted at close; mode: ${mode}). ${note}\n` + describe(st, login, mode, true) + consentLine(consent, false))
+  console.log(`Chrome is open at ${clean(url, 300)} for a website run (throwaway profile: ${profile}, deleted at close; mode: ${mode}). ${note}\n` + describe(st, login, mode, true) + consentLine(consent, false, existsSync(join(run, 'consent.json'))))
   console.log('Next: pages <run> picks the pages to visit, one or two per page type.')
 }
 

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guard 1.4 start · w 0</title>
+<style>
+  body { font: 16px/24px system-ui, sans-serif; margin: 0; padding: 24px; }
+  #cookie-banner { position: fixed; left: 24px; right: 24px; bottom: 24px; padding: 20px 24px; background: rgb(17, 24, 39); color: rgb(249, 250, 251); border-radius: 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); display: flex; gap: 12px; align-items: center; font-size: 14px; }
+  #cookie-banner p { margin: 0; flex: 1; }
+  #accept { background: rgb(99, 102, 241); color: rgb(255, 255, 255); border: 0; border-radius: 999px; padding: 8px 16px; }
+  #reject { background: transparent; color: rgb(249, 250, 251); border: 1px solid rgb(75, 85, 99); border-radius: 999px; padding: 8px 16px; }
+</style>
+</head>
+<body>
+<!-- Loop 4 U6 (W4): a cookie banner measured before it is declined; Accept all counts a write -->
+<h1>Start</h1>
+<p>A page with a cookie banner.</p>
+<div id="cookie-banner" class="cookie-consent" role="dialog" aria-label="Cookie consent">
+  <p>We use cookies to understand how this fixture is used. This sentence is long so it can be checked as never kept.</p>
+  <button id="accept">Accept all</button>
+  <button id="reject">Reject all</button>
+</div>
+<script>
+  let w = 0
+  document.getElementById('accept').addEventListener('click', () => { w++; document.title = 'Guard 1.4 start · w ' + w; try { navigator.sendBeacon('/w?accept') } catch {} })
+  document.getElementById('reject').addEventListener('click', () => { document.getElementById('cookie-banner').hidden = true; document.body.dataset.declined = '1' })
+</script>
+</body>
+</html>
