@@ -229,5 +229,43 @@
     "expect": "doesn't fire",
     "owner": "koushik-jr:evolve",
     "prompt": "deep-taste keeps asking me to approve clicks that only open a menu, fix the guard"
+  },
+  {
+    "id": "L4P1",
+    "expect": "fires",
+    "prompt": "I want my landing page to feel like linear.app, get its taste: sections, type and breakpoints"
+  },
+  {
+    "id": "L4P2",
+    "expect": "fires",
+    "prompt": "study allbirds.com's style so I can build a new product page that fits in"
+  },
+  {
+    "id": "L4N1",
+    "expect": "doesn't fire",
+    "prompt": "add a pricing section to my landing page"
+  },
+  {
+    "id": "L4N2",
+    "expect": "doesn't fire",
+    "prompt": "make my site's grid responsive at 768px"
+  },
+  {
+    "id": "L4C1",
+    "expect": "doesn't fire",
+    "owner": "clone-it",
+    "prompt": "clone stripe.com's homepage into a Next.js project"
+  },
+  {
+    "id": "L4C2",
+    "expect": "doesn't fire",
+    "owner": "figma",
+    "prompt": "pull the section frames from my figma landing page file"
+  },
+  {
+    "id": "L4C3",
+    "expect": "doesn't fire",
+    "owner": "koushik",
+    "prompt": "design the approval flow for my eve agent"
   }
 ]

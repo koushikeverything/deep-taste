@@ -1,10 +1,10 @@
 ---
 name: deep-taste
-description: 'Capture a product''s look and feel, a signed-in app or a public site, as a canvas of its taste in real code: colors, fonts, type scale, icons, region surfaces, every key element and its states (hover, focus, pressed, inputs, disabled), light and dark themes, plus tokens (DTCG, Tailwind v4) and open-licence fonts. For an app it maps every module from the product''s help docs, has the user sign in once, then walks it screen by screen in a hidden browser so the user keeps working. Also works on one page, image or screenshot. Use when asked to extract, capture or study a product''s style, colors, fonts, design system or "taste"; to make something "look like" or "in the style of" a product; to cover a whole app or every module; to get its dark mode, focus states, real icons or each panel's background; to export its tokens; and when building with a canvas already in taste/. Not for copying a site''s pages, layout and content (clone-it), Figma files or variables (Figma), or turning your own CSS variables into tokens.'
+description: 'Capture a product''s or website''s look and feel as a canvas of its taste in real code: colors, fonts, fluid type, icons, region and section surfaces, key elements and their states, light and dark themes, plus tokens (DTCG, Tailwind v4) and open-licence fonts. For an app it maps every module from the help docs, has the user sign in once, then walks it in a hidden browser. For a website it samples each page type, splits pages into sections (hero, pricing, FAQ…) and measures them at six widths. Also works on one page, image or screenshot. Use when asked to extract, capture or study a product''s or site''s style, colors, fonts, design system or "taste"; to make something "look like" or "feel like" a product or site; to cover a whole app; to get its dark mode, real icons, sections or breakpoints; to export its tokens; and when building with a canvas already in taste/. Not for copying a site''s pages, layout and content (clone-it), Figma files or variables (Figma), or turning your own CSS variables into tokens.'
 compatibility: 'Node 18+ (22+ for whole-product walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 

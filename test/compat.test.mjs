@@ -63,15 +63,16 @@ test('R-06: frontmatter is portable-tier only, and name equals the folder', () =
   assert.ok(desc.length <= 1024, String(desc.length))
 })
 
-test("A-13: the description is the design doc's verbatim, version 1.3.0, and every reference link resolves inside the folder", () => {
+test("A-13: the description is the design doc's verbatim, version 1.4.0, and every reference link resolves inside the folder", () => {
   const fm = skillMd.match(/^---\n([\s\S]*?)\n---/)[1]
   const line = fm.match(/^description: '[\s\S]*?'$/m)[0]
   // A-13: triggering is designed, not edited in build. The design doc lives only in the private
   // process repo; the public release leaves docs/ out, so there the comparison has nothing to read.
-  const designPath = join(ROOT, 'docs', 'design', '2026-12-18-loop3.md')
-  if (existsSync(designPath)) assert.ok(readFileSync(designPath, 'utf8').includes(line), 'description differs from docs/design/2026-12-18-loop3.md') // A-13
-  assert.match(fm, /version: "1\.3\.0"/) // A-13
-  for (const doc of ['SKILL.md', join('references', 'walk.md')]) {
+  // loop 4 U10: the description comes from the loop 4 design (its length is held by the R-06 test above)
+  const designPath = join(ROOT, 'docs', 'design', '2026-12-19-loop4.md')
+  if (existsSync(designPath)) assert.ok(readFileSync(designPath, 'utf8').includes(line), 'description differs from docs/design/2026-12-19-loop4.md') // A-13
+  assert.match(fm, /version: "1\.4\.0"/) // A-13
+  for (const doc of ['SKILL.md', join('references', 'walk.md'), join('references', 'website.md')]) {
     const src = readFileSync(join(SKILL, doc), 'utf8')
     assert.doesNotMatch(src, /\]\(\.\.\//, doc) // A-07: nothing outside the folder
     for (const [, href] of src.matchAll(/\]\(((?:references|page|canvas|lib)\/[^)#\s]+)\)/g)) assert.ok(existsSync(join(SKILL, href)), `${doc} → ${href}`) // A-07
@@ -85,6 +86,7 @@ test("A-13: the description is the design doc's verbatim, version 1.3.0, and eve
     }
   }
   assert.match(skillMd, /\]\(references\/walk\.md\)/) // A-13: the walk detail is one link away
+  assert.match(skillMd, /\]\(references\/website\.md\)/) // R-12: the website canvas detail is one link away
 })
 
 test('A-03: printed and thrown messages use plain commands, never the E / R shorthand of SKILL.md', () => {

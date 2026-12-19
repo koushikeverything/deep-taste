@@ -5,9 +5,11 @@ canvas of working code: colors, fonts, type scale, icons as drawn, each region's
 and its states, light and dark themes, plus design-token files (DTCG `tokens.json` and a Tailwind v4
 theme) and the open-licence font files. An agent then builds from that canvas instead of guessing.
 
-It works on a signed-in app, a public site, or a single page, image, video or screenshot. For an
+It works on a signed-in app, a public website, or a single page, image, video or screenshot. For an
 app, it maps every module from the product's help docs. You sign in once in a small window, then it
-walks the app in a hidden browser while you keep working.
+walks the app in a hidden browser while you keep working. For a website, it samples each page type,
+splits each page into sections (hero, pricing, FAQ…) and measures them at six widths, from phone to
+wide desktop.
 
 Forked from [ibelick/skills `extract-taste`](https://github.com/ibelick/skills/tree/main/skills/extract-taste) (MIT).
 
@@ -43,6 +45,7 @@ Just ask. The skill is picked up for requests like these:
 - "give me stripe.com's colors and type as something I can plug into our Tailwind config"
 - "map every screen of our app and build its design system"
 - "go through every module of our workspace and capture its design system, in the background"
+- "I want my landing page to feel like linear.app: its sections, type and breakpoints"
 
 When you give a website link, it checks whether the link is the marketing site or the app. If you
 might mean the app behind it, it asks which one you want.
@@ -59,16 +62,19 @@ The agent runs these. You can too.
 
 | Command | What it does |
 |---|---|
-| `node measure.mjs site <url> <dir> [--themes light,dark] [--states 4]` | Desktop and phone screenshots and a digest of what renders: fonts, type styles, colours, borders, radii, shadows, spacing, transitions, root variables. Also the first screen's actions at rest, hovered, keyboard-focused and pressed; one safe form field; disabled controls. Then a dark pass: if the page changes under `prefers-color-scheme: dark`, the dark digest, screenshots, and what changes. |
+| `node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] [--widths]` | Desktop and phone screenshots and a digest of what renders: fonts, type styles, colours, borders, radii, shadows, spacing, transitions, root variables. Also the first screen's actions at rest, hovered, keyboard-focused and pressed; one safe form field; disabled controls. Then a dark pass: if the page changes under `prefers-color-scheme: dark`, the dark digest, screenshots, and what changes. With `--widths`, the page's sections, breakpoints and fluid type at six widths, as `snap --widths` below. |
 | `node measure.mjs image <file> <dir>` | Palette with shares, plus a pixel grid to read sizes off. |
 | `node measure.mjs crop`, `pick`, `grid` | A region enlarged, exact colours at points, a labelled grid. |
-| `node measure.mjs check <index.html> [<dir>] [--run <R>]` | The quality gate for a canvas: problems to fix, then every piece shot alone. With `--run`, it also holds the canvas to the app's measurements: values no piece uses, rules that forbid a measured value, edges drawn as rings where the app uses borders, type sizes never measured, pieces missing their dark look, shell elements with no piece, recurring icons with no Icons piece or licence line, regions without their surface (or with light and dark swapped), `data-region` elements more than 2px off their measured size, and key-screen components (tables, segmented bars, code blocks) with no piece. It fails on a Unicode symbol or emoji standing in for an icon, and on the logo drawn inside a piece. |
+| `node measure.mjs check <index.html> [<dir>] [--run <R>]` | The quality gate for a canvas: problems to fix, then every piece shot alone. With `--run`, it also holds the canvas to the app's measurements: values no piece uses, rules that forbid a measured value, edges drawn as rings where the app uses borders, type sizes never measured, pieces missing their dark look, shell elements with no piece, recurring icons with no Icons piece or licence line, regions without their surface (or with light and dark swapped), `data-region` elements more than 2px off their measured size, and key-screen components (tables, segmented bars, code blocks) with no piece. Held to a website run, it also checks every section piece's content width, every text role's size (fluid sizes included) and every section's theme at six widths, and that each section type and page type has a piece or a `coverage.md` line. It fails on a Unicode symbol or emoji standing in for an icon, and on the logo drawn inside a piece. |
 | `node measure.mjs icons <taste/slug> --run <R>` | Turns each icon that recurs across the walk into a file in `icons/`: the product's own glyph when its set is open (Octicons, Lucide), else a Lucide stand-in matched by meaning, else nothing (size only). `icons/icons.json` lists the source and licence of each. Saves the logo as `logo.svg`, a git-ignored reference that is never drawn in a piece. |
 | `node measure.mjs fonts <taste/slug> [--run <R>]` | Checks each font's licence with Fontsource. Open fonts (OFL, Apache, MIT) are downloaded into `fonts/` with their licence and wired up with a local `@font-face`. A proprietary font is never copied; it names an open substitute. With `--run` (or an app digest beside the canvas) it skips a family that never rendered. |
-| `node measure.mjs tokens <index.html>` | `tokens.json` (DTCG 2025.10), `tailwind.theme.css` (Tailwind v4), and `tokens.dark.json` plus `taste.resolver.json` when the canvas has dark values. |
+| `node measure.mjs tokens <index.html>` | `tokens.json` (DTCG 2025.10), `tailwind.theme.css` (Tailwind v4), and `tokens.dark.json` plus `taste.resolver.json` when the canvas has dark values. Fluid type sizes (`clamp()`) are kept as written, marked fluid, and become Tailwind `text-*` sizes. |
 | `node explore.mjs classify <url>` | Says whether a link is a website, a sign-in or sign-up page, or the app, and finds the app behind a website. |
 | `node explore.mjs docs <product-url> <R>` | Reads the product's `llms.txt`, help-centre article list or sitemaps into `docs.json`, and seeds `map.md` with one row per module. `docs <R> --search "<term>"` finds an article. |
 | `node explore.mjs open`, `login`, `look`, `click`, `snap`, `states`, `merge`, `close` … | The whole-product walk, in a hidden Chrome with a saved sign-in. Each `snap` is 1440×900 at 1× and writes the style digest, `elements.json` (each control's box, font, padding), `icons.json` and the page's regions (header, sidebar, canvas, rail: box, surface, edges). `merge` splits light and dark and lists the persistent shell, the recurring icons, the logo slot, the regions per theme and the key-screen components. |
+| `node explore.mjs open <url> <R> --site` | A website run: a hidden Chrome on a throwaway profile, deleted at `close`. Nothing signs in. It measures the cookie banner's style before declining it, and stops on a bot challenge. |
+| `node explore.mjs pages <R>` | Picks the pages to visit, one or two per page type and 16 at most, from the sitemap or else the nav and footer links: `pages.md` and `pages.json`. |
+| `node explore.mjs snap <R> <name> --widths` | The page at 375, 768, 1024, 1280, 1440 and 1920 (375 as a phone): its sections with their padding, theme, background, content width and grid; the breakpoints, authored and seen; fluid type fitted as `clamp()`; and at 1440 the hero, header, footer, effects, imagery style, components, voice patterns and quality signals. `merge` then adds a **Website** part to the app digest. |
 | `node explore.mjs coverage <R>` | Modules visited, left and skipped, against `map.md`. |
 | `node explore.mjs status <R>` | Hidden or visible, signed in or not. |
 
@@ -108,6 +114,27 @@ The agent runs these. You can too.
 - **Consent banners.** `site` and `open` decline a recognised cookie or consent banner when it has
   a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
   the banner, and never click at all once you're signed in.
+
+## What's new in 1.4.0: websites
+
+- **A website run:** `open --site` on a throwaway profile, `pages` to sample each page type, and
+  `snap --widths` on each page. One page gets the same with `site --widths`. Read-only: it follows
+  links, opens menus, FAQ items and a pricing toggle, and never submits a form or accepts a cookie
+  banner. A bot challenge stops the run; it is never worked around.
+- **What it captures:** each page split into sections (hero, logo wall, feature grid, pricing, FAQ,
+  footer …) with their padding, theme, background, bleed, content width and grid at each width; the
+  breakpoint table; fluid type, the authored `clamp()` read through DevTools and a fit of the measured
+  sizes; the hero, header, announcement bar and footer; section backgrounds, glass, selection,
+  scrollbar and cursor; the style of the imagery (ratio, radius, frames, treatment), never the
+  pictures; components at rest (pricing, FAQ, tabs, carousels, forms, cards) and the cookie banner's
+  style; the voice as patterns (case, sentence length, how calls to action are worded), never the
+  words; contrast and light performance signals.
+- **The website canvas:** one piece per section type, a `Layout · <page type>` piece per page type,
+  a breakpoint piece and `--taste-text-*` fluid tokens, written per `references/website.md`.
+  `check --run` holds it to the site at six widths.
+- **Never the site's words, pictures or logos:** copy is new, in the site's voice; pictures are
+  drawn placeholders in its treatment. `check` fails a canvas that shares 8 or more consecutive
+  words with the site's text.
 
 ## What's new in 1.3.0
 
