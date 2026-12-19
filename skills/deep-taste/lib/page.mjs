@@ -29,6 +29,8 @@ export const FIELDS = load('fields')
 export const REGIONS = load('regions')
 // loop 4 U2 (R-03, R-04, R-08): sections, hero, header and footer anatomy, read-only; lib/sections.mjs types them
 export const SECTIONS = load('sections')
+// loop 4 U4 (R-05): text roles (display, h1–h3, body, eyebrow, prose roles), display details and text effects, read-only
+export const TYPE = load('type')
 // U15b P3-5: the shared write-verb list goes into the page script
 const CONTROLS_SRC = load('controls')
 if (!CONTROLS_SRC.includes("/*WRITE_SOURCE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_SOURCE placeholder')

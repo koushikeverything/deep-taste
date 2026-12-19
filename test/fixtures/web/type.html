@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- Text roles and text effects, for page/type.js (loop 4 U4, R-05). /fixture.ttf is served by the test
+     (test/fixtures/make-font.mjs, family "Taste Display"). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture type</title>
+<style>
+  @font-face { font-family: "Taste Display"; src: url("/fixture.ttf") format("truetype"); }
+  body { margin: 0; font: 17px/1.6 Helvetica, Arial, sans-serif; color: #1f2937; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 80px 24px; }
+  .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #6366f1; margin: 0 0 12px; }
+  h1 { font-family: "Taste Display", Georgia, serif; font-size: 80px; line-height: 1; letter-spacing: -0.03em; font-weight: 700;
+       text-wrap: balance; max-width: 12ch; margin: 0 0 24px; font-feature-settings: "ss01", "liga" 0; font-variation-settings: "wght" 650; }
+  h1 .hl { color: #6366f1; }
+  h1 .serif { font-family: Georgia, serif; font-style: italic; }
+  h2 { font-size: 44px; line-height: 1.1; margin: 64px 0 16px; background: linear-gradient(90deg, #6366f1, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h3 { font-size: 28px; margin: 40px 0 12px; -webkit-text-stroke: 1px #111827; color: transparent; }
+  p { max-width: 60ch; margin: 0 0 16px; text-wrap: pretty; }
+  .num { font-variant-numeric: tabular-nums; }
+  mark { background: #fef08a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">New release</p>
+  <h1>Ship <span class="hl">calm</span> software, <span class="serif">together</span></h1>
+  <p>A tool for teams that plan carefully and ship often. Every screen is fast, every shortcut is learnable and every view is shareable with one link across the whole company.</p>
+  <p>It brings issues, projects and roadmaps into one quiet place, so that the work stays visible and nobody needs another status meeting to know where things stand this week.</p>
+  <p class="eyebrow">Features</p>
+  <h2>Everything in <mark>one</mark> place</h2>
+  <p class="num">Over 12,000 teams use it every day across 140 countries and four continents of offices.</p>
+  <h3>Outlined heading</h3>
+  <p>Short closing paragraph with a few more words in it so the body style wins clearly over the rest.</p>
+</div>
+</body>
+</html>
