@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { audit, canvasChecks, copiedPhrases, leaks, loadDigest, loadSite, siteChecks } from './audit.mjs'
+import { audit, canvasChecks, copiedPhrases, copyGramsOf, drawnAs, leaks, loadDigest, loadSite, siteChecks } from './audit.mjs'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { isSystemFont } from './fonts.mjs'
 import { CHECK } from './page.mjs'
@@ -74,6 +74,16 @@ export function accountStrings(run) {
   return { labels, urls, publicWords }
 }
 
+/**
+ * W7: every snap's sweep.json copy grams (salted hashes of the site's body text), for copiedPhrases.
+ * @param {string} run the run folder @returns {{ salt: string, grams: string[] }[]}
+ */
+export function runCopyGrams(run) {
+  const snaps = join(run, 'snaps')
+  if (!existsSync(snaps)) return []
+  return readdirSync(snaps).map((d) => copyGramsOf(readJson(join(snaps, d, 'sweep.json')))).filter((x) => x !== null)
+}
+
 /** @param {string} f JSON, or null when missing or broken */
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return null } }
 
@@ -115,11 +125,14 @@ export function measuredSizes(d) {
  * 1px off its role's measured size at some width, a section drawn in the other theme from its type's.
  * Warnings: data-section, data-page-type and data-text-role values the digest does not have. Pure.
  * @param {{ width: number, pieces: { id: string, sections: { type: string, contentWidth: number, marked: boolean, theme: string | null }[], roles: { role: string, size: number }[], pages: string[] }[] }[]} passes
- * @param {import('./audit.mjs').Site} site @returns {{ problems: string[], warnings: string[] }}
+ * redrawn: coverage.md's `section <digest type> · drawn as <type>: <why>` lines (drawnAs), drawn type → digest type.
+ * @param {import('./audit.mjs').Site} site @param {Map<string, string>} [redrawn] @returns {{ problems: string[], warnings: string[] }}
  */
-export function siteWidthChecks(passes, site) {
+export function siteWidthChecks(passes, site, redrawn = new Map()) {
   const problems = [], warnings = []
   const types = new Map(site.sections.map((t) => [t.type, t]))
+  // a `drawn as` line in coverage.md: the piece drawn as <type> is held to the digest type's widths and theme
+  for (const [drawn, from] of redrawn) { const t = types.get(from); if (t) types.set(drawn, t) }
   const pageTypes = new Set(site.pageTypes)
   const roles = Object.keys(site.fluid)
   const list = (/** @type {Iterable<string>} */ xs) => [...xs].slice(0, 12).join(', ') || 'none'
@@ -132,13 +145,13 @@ export function siteWidthChecks(passes, site) {
     for (const it of p.pieces) {
       for (const sec of it.sections) {
         const t = types.get(sec.type)
-        if (!t) { unknown.add(`${it.id}: unknown data-section "${sec.type}": use one of the digest's section types (${list(types.keys())}).`); continue }
+        if (!t) { unknown.add(`${it.id}: unknown data-section "${sec.type}": use one of the digest's section types (${list(site.sections.map((x) => x.type))}).`); continue }
         const want = t.contentWidths[w] ?? (w === 1440 ? t.contentWidth : null)
         if (want !== null && want !== undefined && Math.abs(sec.contentWidth - want) > 2) note(`${it.id}|section|${sec.type}|${sec.marked}`, `${sec.contentWidth} at ${w}, measured ${want}`)
         const tally = Object.entries(t.theme).sort((a, b) => b[1] - a[1])
         const main = tally.length && (tally.length === 1 || tally[0][1] > tally[1][1]) ? tally[0][0] : null
         const key = `${it.id}|${sec.type}`
-        if (main && sec.theme && sec.theme !== main && !themed.has(key)) { themed.add(key); problems.push(`${it.id}: [data-section=${sec.type}] is drawn ${sec.theme}, but the site's ${sec.type} sections are ${main} (${tally.map(([k, v]) => `${k} ${v}`).join(', ')}): paint it on the ${main} ground the digest gives.`) }
+        if (main && sec.theme && sec.theme !== main && !themed.has(key)) { themed.add(key); problems.push(`${it.id}: [data-section=${sec.type}] is drawn ${sec.theme}, but the site's ${t.type} sections are ${main} (${tally.map(([k, v]) => `${k} ${v}`).join(', ')}): paint it on the ${main} ground the digest gives.`) }
       }
       for (const r of it.roles) {
         const f = site.fluid[r.role]
@@ -249,14 +262,15 @@ export async function check(file, out, opts = {}) {
           await evaluate(send, `(() => { const ids = ${JSON.stringify(ids)}; for (const el of document.querySelectorAll('.tc-item')) if (ids.includes(el.dataset.id)) el.querySelector('.tc-frame').style.width = '${w}px'; window.__deepTasteSite = true; window.__deepTasteSitePass = ${w}; return true })()`)
           passes.push(await evaluate(send, CHECK))
         }
-      const sw = siteWidthChecks(passes, site)
+      const sw = siteWidthChecks(passes, site, drawnAs(covText))
       const sc = siteChecks({ html, coverage: covText, site })
       r.problems.push(...sc.problems, ...sw.problems)
       r.warnings.push(...sc.warnings, ...sw.warnings)
       // W7: the site's words, as the run kept them (element labels, type samples, page titles); never written anywhere
-      const cp = copiedPhrases(html, accountStrings(dirname(/** @type {string} */ (found.path))).labels)
+      const runDir = dirname(/** @type {string} */ (found.path))
+      const cp = copiedPhrases(html, accountStrings(runDir).labels, 8, runCopyGrams(runDir))
       r.problems.push(...cp.problems)
-      if (!cp.ran) r.warnings.push('The copied-words check (W7) could not run: the run holds none of the site\'s text to compare against (no element label or type sample of 8 or more words in its snaps). Read the canvas\'s copy against the site yourself: no run of 8 words may match.')
+      if (!cp.ran) r.warnings.push('The copied-words check (W7) could not run: the run holds none of the site\'s text to compare against (no element label or type sample of 8 or more words, and no copy grams in any sweep.json). Read the canvas\'s copy against the site yourself: no run of 8 words may match.')
     }
     failed = r.problems.length > 0
     console.log(`${r.title} · ${r.items.length} items`)

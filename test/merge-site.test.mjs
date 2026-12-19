@@ -58,6 +58,7 @@ describe('U8: the site digest of a website run built from fixture snaps', { skip
   test('U8 merge adds the site key and the Website part, its headings in order', () => {
     assert.equal(r.code, 0, r.err)
     assert.match(r.out, /^Website: \d+ page types, \d+ section types, \d+ breakpoint rows, \d+ fluid roles/m)
+    assert.ok(r.out.includes(`\nNext: close ${run}, then write the canvas per references/website.md`), r.out) // check round 1: the next steps
     assert.ok(site, 'site key')
     assert.deepEqual(Object.keys(site), ['origin', 'source', 'widths', 'swept', 'unswept', 'pageTypes', 'sections', 'breakpoints', 'fluid', 'hero', 'header', 'footer', 'surfaces', 'media', 'components', 'consent', 'voice', 'quality'])
     let at = md.indexOf('# App digest')
@@ -143,6 +144,7 @@ describe('R-14: a product run\'s digest is unchanged by the website part (A-08)'
     assert.ok(!('site' in JSON.parse(first[0].toString()))) // R-14
     assert.doesNotMatch(first[1].toString(), /^# Website/m) // R-14
     assert.doesNotMatch(r1.out, /^Website:/m)
+    assert.doesNotMatch(r1.out, /^Next: close/m) // check round 1: a product merge says nothing of the website canvas
     writeFileSync(join(a, 'session.json'), JSON.stringify({ site: false, mode: 'headless' }))
     const r2 = await explore(['merge', a])
     assert.equal(r2.out, r1.out)

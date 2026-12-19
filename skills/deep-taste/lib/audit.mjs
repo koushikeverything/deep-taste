@@ -8,6 +8,7 @@
 // Findings are warnings, except a Rules or Avoid line that forbids a ● value: that contradicts
 // the measurement and is a problem.
 import { shellPlaces } from './shellplace.mjs'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { blankLayer, color, parseShadow, readTasteVars, splitTop } from './tokens.mjs'
 
@@ -859,6 +860,20 @@ export const isFluid = (r) => { const v = Object.values(r.sizes); return v.lengt
 const attrValues = (html, name) => new Set([...stripComments(html).matchAll(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'gi'))].map((m) => (m[1] ?? m[2] ?? m[3]).trim().toLowerCase()))
 
 /**
+ * R-12: the coverage.md lines `section <digest type> · drawn as <type>: <why>`, for a section the digest typed
+ * wrongly: the piece is drawn with data-section="<type>" and held to the digest type's widths and theme.
+ * @param {string} coverage @returns {Map<string, string>} drawn type → digest type
+ */
+export function drawnAs(coverage) {
+  const out = new Map()
+  for (const m of String(coverage).matchAll(/^\s*(?:[-*]\s*)?section\s+([a-z][a-z0-9-]{0,39})\s*·\s*drawn as\s+([a-z][a-z0-9-]{0,39})\s*:\s*\S/gim)) {
+    const [from, drawn] = [m[1].toLowerCase(), m[2].toLowerCase()]
+    if (from !== drawn && !out.has(drawn)) out.set(drawn, from)
+  }
+  return out
+}
+
+/**
  * R-12: every section type and page type in the site digest has a piece (data-section="<type>",
  * data-page-type="<type>") or a coverage.md line (`section <type> · skipped: <why>`, `page-type <type> ·
  * skipped: <why>`): problems. Every fluid role (its size changes across the widths) has a --taste-text-<role>
@@ -870,8 +885,13 @@ export function siteChecks({ html, coverage = '', site }) {
   const sections = attrValues(html, 'data-section'), pages = attrValues(html, 'data-page-type')
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const skipped = (kind, t) => new RegExp(`^\\s*(?:[-*]\\s*)?${kind}\\s+${esc(t)}\\s*·\\s*skipped:\\s*\\S`, 'im').test(coverage)
+  // a section type the digest got wrong is drawn under the right one, with a `drawn as` line naming both
+  const redrawn = new Map([...drawnAs(coverage)].map(([drawn, from]) => [from, drawn]))
   for (const t of site.sections) {
     if (sections.has(t.type) || skipped('section', t.type)) continue
+    const as = redrawn.get(t.type)
+    if (as && sections.has(as)) continue
+    if (as) { problems.push(`coverage.md says section ${t.type} is drawn as ${as}, but no piece has data-section="${as}": draw it, or change the line.`); continue }
     problems.push(`Section type ${t.type} (${t.count} on ${t.pages} page${t.pages === 1 ? '' : 's'}) has no piece and no coverage.md line: draw it as a piece with data-section="${t.type}", or add “section ${t.type} · skipped: <why>” to coverage.md.`)
   }
   for (const p of site.pageTypes) {
@@ -890,11 +910,14 @@ export function siteChecks({ html, coverage = '', site }) {
  * W7: the canvas never carries the site's words. A run of `n` (8) or more consecutive words shared by the
  * canvas's visible text (text, alt, placeholder, aria-label and title; not styles, scripts or comments) and
  * any of the site's own strings is a problem, named by where it is and how long it is, never by the words.
- * `ran` is false when no source string has n words: then nothing could be compared, and check says so.
+ * `hashed`: each snap's `sweep.json` `rich.copyGrams` ({ v: 1, n: 8, salt, grams }), the salted hashes of every
+ * 8-word run of the site's body text, so body copy is covered without the run keeping the words. The canvas's
+ * own runs are hashed the same way per salt (`gramHash`). `ran` is false when there are neither source strings
+ * of n words nor grams: then nothing could be compared, and check says so.
  * @param {string} html @param {string[]} texts the site's strings, as the run kept them @param {number} [n]
- * @returns {{ ran: boolean, problems: string[] }}
+ * @param {{ salt: string, grams: string[] }[]} [hashed] @returns {{ ran: boolean, problems: string[] }}
  */
-export function copiedPhrases(html, texts, n = 8) {
+export function copiedPhrases(html, texts, n = 8, hashed = []) {
   const words = (/** @type {string} */ s) => String(s).normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) ?? []
   const grams = new Set()
   let usable = 0
@@ -904,7 +927,8 @@ export function copiedPhrases(html, texts, n = 8) {
     usable++
     for (let i = 0; i + n <= w.length; i++) grams.add(w.slice(i, i + n).join(' '))
   }
-  if (!usable) return { ran: false, problems: [] }
+  const salted = hashed.filter((h) => h.grams.length).map((h) => ({ salt: h.salt, grams: new Set(h.grams) }))
+  if (!usable && !salted.length) return { ran: false, problems: [] }
   /** the visible text of a tree, attribute text included, as one string per block so runs never join two places @param {Node} node */
   const visible = (node) => {
     const out = []
@@ -920,12 +944,18 @@ export function copiedPhrases(html, texts, n = 8) {
   const problems = []
   const scan = (/** @type {string[]} */ blocks, /** @type {string} */ where) => {
     let best = 0
+    const longest = (/** @type {(i: number) => boolean} */ hit, /** @type {number} */ len) => {
+      let run = 0
+      for (let i = 0; i + n <= len; i++) {
+        if (hit(i)) { run = run ? run + 1 : n; best = Math.max(best, run) } else run = 0
+      }
+    }
     for (const b of blocks) {
       const w = words(b)
-      let run = 0
-      for (let i = 0; i + n <= w.length; i++) {
-        if (grams.has(w.slice(i, i + n).join(' '))) { run = run ? run + 1 : n; best = Math.max(best, run) } else run = 0
-      }
+      if (grams.size) longest((i) => grams.has(w.slice(i, i + n).join(' ')), w.length)
+      if (!salted.length) continue
+      const g = gramWords(b)
+      for (const h of salted) longest((i) => h.grams.has(gramHash(h.salt, g.slice(i, i + n))), g.length)
     }
     if (best) problems.push(`${where} shares a run of ${best} words with the site's own text (W7): write new copy in the site's voice; a canvas never carries the site's words.`)
   }
@@ -933,4 +963,21 @@ export function copiedPhrases(html, texts, n = 8) {
   for (const p of templates(clean)) scan(inline(tree(p.src)), `piece ${p.id || p.name || 'a template'}`)
   scan(inline(tree(clean.replace(/<template\b[\s\S]*?<\/template>/gi, ' '))), 'index.html outside the pieces')
   return { ran: true, problems }
+}
+
+/** W7: the words of one block as sweep.json's copyGrams counts them: lower-cased, /[\p{L}\p{N}']+/gu. @param {string} s */
+export const gramWords = (s) => String(s).toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []
+
+/** W7: one copy gram: the first 16 hex of sha256(salt + ' ' + the eight words joined by spaces). @param {string} salt @param {string[]} words */
+export const gramHash = (salt, words) => createHash('sha256').update(salt + ' ' + words.join(' ')).digest('hex').slice(0, 16)
+
+/**
+ * W7: a sweep.json's `rich.copyGrams`, checked: version 1, n 8, a string salt and 16-hex grams; null otherwise.
+ * @param {any} sweep a parsed sweep.json @returns {{ salt: string, grams: string[] } | null}
+ */
+export function copyGramsOf(sweep) {
+  const c = sweep?.rich?.copyGrams
+  if (!c || c.v !== 1 || c.n !== 8 || typeof c.salt !== 'string' || !Array.isArray(c.grams)) return null
+  const grams = c.grams.filter((/** @type {unknown} */ g) => typeof g === 'string' && /^[0-9a-f]{16}$/.test(g))
+  return grams.length ? { salt: c.salt, grams } : null
 }
