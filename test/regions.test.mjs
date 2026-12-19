@@ -107,6 +107,46 @@ describe('regions.js on the fixtures', { skip: needsChrome }, () => {
   })
 })
 
+describe('1.3.1 container and panels', { skip: needsChrome }, () => {
+  let server
+  const got = {}
+  before(async () => {
+    server = await serve({ root: 'regions' })
+    got.centred = await regionsAt(server.url + '/container-centred.html')
+    got.edge = await regionsAt(server.url + '/container-edge.html')
+    got.sidebar = await regionsAt(server.url + '/container-sidebar.html')
+    got.landmarks = await regionsAt(server.url + '/landmarks.html')
+  })
+  after(() => server?.close())
+
+  test('1.3.1 L-2 a centred 1216 column is the container, with its max-width', () => {
+    const box = got.centred.container?.box
+    assert.equal(box?.[0], 112) // 1.3.1 L-2: at x 112
+    assert.equal(box?.[2], 1216) // 1.3.1 L-2: 1216 wide
+    assert.equal(got.centred.container.maxWidth, 1216) // 1.3.1 L-2: computed max-width
+    assert.equal(named(got.centred, 'header')[0].box[3], 100)
+  })
+
+  test('1.3.1 L-2 content edge to edge has no container', () => {
+    assert.equal(got.edge.container, null) // 1.3.1 L-2
+  })
+
+  test('1.3.1 L-2 a column centred in a canvas beside a sidebar is not centred in the viewport: no container', () => {
+    assert.equal(got.sidebar.container, null) // 1.3.1 L-2
+    assert.equal(got.landmarks.container, null) // 1.3.1 L-2: the older sidebar fixture too
+  })
+
+  test('1.3.1 L-3 a filled sidebar is a panel; a bare rail and a transparent canvas show the page', () => {
+    assert.equal(named(got.sidebar, 'sidebar')[0].panel, 'yes') // 1.3.1 L-3: own fill
+    const rail = named(got.sidebar, 'rail')[0]
+    assert.equal(rail.ownFill, null)
+    assert.equal(rail.surface, '#010409')
+    assert.equal(rail.panel, 'no') // 1.3.1 L-3: the page beneath, not a black block
+    assert.equal(named(got.sidebar, 'canvas')[0].panel, 'no') // 1.3.1 L-3
+    assert.equal(named(got.landmarks, 'header')[0].panel, 'yes') // 1.3.1 L-3: own fill
+  })
+})
+
 describe('regions through the real entrypoints', { skip: needsChrome }, () => {
   let server
   const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }
@@ -144,6 +184,7 @@ describe('regions through the real entrypoints', { skip: needsChrome }, () => {
     assert.deepEqual(d.regions.map((r) => [r.name, r.how]), [['sidebar', 'inferred'], ['header', 'inferred'], ['canvas', 'inferred']])
     assert.deepEqual(d.bars, [])
     const keys = Object.keys(d)
-    assert.deepEqual(keys.slice(-2), ['regions', 'bars']) // R-09: new keys after the old ones
+    assert.deepEqual(keys.slice(-3), ['regions', 'bars', 'container']) // R-09: new keys after the old ones; 1.3.1 L-2: container last
+    assert.equal(d.container, null) // 1.3.1 L-2: the soup canvas runs edge to edge
   })
 })
