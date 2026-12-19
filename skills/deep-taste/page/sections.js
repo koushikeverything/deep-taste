@@ -1,0 +1,566 @@
+// @ts-check
+// Runs in the page, not in Node (loop 4 U2: R-03, R-04, R-08, F-07): the page split into sections,
+// read from layout and computed styles only (no input events, no DOM writes, no scrolling, no storage,
+// no network). Boxes are in document pixels [x, y, w, h] (the viewport box plus scroll offset).
+// Returns
+//   { page: { width, height, viewport: [w, h] },
+//     header: { box, height, sticky, announcement, navItems, cta, logo, theme } | null,
+//     sections: [{ index, box, how, tag, pad: [top, bottom], theme, surface, background, bleed, contentWidth,
+//                  grid, dividers, features, hero? }],
+//     footer: { box, columns, links, legal, theme } | null }
+// - The split: landmarks (header, main, footer), full-width blocks, background or theme changes and
+//   large vertical gaps. Wrappers (blocks that paint nothing and have no vertical padding) are opened;
+//   a heading-only intro block joins the block after it; a short trailing block joins the one before.
+//   Works on div-only pages: nothing depends on section tags.
+// - features are counts and measures, never text: lib/sections.mjs:classify turns them into a type.
+// - Page strings appear only as counts or pattern hits (price, ©, question marks); none is returned.
+// Plain JS, no Node APIs. Loaded by lib/page.mjs and passed to Runtime.evaluate as one expression.
+(() => {
+  const W = innerWidth, H = innerHeight, SX = scrollX, SY = scrollY
+  const html = document.documentElement, body = document.body
+  const px = (v) => Math.round(parseFloat(v) * 100) / 100 || 0
+  const rgba = (c) => {
+    const m = c && String(c).match(/^(?:rgba?\(([^)]*)\)|color\(srgb ([^)]*)\))$/)
+    if (!m) return null
+    const [b, alpha] = (m[1] || m[2]).split('/')
+    const p = b.split(/[\s,]+/).filter(Boolean).map(Number)
+    const rgb = m[1] ? p.slice(0, 3) : p.slice(0, 3).map((v) => v * 255)
+    const a = alpha != null ? parseFloat(alpha) : m[1] && p.length > 3 ? p[3] : 1
+    return [...rgb.map((v) => Math.min(255, Math.max(0, v))), a]
+  }
+  const hexOf = (c) => '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
+  const lum = (c) => {
+    const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+  }
+  const fromHex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const cs = (el, p) => getComputedStyle(el, p)
+  const scheme = cs(html).colorScheme || ''
+  const BASE = /dark/.test(scheme) && (!/light/.test(scheme) || matchMedia('(prefers-color-scheme: dark)').matches) ? [18, 18, 18, 1] : [255, 255, 255, 1]
+  const surfaceOf = (el) => {
+    const layers = []
+    for (let e = el; e; e = e.parentElement) {
+      const c = rgba(cs(e).backgroundColor)
+      if (c && c[3] > 0) {
+        layers.push(c)
+        if (c[3] >= 1) break
+      }
+    }
+    let out = layers.length && layers[layers.length - 1][3] >= 1 ? layers.pop() : BASE
+    while (layers.length) {
+      const c = layers.pop()
+      out = [0, 1, 2].map((i) => c[i] * c[3] + out[i] * (1 - c[3])).concat(1)
+    }
+    return hexOf(out)
+  }
+  const ownFill = (el) => {
+    const c = rgba(cs(el).backgroundColor)
+    return c && c[3] > 0.05 ? c : null
+  }
+  const SKIP = /^(script|style|link|meta|template|noscript|br|wbr|head|title|source|track|param)$/i
+  const MEDIA = /^(img|picture|video|canvas|svg|iframe|object|embed|model-viewer|lottie-player|dotlottie-player|spline-viewer)$/i
+  const rect = (el) => el.getBoundingClientRect()
+  const docBox = (r) => [Math.round(r.left + SX), Math.round(r.top + SY), Math.round(r.width), Math.round(r.height)]
+  const shown = (el) => {
+    if (SKIP.test(el.tagName)) return null
+    const r = rect(el)
+    if (r.width < 2 || r.height < 2) return null
+    const s = cs(el)
+    if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return null
+    // closed <details> content and content-visibility: hidden subtrees keep a box but are not drawn
+    if (el.checkVisibility && !el.checkVisibility({ contentVisibilityAuto: true })) return null
+    return r
+  }
+  /** rows: items grouped by vertical overlap (an item joins a row when it overlaps the row's first item by half its height) */
+  const rowsOf = (items) => {
+    const rows = []
+    for (const it of [...items].sort((a, b) => a.r.top - b.r.top)) {
+      const row = rows.find((rw) => Math.min(rw[0].r.bottom, it.r.bottom) - Math.max(rw[0].r.top, it.r.top) >= Math.min(rw[0].r.height, it.r.height) * 0.5)
+      if (row) row.push(it)
+      else rows.push([it])
+    }
+    return rows
+  }
+  const outOfFlow = (el) => /^(fixed|absolute)$/.test(cs(el).position)
+  const LIMIT = 3000
+  const desc = (el) => [...el.querySelectorAll('*')].slice(0, LIMIT)
+  const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim()
+  const wordCount = (s) => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length
+  const PRICE = /(^|[^\w])([$€£¥₹]\s?\d[\d.,]*|\d[\d.,]*\s?(€|£|USD|EUR|GBP|kr|zł)(?![a-z]))/i
+  const NUMBERISH = /^[\s~≈<>]*[$€£]?\d[\d.,]*\s*(%|\+|[kKmMbB]\+?|x|×|ms|s|h)?\+?[\s*]*$/
+
+  // ---- header and announcement bar (R-08) ----
+  const LANDHEAD = 'header, [role=banner]'
+  const LANDFOOT = 'footer, [role=contentinfo]'
+  const topLevel = (el, sel) => !el.parentElement?.closest(sel + ', article, section, main, [role=main]')
+  const linksIn = (el) => [...el.querySelectorAll('a[href], [role=link]')].filter((a) => shown(a))
+  let headerEl = [...document.querySelectorAll(LANDHEAD)].find((el) => {
+    const r = shown(el)
+    return r && topLevel(el, LANDHEAD) && r.top + SY <= 80 && r.width >= W * 0.6
+  }) || null
+  if (!headerEl) {
+    // div-only page: the first block at the top, at least 60% wide, at most 200px tall, holding 3+ links
+    for (const el of [...body.querySelectorAll('div, nav')].slice(0, LIMIT)) {
+      const r = shown(el)
+      if (!r || r.top + SY > 80 || r.width < W * 0.6 || r.height > 200 || r.height < 24) continue
+      if (linksIn(el).length < 3) continue
+      headerEl = el
+      break
+    }
+  }
+  let footerEl = [...document.querySelectorAll(LANDFOOT)].reverse().find((el) => shown(el) && topLevel(el, LANDFOOT)) || null
+  const pageH = Math.max(html.scrollHeight, body.scrollHeight)
+
+  // ---- the split (R-03) ----
+  const isWrapper = (el, r) => {
+    const s = cs(el)
+    if (ownFill(el) && surfaceOf(el) !== (el.parentElement ? surfaceOf(el.parentElement) : hexOf(BASE))) return false
+    if (s.backgroundImage !== 'none') return false
+    if (px(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none') return false
+    return px(s.paddingTop) + px(s.paddingBottom) < 16 || r.height > H * 2.5
+  }
+  const blockKids = (el) => [...el.children].map((k) => ({ k, r: shown(k) })).filter(({ k, r }) => r && r.height >= 24 && !(outOfFlow(k) && k !== headerEl))
+  const headingIn = (el) => el.matches('h1, h2, h3, h4, h5, h6, [role=heading]') || !!el.querySelector('h1, h2, h3, h4, h5, h6, [role=heading]')
+  const shouldOpen = (el, r) => {
+    if (el.matches('main, [role=main]')) return true
+    const kids = blockKids(el)
+    // a text flow (an article body) is one section: most of its children are prose elements
+    const prose = kids.filter(({ k }) => /^(p|h[1-6]|ul|ol|dl|pre|blockquote|figure|table|hr)$/i.test(k.tagName)).length
+    if (kids.length >= 3 && prose >= kids.length * 0.5 && !el.querySelector(':scope > section')) return false
+    if (kids.length === 1) return isWrapper(el, r) && kids[0].r.height >= r.height * 0.85
+    const bands = kids.filter(({ r: q }) => q.width >= r.width * 0.9)
+    if (bands.length < 2) return false
+    // theme changes inside: two bands that paint different colours
+    const fills = new Set(bands.filter(({ k, r: q }) => q.height >= 120 && ownFill(k)).map(({ k }) => surfaceOf(k)))
+    if (fills.size >= 2) return true
+    if (!isWrapper(el, r)) {
+      // a large vertical gap between two tall bands that each hold a heading
+      for (let i = 1; i < bands.length; i++) {
+        const a = bands[i - 1], b = bands[i]
+        if (b.r.top - a.r.bottom >= 96 && a.r.height >= 120 && b.r.height >= 120 && headingIn(a.k) && headingIn(b.k)) return true
+      }
+      return false
+    }
+    return bands.filter(({ k, r: q }) => q.height >= 120 || ownFill(k) || /^(section|article|aside|header|footer)$/i.test(k.tagName)).length >= 2
+  }
+  /** @type {Element[][]} */
+  const groups = []
+  const visit = (el, depth) => {
+    for (const { k, r } of blockKids(el)) {
+      if (groups.length >= 60) return
+      if (k === headerEl || k === footerEl) continue
+      if ((headerEl && k.contains(headerEl)) || (footerEl && k.contains(footerEl))) { visit(k, depth + 1); continue }
+      if (headerEl && headerEl.contains(k)) continue
+      if (depth < 12 && shouldOpen(k, r)) { visit(k, depth + 1); continue }
+      groups.push([k])
+    }
+  }
+  visit(body, 0)
+
+  // headingOnly: a short block that holds a heading and little else (an intro)
+  const headingOnly = (els) => {
+    const r = unionRect(els)
+    if (r.height > 260) return false
+    if (!els.some(headingIn)) return false
+    const media = els.reduce((n, e) => n + [...e.querySelectorAll('img, video, canvas, picture, iframe, form, input')].length, 0)
+    const words = els.reduce((n, e) => n + wordCount(e.textContent || ''), 0)
+    return media === 0 && words <= 60
+  }
+  function unionRect(els) {
+    let t = Infinity, l = Infinity, b = -Infinity, rr = -Infinity
+    for (const e of els) {
+      const q = rect(e)
+      t = Math.min(t, q.top); l = Math.min(l, q.left); b = Math.max(b, q.bottom); rr = Math.max(rr, q.right)
+    }
+    return { top: t, left: l, bottom: b, right: rr, width: rr - l, height: b - t }
+  }
+  const paintOf = (els) => surfaceOf(els[0])
+  // merge: intro + next block; a short trailing block (a "see all" row) into the one before
+  for (let i = 0; i < groups.length - 1; i++) {
+    const a = groups[i], b = groups[i + 1]
+    const ra = unionRect(a), rb = unionRect(b)
+    const gap = rb.top - ra.bottom
+    const same = paintOf(a) === paintOf(b)
+    if (same && gap < 140 && headingOnly(a) && !headingOnly(b)) {
+      groups.splice(i, 2, [...a, ...b])
+      i--
+    } else if (same && gap < 64 && rb.height < 100 && !headingIn(b[0]) && !b[0].querySelector('form, input, img, svg')) {
+      groups.splice(i, 2, [...a, ...b])
+      i--
+    }
+  }
+  if (footerEl) groups.push([footerEl])
+
+  // ---- per-section measures ----
+  const BUTTONISH = (el) => {
+    if (!el.matches('a[href], button, [role=button], input[type=submit], input[type=button]')) return false
+    const s = cs(el)
+    const r = rect(el)
+    if (r.height < 28 || r.height > 72 || r.width > 420) return false
+    const fill = ownFill(el)
+    const border = px(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none'
+    const inset = /inset/.test(s.boxShadow)
+    return !!fill || border || inset || px(s.paddingLeft) >= 12
+  }
+  const ctaOf = (el, behind) => {
+    const s = cs(el)
+    const r = rect(el)
+    const fill = ownFill(el)
+    const filled = !!fill && hexOf(fill) !== behind
+    const border = px(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none' ? `${px(s.borderTopWidth)}px ${s.borderTopStyle}` : /inset/.test(s.boxShadow) ? 'inset shadow' : null
+    return { box: docBox(r), height: Math.round(r.height), radius: px(s.borderTopLeftRadius), fill: filled ? hexOf(fill) : null, border, weight: +s.fontWeight || 400, size: px(s.fontSize), kind: filled ? 'filled' : border ? 'outline' : 'text' }
+  }
+  const sideBg = (el) => {
+    const out = []
+    for (const p of [null, '::before', '::after']) {
+      const s = cs(el, p)
+      if (p && (s.content === 'none' || s.content === 'normal')) continue
+      const bi = s.backgroundImage
+      if (bi && bi !== 'none') out.push({ where: p || 'self', image: bi, size: s.backgroundSize })
+    }
+    return out
+  }
+  // SVG filters that draw grain (feTurbulence), used through filter: url(#id)
+  const grainIds = new Set([...document.querySelectorAll('filter')].filter((f) => f.querySelector('feTurbulence') && f.id).map((f) => f.id))
+  /** background: colour, gradients, image, pattern; from the section's own layers, its pseudo-elements and a decorative child covering it */
+  const backgroundOf = (els, r) => {
+    const el = els[0]
+    const layers = sideBg(el)
+    let cover = null
+    for (const d of desc(el).slice(0, 400)) {
+      const q = rect(d)
+      if (q.width < r.width * 0.9 || q.height < r.height * 0.8) continue
+      if (!(outOfFlow(d) || /^(img|video|canvas|picture)$/i.test(d.tagName))) continue
+      if (/^(img|picture|video|canvas|svg)$/i.test(d.tagName)) { cover = d.tagName.toLowerCase(); break }
+      layers.push(...sideBg(d).map((x) => ({ ...x, where: 'child' })))
+      const ref = (String(cs(d).filter).match(/url\(["']?[^#)]*#([^"')]+)/) || [])[1]
+      if (ref && grainIds.has(ref)) layers.push({ where: 'child', image: 'feTurbulence', size: '' })
+    }
+    const all = layers.map((l) => l.image).join(', ')
+    const radial = (all.match(/radial-gradient\(/g) || []).length
+    const linear = (all.match(/(?<!repeating-)linear-gradient\(/g) || []).length
+    const conic = (all.match(/conic-gradient\(/g) || []).length
+    const repeating = /repeating-(linear|radial)-gradient\(/.test(all)
+    const urls = (all.match(/url\(/g) || []).length
+    const small = layers.some((l) => /gradient/.test(l.image) && /(^|\s)([1-9]|[1-5]\d|6[0-4])px/.test(l.size || ''))
+    const noise = /feTurbulence|noise|grain/i.test(all) || !!el.querySelector('feTurbulence')
+    const pattern = noise ? 'noise' : (repeating || small) ? (radial && !linear ? 'dots' : 'grid') : null
+    const gradient = radial >= 2 ? 'mesh' : radial ? 'radial' : conic ? 'conic' : linear ? 'linear' : null
+    const fill = ownFill(el)
+    return {
+      color: fill ? hexOf(fill) : null,
+      gradient: pattern && pattern !== 'noise' && !(radial >= 2) ? null : gradient,
+      image: urls > 0 && !noise ? true : cover === 'img' || cover === 'picture' ? true : false,
+      media: cover === 'video' || cover === 'canvas' || cover === 'svg' ? cover : null,
+      pattern,
+    }
+  }
+  const textColourLum = (el) => {
+    const h = el.querySelector('h1, h2, h3, p') || el
+    const c = rgba(cs(h).color)
+    return c ? lum(c) : 0
+  }
+  const themeOf = (el, surface, bg) => {
+    if (bg.image || bg.media) return textColourLum(el) > 0.5 ? 'dark' : 'light'
+    return lum(fromHex(surface)) < 0.4 ? 'dark' : 'light'
+  }
+  /** the painted block that is the band: the section if it paints, else an inner block that paints and spans most of its height */
+  const paintedBox = (el, r) => {
+    if (ownFill(el) || cs(el).backgroundImage !== 'none') return { el, r }
+    for (const d of desc(el).slice(0, 300)) {
+      const q = rect(d)
+      if (q.height >= r.height * 0.6 && q.width >= r.width * 0.5 && ownFill(d) && surfaceOf(d) !== surfaceOf(el)) return { el: d, r: q }
+    }
+    return null
+  }
+  const contentWidthOf = (el, r) => {
+    let best = null
+    for (const d of [el, ...desc(el).slice(0, 600)]) {
+      const q = rect(d)
+      if (q.height < 24 || q.width < r.width * 0.3) continue
+      const l = q.left - r.left, rm = r.right - q.right
+      if (Math.abs(l - rm) > 2) continue
+      if (d !== el && q.width >= r.width - 1) continue
+      const s = cs(d)
+      const inner = q.width - px(s.paddingLeft) - px(s.paddingRight)
+      if (!best || inner < best) if (d === el || q.height >= r.height * 0.3) best = inner
+    }
+    return best ? Math.round(best) : Math.round(r.width)
+  }
+  /** the main repeating group: a parent whose children sit side by side */
+  const gridOf = (el) => {
+    let best = null, score = 0
+    for (const p of [el, ...desc(el)]) {
+      if (p.children.length < 2 || p.children.length > 60) continue
+      const kids = [...p.children].map((k) => ({ k, r: shown(k) })).filter(({ k, r }) => r && r.width >= 60 && r.height >= 40 && !outOfFlow(k))
+      if (kids.length < 2) continue
+      const rows = rowsOf(kids)
+      if (!rows.some((rw) => rw.length >= 2)) continue
+      const s = kids.reduce((n, { r }) => n + r.width * r.height, 0) * (kids.length >= 3 ? 1.5 : 1)
+      if (s > score) { score = s; best = { p, kids, rows } }
+    }
+    if (!best) return null
+    const { p, kids, rows } = best
+    const ps = cs(p)
+    const first = kids[0].r
+    const row = [...rows.reduce((a, b) => (b.length > a.length ? b : a))].sort((a, b) => a.r.left - b.r.left)
+    const tracks = ps.display.includes('grid') && ps.gridTemplateColumns !== 'none' ? ps.gridTemplateColumns.split(/\s+(?![^(]*\))/).filter((t) => /px$/.test(t)) : []
+    const columns = tracks.length || row.length
+    const gapCol = /^[\d.]+px$/.test(ps.columnGap) ? px(ps.columnGap) : row.length > 1 ? Math.round(row[1].r.left - row[0].r.right) : 0
+    const gapRow = /^[\d.]+px$/.test(ps.rowGap) ? px(ps.rowGap) : 0
+    const tw = tracks.length ? px(tracks[0]) : (first.width)
+    const rowTracks = ps.display.includes('grid') ? ps.gridTemplateRows.split(/\s+/).filter((t) => /px$/.test(t)).map(px) : []
+    const rh = rowTracks.length ? Math.min(...rowTracks) : Math.min(...kids.map(({ r }) => r.height))
+    const spans = kids.slice(0, 16).map(({ r }) => [Math.max(1, Math.round((r.width + gapCol) / (tw + gapCol))), Math.max(1, Math.round((r.height + gapRow) / (rh + gapRow)))])
+    const sizes = new Set(spans.map((s) => s.join('x')))
+    const bento = kids.length >= 4 && rows.length >= 2 && sizes.size >= 2 && spans.some(([c, rr]) => c > 1 || rr > 1)
+    return { display: ps.display, columns, rows: rows.length, items: kids.length, gap: [Math.round(gapRow), Math.round(gapCol)], spans, bento }
+  }
+  const borderSide = (s, side) => (px(s['border' + side + 'Width']) > 0 && s['border' + side + 'Style'] !== 'none' ? `${px(s['border' + side + 'Width'])}px ${s['border' + side + 'Style']} ${hexOf(rgba(s['border' + side + 'Color']) || [0, 0, 0])}` : null)
+  const dividersOf = (el, r) => {
+    const s = cs(el)
+    let top = borderSide(s, 'Top'), bottom = borderSide(s, 'Bottom')
+    if (s.clipPath && s.clipPath !== 'none') { top ||= 'clip-path'; bottom ||= 'clip-path' }
+    for (const sv of el.querySelectorAll('svg')) {
+      const q = rect(sv)
+      if (q.width < r.width * 0.9 || q.height > 160 || q.height < 4) continue
+      if (Math.abs(q.top - r.top) <= 4) top ||= 'svg-edge'
+      if (Math.abs(q.bottom - r.bottom) <= 4) bottom ||= 'svg-edge'
+    }
+    const rules = [...el.querySelectorAll('hr')].filter((h) => shown(h)).length
+    return { top, bottom, rules }
+  }
+  const padOf = (els, r) => {
+    let t = Infinity, b = -Infinity
+    for (const el of els)
+      for (const d of [el, ...desc(el)]) {
+        const leaf = MEDIA.test(d.tagName) || /^(input|button|textarea|select)$/i.test(d.tagName) || ownText(d) || (d !== el && (ownFill(d) || px(cs(d).borderBottomWidth) > 0) && rect(d).height < r.height * 0.9)
+        if (!leaf) continue
+        const q = shown(d)
+        if (!q || q.width < 2 || outOfFlow(d) && q.width >= r.width * 0.9) continue
+        t = Math.min(t, q.top); b = Math.max(b, q.bottom)
+      }
+    return t === Infinity ? [0, 0] : [Math.max(0, Math.round(t - r.top)), Math.max(0, Math.round(r.bottom - b))]
+  }
+  /** repeated siblings: cards. Returns the largest set of 3+ siblings of one tag with similar width */
+  const cardsOf = (el) => {
+    let best = []
+    for (const p of [el, ...desc(el)]) {
+      if (p.children.length < 2 || p.children.length > 80) continue
+      const kids = [...p.children].filter((k) => { const q = shown(k); return q && q.width >= 80 && q.height >= 60 })
+      if (kids.length < 2) continue
+      const tag = kids[0].tagName
+      const w = rect(kids[0]).width
+      const same = kids.filter((k) => k.tagName === tag && Math.abs(rect(k).width - w) <= Math.max(8, w * 0.1))
+      if (same.length > best.length) best = same
+    }
+    return best.length >= 2 ? best : []
+  }
+  /** a short bold line that is not a link or a button: a card title on a page without heading tags */
+  const boldLine = (el) => [...el.querySelectorAll('*')].slice(0, 200).some((d) => {
+    const t = ownText(d)
+    return t && wordCount(t) <= 8 && (+cs(d).fontWeight || 400) >= 600 && !d.closest('a[href], button') && !PRICE.test(t) && !NUMBERISH.test(t) && !!shown(d)
+  })
+  const priceIn = (el) => {
+    let n = 0
+    for (const d of [el, ...desc(el)]) if (PRICE.test(ownText(d)) && shown(d)) n++
+    return n
+  }
+  const featuresOf = (els, r, i, of) => {
+    const el = els[0]
+    const all = els.flatMap((e) => [e, ...desc(e)])
+    const vis = all.filter((d) => !SKIP.test(d.tagName))
+    const levels = {}
+    let maxFont = 0, words = 0, paragraphs = 0, longParagraphs = 0, questions = 0, stats = 0, images = 0, logos = []
+    let mediaArea = 0, mediaBox = null
+    for (const d of vis) {
+      const tag = d.tagName.toLowerCase()
+      const t = ownText(d)
+      const hl = /^h[1-6]$/.test(tag) ? +tag[1] : d.getAttribute('role') === 'heading' ? +(d.getAttribute('aria-level') || 2) : 0
+      if (hl && shown(d)) {
+        levels[hl] = (levels[hl] || 0) + 1
+        if (/\?\s*$/.test((d.textContent || '').trim())) questions++
+      }
+      if (t) {
+        const q = shown(d)
+        if (!q) continue
+        const s = cs(d)
+        const fs = px(s.fontSize)
+        maxFont = Math.max(maxFont, fs)
+        const w = wordCount(t)
+        words += w
+        if (fs >= 28 && NUMBERISH.test(t) && !PRICE.test(t) && t.length <= 12) stats++
+        if (/^(summary|button)$/.test(tag) && /\?\s*$/.test(t)) questions++
+      }
+      if (tag === 'p') {
+        const w = wordCount(d.textContent || '')
+        if (w >= 8) paragraphs++
+        if (w >= 40) longParagraphs++
+      }
+      if (MEDIA.test(tag) && !d.parentElement?.closest('svg, picture')) {
+        const q = shown(d)
+        if (!q) continue
+        if (tag === 'svg' && q.width < 64 && q.height < 64 && !(q.height <= 80 && q.width >= 48)) continue
+        images++
+        const a = q.width * q.height
+        if (a > mediaArea) { mediaArea = a; mediaBox = q }
+        if (q.height >= 12 && q.height <= 80 && q.width <= 260 && q.width >= q.height * 0.8 && (tag === 'img' || tag === 'svg' || tag === 'picture')) logos.push(q)
+      }
+    }
+    // logos: the largest row of 4+ small pictures of one height, with little text around them
+    let logoRow = 0
+    const used = new Set()
+    for (const a of logos) {
+      if (used.has(a)) continue
+      const row = logos.filter((b) => Math.abs(b.top - a.top) <= 8 && Math.abs(b.height - a.height) <= 6)
+      row.forEach((b) => used.add(b))
+      if (row.length > logoRow) logoRow = row.length
+    }
+    const headings = Object.values(levels).reduce((a, b) => a + b, 0)
+    const cards = els.map(cardsOf).sort((a, b) => b.length - a.length)[0] || []
+    const cardFacts = cards.map((c) => ({ img: !!c.querySelector('img, picture, video'), price: priceIn(c) > 0, time: !!c.querySelector('time'), heading: headingIn(c) || boldLine(c), quote: !!c.querySelector('blockquote, q') || /^[\s]*[“"«]/.test(c.textContent || ''), avatar: [...c.querySelectorAll('img')].some((im) => { const q = rect(im); return q.width <= 72 && Math.abs(q.width - q.height) <= 2 && /50%|9999|999px/.test(cs(im).borderRadius + '') || px(cs(im).borderTopLeftRadius) >= q.width / 2 - 1 }) }))
+    const countIf = (f) => cardFacts.filter(f).length
+    const forms = els.reduce((n, e) => n + e.querySelectorAll('form').length, 0)
+    const email = els.reduce((n, e) => n + e.querySelectorAll('input[type=email], input[name*=mail i], input[autocomplete=email], input[placeholder*="@"]').length, 0)
+    const inputs = els.reduce((n, e) => n + [...e.querySelectorAll('input, select, textarea')].filter((x) => x.getAttribute('type') !== 'hidden').length, 0)
+    const buyForm = els.some((e) => [...e.querySelectorAll('form')].some((f) => !!f.querySelector('select, input[type=radio], input[type=number]') && !!f.querySelector('button, [type=submit]')))
+    const details = els.reduce((n, e) => n + e.querySelectorAll('details').length, 0)
+    const expanded = els.reduce((n, e) => n + e.querySelectorAll('[aria-expanded]').length, 0)
+    const quotes = els.reduce((n, e) => n + e.querySelectorAll('blockquote, q').length, 0)
+    const buttons = vis.filter(BUTTONISH)
+    const links = vis.filter((d) => d.matches('a[href]')).length
+    // link columns: lists or blocks of 3+ links stacked vertically, side by side
+    const linkCols = new Set()
+    for (const p of vis) {
+      const as = [...p.children].filter((k) => k.matches('a[href]') || (k.matches('li') && k.querySelector('a[href]')))
+      if (as.length < 3) continue
+      const xs = new Set(as.map((a) => Math.round(rect(a).left / 4)))
+      if (xs.size === 1) linkCols.add(p)
+    }
+    const legal = vis.some((d) => /©|\(c\)\s*\d{4}|copyright/i.test(ownText(d))) || els.some((e) => !!e.querySelector('a[href*="privacy" i], a[href*="terms" i], a[href*="legal" i]'))
+    const article = els.some((e) => e.matches('article') && wordCount(e.textContent || '') >= 200) || (longParagraphs >= 3 && paragraphs >= 4)
+    const mediaShare = r.width * r.height ? Math.round((mediaArea / (r.width * r.height)) * 100) / 100 : 0
+    let mediaPlace = null
+    if (mediaBox) {
+      const cx = mediaBox.left + mediaBox.width / 2
+      mediaPlace = mediaBox.width >= r.width * 0.9 && mediaBox.height >= r.height * 0.8 ? 'background' : mediaBox.width >= r.width * 0.6 ? (mediaBox.top > r.top + r.height * 0.3 ? 'below' : 'above') : cx > r.left + r.width / 2 ? 'right' : 'left'
+    }
+    return {
+      index: i, of,
+      landmark: el.matches(LANDFOOT) ? 'footer' : el.matches('article') ? 'article' : el.matches('section') ? 'section' : el.matches('aside') ? 'aside' : null,
+      top: Math.round(r.top + SY), heightRatio: Math.round((r.height / H) * 100) / 100,
+      headings, levels, questions, maxFont,
+      words, paragraphs, longParagraphs, article,
+      images, mediaShare, mediaPlace, logoRow,
+      prices: priceIn(el) + els.slice(1).reduce((n, e) => n + priceIn(e), 0),
+      cards: cards.length,
+      cardsWith: { img: countIf((c) => c.img), price: countIf((c) => c.price), time: countIf((c) => c.time), heading: countIf((c) => c.heading), quote: countIf((c) => c.quote), avatar: countIf((c) => c.avatar) },
+      stats, quotes, details, expanded, forms, email, inputs, buyForm,
+      buttons: buttons.length, links, linkColumns: linkCols.size, legal,
+    }
+  }
+  const heroOf = (els, r, surface) => {
+    const el = els[0]
+    const texts = els.flatMap((e) => [e, ...desc(e)]).filter((d) => ownText(d) && shown(d))
+    const h1 = els.map((e) => e.querySelector('h1')).find(Boolean)
+    const head = h1 && shown(h1) ? h1 : texts.sort((a, b) => px(cs(b).fontSize) - px(cs(a).fontSize))[0]
+    if (!head) return null
+    const hs = cs(head), hr = rect(head)
+    const lh = hs.lineHeight === 'normal' ? px(hs.fontSize) * 1.2 : px(hs.lineHeight)
+    const lines = Math.max(1, Math.round(hr.height / lh))
+    const chars = (head.textContent || '').replace(/\s+/g, ' ').trim().length
+    const after = texts.filter((d) => d !== head && !head.contains(d) && !d.contains(head) && rect(d).top >= hr.bottom - 2 && px(cs(d).fontSize) < px(hs.fontSize) && px(cs(d).fontSize) >= 15 && !d.closest('a, button')).sort((a, b) => rect(a).top - rect(b).top)[0]
+    let sub = null
+    if (after) {
+      const ss = cs(after), sr = rect(after)
+      const slh = ss.lineHeight === 'normal' ? px(ss.fontSize) * 1.2 : px(ss.lineHeight)
+      const sl = Math.max(1, Math.round(sr.height / slh))
+      sub = { size: px(ss.fontSize), lines: sl, measure: Math.round((after.textContent || '').replace(/\s+/g, ' ').trim().length / sl), colour: hexOf(rgba(ss.color) || [0, 0, 0]) }
+    }
+    const ctas = els.flatMap((e) => [...e.querySelectorAll('a[href], button, [role=button]')]).filter((b) => shown(b) && BUTTONISH(b)).slice(0, 4).map((b) => ctaOf(b, surface))
+    const primary = ctas.find((c) => c.kind === 'filled') || null
+    const secondary = ctas.find((c) => c !== primary) || null
+    const first = Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0))
+    const f = featuresOf(els, r, 0, 1)
+    return {
+      headline: { size: px(hs.fontSize), lineHeight: Math.round(lh * 100) / 100, weight: +hs.fontWeight || 400, tracking: hs.letterSpacing === 'normal' ? 0 : px(hs.letterSpacing), lines, measure: Math.round(chars / lines), align: hs.textAlign, width: Math.round(hr.width) },
+      sub,
+      ctas: { count: ctas.length, primary, secondary },
+      media: f.mediaPlace || 'none',
+      firstScreen: Math.round((first / H) * 100) / 100,
+    }
+  }
+
+  const sections = []
+  groups.forEach((els, i) => {
+    const r = unionRect(els)
+    const el = els[0]
+    const surface = surfaceOf(el)
+    const bg = backgroundOf(els, r)
+    const painted = paintedBox(el, r)
+    const s = {
+      index: i,
+      box: docBox(r),
+      how: el === footerEl ? 'landmark' : els.length > 1 ? 'merged' : /^(section|article|aside|footer)$/i.test(el.tagName) ? 'tag' : 'block',
+      tag: el.tagName.toLowerCase(),
+      pad: padOf(els, r),
+      theme: themeOf(el, painted ? surfaceOf(painted.el) : surface, bg),
+      surface: painted ? surfaceOf(painted.el) : surface,
+      background: bg,
+      bleed: painted ? (painted.r.width >= W * 0.98 ? 'full' : 'contained') : 'unpainted',
+      contentWidth: contentWidthOf(els.length > 1 ? els[els.length - 1] : el, rect(els.length > 1 ? els[els.length - 1] : el)),
+      grid: els.map(gridOf).filter(Boolean).sort((a, b) => b.items - a.items)[0] || null,
+      dividers: dividersOf(el, r),
+      features: featuresOf(els, r, i, groups.length),
+    }
+    sections.push(s)
+  })
+  // R-04: hero extras on the first section, when it starts within the first screen
+  if (sections.length && sections[0].box[1] < H) {
+    const hero = heroOf(groups[0], unionRect(groups[0]), sections[0].surface)
+    if (hero) sections[0].hero = hero
+  }
+
+  // ---- header anatomy (R-08) ----
+  let header = null
+  if (headerEl) {
+    const r = rect(headerEl)
+    const s = cs(headerEl)
+    let announcement = null
+    const rows = blockKids(headerEl)
+    const prev = headerEl.previousElementSibling
+    const prevR = prev && shown(prev)
+    // the bar: a thin full-width first row above the nav row, or a thin full-width block just before the header
+    const bar = rows.length >= 2 && rows[0].r.height <= 56 && rows[0].r.width >= r.width * 0.9 && rows[1].r.top >= rows[0].r.bottom - 1 && !rows[0].k.matches('nav, [role=navigation]') && !rows[0].k.querySelector('nav, [role=navigation]') ? rows[0] : prevR && prevR.height <= 56 && prevR.width >= W * 0.9 && prevR.top + SY < 60 ? { k: prev, r: prevR } : null
+    if (bar) announcement = { height: Math.round(bar.r.height), surface: surfaceOf(bar.k), theme: lum(fromHex(surfaceOf(bar.k))) < 0.4 ? 'dark' : 'light', link: !!bar.k.querySelector('a[href]'), dismiss: !!bar.k.querySelector('button') }
+    const navRoot = headerEl.querySelector('nav, [role=navigation]') || headerEl
+    const ctas = [...headerEl.querySelectorAll('a[href], button')].filter((b) => shown(b) && BUTTONISH(b) && !!ownFill(b))
+    const items = linksIn(navRoot).filter((a) => !(bar && bar.k.contains(a)) && !ctas.includes(a) && !a.querySelector('svg, img') && wordCount(a.textContent || '') <= 4)
+    const logo = !!headerEl.querySelector('a[href] svg, a[href] img')
+    const pos = s.position
+    header = {
+      box: docBox(r),
+      height: Math.round(r.height - (bar && headerEl.contains(bar.k) ? bar.r.height : 0)),
+      sticky: /^(sticky|fixed)$/.test(pos),
+      announcement,
+      navItems: items.length,
+      cta: ctas.length ? ctaOf(ctas[ctas.length - 1], surfaceOf(headerEl)) : null,
+      logo,
+      surface: surfaceOf(headerEl),
+      transparent: !ownFill(headerEl) && !headerEl.querySelector(':scope > *') ? true : !ownFill(headerEl),
+      theme: lum(fromHex(surfaceOf(headerEl))) < 0.4 ? 'dark' : 'light',
+    }
+  }
+  // ---- footer anatomy (R-08) ----
+  let footer = null
+  const fEl = footerEl || (groups.length ? groups[groups.length - 1][0] : null)
+  if (fEl) {
+    const f = sections[sections.length - 1]?.features
+    if (footerEl || (f && f.linkColumns >= 2)) {
+      const r = rect(fEl)
+      const legalRow = [...desc(fEl)].filter((d) => shown(d) && (/©|copyright/i.test(ownText(d)) || d.matches('a[href*="privacy" i]'))).map((d) => rect(d)).sort((a, b) => b.bottom - a.bottom)[0]
+      footer = { box: docBox(r), columns: f ? f.linkColumns : 0, links: f ? f.links : 0, legal: legalRow ? { bottom: Math.round(r.bottom - legalRow.bottom), height: Math.round(legalRow.height) } : null, theme: sections[sections.length - 1]?.theme ?? null }
+    }
+  }
+  return { page: { width: W, height: pageH, viewport: [W, H] }, header, sections, footer }
+})()

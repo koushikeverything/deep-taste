@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- Surface effects and background art, for page/effects.js and sections.js backgrounds (loop 4 U5, R-06, A-05). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture effects</title>
+<style>
+  * { box-sizing: border-box; }
+  html { scrollbar-width: thin; scrollbar-color: #6366f1 #0b0d12; }
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-thumb { background-color: #6366f1; border-radius: 999px; }
+  ::selection { color: #ffffff; background-color: #ec4899; }
+  body { margin: 0; font: 16px/1.5 Helvetica, sans-serif; background: #0b0d12; color: #f9fafb; cursor: url("cursor.svg") 4 4, auto; }
+  a, button { cursor: pointer; }
+  header { position: sticky; top: 0; height: 64px; background: rgba(11, 13, 18, 0.6); backdrop-filter: blur(12px) saturate(1.4); border-bottom: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; padding: 0 32px; gap: 24px; z-index: 5; }
+  .follower { position: fixed; left: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid #fff; pointer-events: none; z-index: 10; }
+  section { padding: 96px 32px; position: relative; overflow: hidden; }
+  .mesh { background: radial-gradient(at 20% 20%, #6366f1 0, transparent 50%), radial-gradient(at 80% 30%, #ec4899 0, transparent 50%), #0b0d12; min-height: 480px; }
+  .grid { background-color: #0b0d12; background-image: linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px); background-size: 40px 40px; min-height: 360px; }
+  .dots { background: #f9fafb radial-gradient(#cbd5e1 1px, transparent 1px) 0 0 / 24px 24px; color: #111827; min-height: 360px; }
+  .grain { background: #111827; min-height: 360px; }
+  .grain .noise { position: absolute; inset: 0; filter: url(#grain); opacity: .25; background: #fff; }
+  .blob { position: absolute; width: 400px; height: 400px; left: 50%; top: 40px; background: #6366f1; border-radius: 50%; filter: blur(80px); opacity: .5; }
+  .card { position: relative; width: 320px; padding: 32px; border-radius: 16px; background: #111827; margin: 24px 0; }
+  .ring::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: linear-gradient(135deg, #6366f1, #ec4899); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .bimg { border: 2px solid; border-image: linear-gradient(90deg, #22d3ee, #a855f7) 1; }
+  .glow { display: inline-block; padding: 12px 24px; border-radius: 999px; background: #6366f1; color: #fff; box-shadow: 0 0 40px 4px rgba(99, 102, 241, 0.7); border: 0; }
+  .neon { font-size: 48px; text-shadow: 0 0 16px #22d3ee; }
+  .plain { box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .blend { mix-blend-mode: difference; font-size: 64px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="3"/></filter></svg>
+<div class="follower"></div>
+<header><b>Fixture</b><a href="/a">Product</a><a href="/b">Pricing</a></header>
+<main>
+  <section class="mesh"><h1 class="blend">Mesh</h1><button class="glow">Glow</button><p class="neon">Neon</p></section>
+  <section class="grid"><h2>Grid</h2><div class="card ring">Gradient ring</div><div class="card bimg">Border image</div><div class="card plain">Plain shadow</div></section>
+  <section class="dots"><h2>Dots</h2><p>Dot pattern</p></section>
+  <section class="grain"><div class="noise"></div><div class="blob"></div><h2>Grain</h2></section>
+</main>
+</body>
+</html>

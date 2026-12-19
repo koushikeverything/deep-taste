@@ -1,0 +1,110 @@
+<!doctype html>
+<!-- A div-only marketing page (no header, main, section, footer, nav, details or blockquote), for
+     page/sections.js (loop 4 U2, A-03). Sections are padded divs inside two wrappers; the feature
+     section's intro is a sibling block, not a child. data-expect is the hand label; the probe never reads it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture divs</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Georgia, serif; color: #1c1917; background: #fafaf9; }
+  .c { max-width: 1080px; margin: 0 auto; padding: 0 32px; }
+  .top { height: 72px; display: flex; align-items: center; justify-content: space-between; }
+  .top .links { display: flex; gap: 24px; }
+  .b { display: inline-block; padding: 14px 22px; border-radius: 999px; font: 600 15px/20px Helvetica, sans-serif; }
+  .b1 { background: #1c1917; color: #fafaf9; }
+  .b2 { box-shadow: inset 0 0 0 1px #a8a29e; color: #1c1917; }
+  a { color: inherit; text-decoration: none; }
+  .s { padding: 112px 0; }
+  .first { min-height: 640px; background: #292524 url(img/photo.png) center/cover; color: #fff; display: flex; align-items: center; text-align: center; }
+  .first h1 { font-size: 72px; line-height: 1; margin: 0 0 20px; font-weight: 400; }
+  .first p { font-size: 20px; margin: 0 0 32px; }
+  .lw { padding: 40px 0; display: flex; justify-content: center; gap: 56px; }
+  .lw img { height: 28px; width: 105px; }
+  .intro2 { padding: 112px 0 0; text-align: center; }
+  .intro2 h2, .s h2 { font-size: 44px; margin: 0 0 12px; font-weight: 400; }
+  .feat { padding: 48px 0 112px; }
+  .row { display: flex; gap: 24px; }
+  .row > div { flex: 1; background: #fff; border-radius: 16px; padding: 28px; }
+  .t { font: 700 18px/1.3 Helvetica, sans-serif; margin: 12px 0 6px; }
+  .q { font-size: 20px; font-style: italic; }
+  .av { width: 44px; height: 44px; border-radius: 50%; display: block; margin-top: 16px; }
+  .dark { background: #1c1917; color: #fafaf9; }
+  .pr { font: 700 40px/1 Helvetica, sans-serif; margin: 12px 0; }
+  .qa { border-top: 1px solid #d6d3d1; }
+  .qa button { all: unset; display: block; width: 100%; padding: 18px 0; font: 600 18px/1.4 Helvetica, sans-serif; cursor: pointer; }
+  .end { background: #f5f5f4; padding: 56px 0 28px; font: 14px/1.6 Helvetica, sans-serif; }
+  .end .cols { display: flex; gap: 64px; }
+  .end .cols > div { display: flex; flex-direction: column; gap: 8px; }
+  .end .bottom { margin-top: 40px; padding-top: 20px; border-top: 1px solid #d6d3d1; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top c" data-expect-header>
+    <a href="/"><svg width="24" height="24"><circle cx="12" cy="12" r="12" fill="#1c1917"/></svg></a>
+    <div class="links"><a href="/work">Work</a><a href="/studio">Studio</a><a href="/journal">Journal</a><a href="/shop">Shop</a></div>
+    <a class="b b1" href="/contact">Contact</a>
+  </div>
+  <div class="page">
+    <div class="s first" data-expect="hero">
+      <div class="c"><h1>Objects made slowly, by hand</h1><p>Ceramics and furniture from a small studio by the sea.</p><a class="b b1" style="background:#fafaf9;color:#1c1917" href="/shop">Shop the collection</a> <a class="b b2" style="color:#fff" href="/studio">Visit the studio</a></div>
+    </div>
+    <div class="lw c" data-expect="logo-wall">
+      <img src="img/logo-1.svg" alt="a"><img src="img/logo-2.svg" alt="b"><img src="img/logo-3.svg" alt="c"><img src="img/logo-4.svg" alt="d"><img src="img/logo-5.svg" alt="e">
+    </div>
+    <div class="intro2 c" data-expect="feature-grid" data-expect-part="1"><h2>How we work</h2><div>Three things we never compromise on.</div></div>
+    <div class="feat c" data-expect="feature-grid" data-expect-part="2">
+      <div class="row">
+        <div><img src="img/spot.svg" alt="" width="48" height="36"><div class="t">Local clay</div><div>Dug within a day's drive of the studio.</div></div>
+        <div><img src="img/spot.svg" alt="" width="48" height="36"><div class="t">Wood fired</div><div>Each kiln firing takes three full days.</div></div>
+        <div><img src="img/spot.svg" alt="" width="48" height="36"><div class="t">Repaired for life</div><div>Send it back and we will mend it.</div></div>
+      </div>
+    </div>
+    <div class="s dark" data-expect="testimonials">
+      <div class="c">
+        <h2>What people say</h2>
+        <div class="row" style="margin-top:40px">
+          <div style="background:#292524"><div class="q">“The bowls feel alive in the hand.”</div><img class="av" src="img/photo.png" alt=""></div>
+          <div style="background:#292524"><div class="q">“Worth every week of the wait.”</div><img class="av" src="img/photo.png" alt=""></div>
+          <div style="background:#292524"><div class="q">“A table that will outlive us.”</div><img class="av" src="img/photo.png" alt=""></div>
+        </div>
+      </div>
+    </div>
+    <div class="s" data-expect="pricing">
+      <div class="c">
+        <h2>Workshops</h2>
+        <div class="row" style="margin-top:40px">
+          <div><div class="t">Taster</div><div class="pr">€45</div><div>One evening at the wheel.</div></div>
+          <div><div class="t">Weekend</div><div class="pr">€180</div><div>Two days, two firings.</div></div>
+          <div><div class="t">Residency</div><div class="pr">€900</div><div>A month in the studio.</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="s" data-expect="faq">
+      <div class="c" style="max-width:760px">
+        <h2>Questions</h2>
+        <div class="qa"><button aria-expanded="false">Do you ship abroad?</button></div>
+        <div class="qa"><button aria-expanded="false">Can I commission a piece?</button></div>
+        <div class="qa"><button aria-expanded="false">Are pieces dishwasher safe?</button></div>
+        <div class="qa"><button aria-expanded="false">How long is the wait?</button></div>
+      </div>
+    </div>
+    <div class="s dark" data-expect="cta-band" style="padding:80px 0;text-align:center">
+      <div class="c"><h2>Come and visit</h2><a class="b b1" style="background:#fafaf9;color:#1c1917" href="/visit">Plan a visit</a></div>
+    </div>
+  </div>
+  <div class="end" data-expect="footer">
+    <div class="c">
+      <div class="cols">
+        <div><a href="/a">Shop</a><a href="/b">Studio</a><a href="/c">Journal</a></div>
+        <div><a href="/d">Workshops</a><a href="/e">Commissions</a><a href="/f">Stockists</a></div>
+        <div><a href="/g">Instagram</a><a href="/h">Newsletter</a><a href="/i">Contact</a></div>
+      </div>
+      <div class="bottom">© 2026 Fixture Studio · <a href="/privacy">Privacy</a></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
