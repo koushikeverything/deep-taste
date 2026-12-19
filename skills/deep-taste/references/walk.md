@@ -121,7 +121,13 @@ profile in the system temp folder, deleted at `E close R`. Nothing signs in, and
 sign-in is listed as skipped. It measures the cookie banner (`R/consent.json`) before declining it,
 and never accepts. Then `E pages R` picks the pages to visit: one or two per page type, 16 at most,
 from the sitemap or, without one, from the nav and footer links. Read `R/pages.md`, then `E go` and
-`E snap` each one. The rest of this section is for products.
+`E snap R <name> --widths` each one. That measures the page at 375, 768, 1024, 1280, 1440 and
+1920 (375 reloads it as a phone, guarded like `--phone`; on a refusal, snap without `--widths`),
+and writes `sweep.json` and `widths/<w>.png`: sections, breakpoints and fluid type. Section types
+are suggestions: confirm each on the shots. Open a mega menu, the 375 menu or a FAQ item with
+`E click` and snap again; the pricing toggle is the only control that passes without asking.
+`--widths` also works in product runs, and `node measure.mjs site <url> <dir> --widths` does the
+same for one page. The rest of this section is for products.
 
 `E open <url> R` starts the hidden Chrome and says whether there is a login wall.
 
