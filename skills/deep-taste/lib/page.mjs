@@ -34,6 +34,9 @@ export const TYPE = load('type')
 // loop 4 U5 (R-06, R-07): surface effects and background art; media kinds, treatment, video, drawn heroes, logo walls. Read-only, no pixels
 export const EFFECTS = load('effects')
 export const MEDIA = load('media')
+// loop 4 U7 (R-10, R-11): text blocks by role for lib/voice.mjs (untrusted page text: counted, never written), and quality inputs for lib/quality.mjs
+export const COPY = load('copy')
+export const QUALITY = load('quality')
 // U15b P3-5: the shared write-verb list goes into the page script
 const CONTROLS_SRC = load('controls')
 if (!CONTROLS_SRC.includes("/*WRITE_SOURCE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_SOURCE placeholder')
