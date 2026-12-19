@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- A product detail page, for page/sections.js (loop 4 U2, A-03). data-expect is the hand label. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture product</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Helvetica, Arial, sans-serif; color: #212121; background: #fff; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 40px; }
+  header .nav { height: 72px; display: flex; align-items: center; gap: 32px; border-bottom: 1px solid #eee; }
+  header nav { display: flex; gap: 24px; flex: 1; }
+  .pdp { padding: 40px 0 80px; }
+  .pdp .g { display: grid; grid-template-columns: 7fr 5fr; gap: 48px; }
+  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+  .pdp h1 { font-size: 32px; margin: 0 0 8px; }
+  .pdp .price { font-size: 20px; margin-bottom: 24px; }
+  .sizes { display: flex; gap: 8px; margin: 16px 0 24px; }
+  .sizes label { border: 1px solid #ccc; padding: 10px 14px; }
+  .add { width: 100%; padding: 16px; background: #212121; color: #fff; border: 0; font-size: 16px; }
+  .more { padding: 80px 0; background: #f4efe6; }
+  .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .row img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+  footer { padding: 48px 0; border-top: 1px solid #eee; font-size: 14px; }
+  footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .cols { display: flex; gap: 80px; }
+</style>
+</head>
+<body>
+<header data-expect-header><div class="wrap nav"><a href="/"><b>FIXTURE</b></a><nav><a href="/men">Men</a><a href="/women">Women</a><a href="/new">New</a><a href="/sale">Sale</a></nav><a href="/cart">Cart (0)</a></div></header>
+<main>
+  <section class="pdp" data-expect="product-detail">
+    <div class="wrap g">
+      <div class="gallery"><img src="img/photo.png" alt=""><img src="img/photo.png" alt=""><img src="img/photo.png" alt=""><img src="img/photo.png" alt=""></div>
+      <div>
+        <h1>Wool Runner</h1>
+        <div class="price">$98</div>
+        <p>A soft, breathable everyday sneaker made with merino wool.</p>
+        <form>
+          <div class="sizes"><label><input type="radio" name="size" value="8"> 8</label><label><input type="radio" name="size" value="9"> 9</label><label><input type="radio" name="size" value="10"> 10</label><label><input type="radio" name="size" value="11"> 11</label></div>
+          <button class="add" type="submit">Add to cart</button>
+        </form>
+      </div>
+    </div>
+  </section>
+  <section class="more" data-expect="product-grid">
+    <div class="wrap"><h2>You may also like</h2>
+      <div class="row">
+        <a href="/p/2"><img src="img/photo.png" alt=""><h3>Lounger</h3><div>$95</div></a>
+        <a href="/p/3"><img src="img/photo.png" alt=""><h3>Dasher</h3><div>$135</div></a>
+        <a href="/p/4"><img src="img/photo.png" alt=""><h3>Piper</h3><div>$100</div></a>
+        <a href="/p/5"><img src="img/photo.png" alt=""><h3>Mizzle</h3><div>$125</div></a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer data-expect="footer"><div class="wrap"><div class="cols"><ul><li><a href="/help">Help</a></li><li><a href="/returns">Returns</a></li><li><a href="/track">Track</a></li></ul><ul><li><a href="/about">About</a></li><li><a href="/stores">Stores</a></li><li><a href="/jobs">Jobs</a></li></ul></div><p>© 2026 Fixture Shoes · <a href="/privacy">Privacy</a></p></div></footer>
+</body>
+</html>

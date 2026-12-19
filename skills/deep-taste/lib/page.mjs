@@ -27,6 +27,8 @@ export const ROOTVARS = load('rootvars')
 export const FIELDS = load('fields')
 // R-03: regions and bars, read-only (P7); added to digest.json as `regions` and `bars`
 export const REGIONS = load('regions')
+// loop 4 U2 (R-03, R-04, R-08): sections, hero, header and footer anatomy, read-only; lib/sections.mjs types them
+export const SECTIONS = load('sections')
 // U15b P3-5: the shared write-verb list goes into the page script
 const CONTROLS_SRC = load('controls')
 if (!CONTROLS_SRC.includes("/*WRITE_SOURCE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_SOURCE placeholder')
