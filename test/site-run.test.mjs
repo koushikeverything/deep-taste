@@ -123,29 +123,6 @@ describe('A-01 / F-01 / F-02 / F-06 / W1: a website run through explore.mjs (tes
     assert.ok(server.hits.includes('/robots.txt') && server.hits.includes('/sitemap.xml'), 'W8: the sitemap was looked for on the site itself')
   })
 
-  test('F-01 / W2: go to a challenge page stops, names the site and the page; snap then snaps nothing', async () => {
-    const g = await explore(['go', run, server.url + '/challenge.html'], env)
-    assert.equal(g.code, 1, g.out + g.err)
-    const host = new URL(server.url).host
-    assert.match(g.out, new RegExp(`BOT CHALLENGE on ${host.replace(/\./g, '\\.')}, page ${server.url.replace(/[.]/g, '\\.')}/challenge\\.html \\(challenge page title`))
-    assert.match(g.out, /never retries a challenge/)
-    const s = await explore(['snap', run, 'blocked'], env)
-    assert.equal(s.code, 1, s.out + s.err)
-    assert.match(s.err, /BOT CHALLENGE .*snap stopped here and nothing was snapped/s)
-    assert.ok(!existsSync(join(run, 'snaps')) || readdirSync(join(run, 'snaps')).length === 0, 'nothing snapped')
-    assert.ok(!existsSync(join(run, 'snaps.jsonl')))
-    assert.equal(server.hits.filter((h) => h.startsWith('/challenge')).length, 1, 'never retried')
-  })
-
-  test('F-01: a 403 with a near-empty page, and a short page with a challenge frame, stop too', async () => {
-    const f = await explore(['go', run, server.url + '/forbidden'], env)
-    assert.equal(f.code, 1, f.out + f.err)
-    assert.match(f.out, /BOT CHALLENGE .*HTTP 403 with a near-empty page/)
-    const fr = await explore(['go', run, server.url + '/frame-challenge.html'], env)
-    assert.equal(fr.code, 1, fr.out + fr.err)
-    assert.match(fr.out, /BOT CHALLENGE .*challenge frame/)
-  })
-
   test('F-06: a sign-in wall in a website run is skipped and listed: no sign-in window, no snap', async () => {
     const g = await explore(['go', run, server.url + '/signin.html'], env)
     assert.match(g.out, /SIGN-IN WALL \(password field.*a website run never signs in\. List this page as skipped \(F-06\)/)
@@ -160,6 +137,23 @@ describe('A-01 / F-01 / F-02 / F-06 / W1: a website run through explore.mjs (tes
     assert.equal(server.hits.filter((h) => h.startsWith('/w')).length, 0)
   })
 
+  test('F-01 / W2: go to a challenge page stops, names the site and the page; snap then snaps nothing', async () => {
+    const g = await explore(['go', run, server.url + '/challenge.html'], env)
+    assert.equal(g.code, 1, g.out + g.err)
+    const host = new URL(server.url).host
+    assert.match(g.out, new RegExp(`BOT CHALLENGE on ${host.replace(/\./g, '\\.')}, page ${server.url.replace(/[.]/g, '\\.')}/challenge\\.html \\(challenge page title`))
+    assert.match(g.out, /never retries a challenge/)
+    assert.match(g.out, /Run `close <run>` now; pages already snapped can still be merged — list this page as skipped \(F-01\)\./) // a website run
+    // check round 1, W2: the stop is recorded; snap (and open, go) now refuse this host for the rest of the run
+    assert.equal(json(join(run, 'challenge.json')).host, host)
+    const s = await explore(['snap', run, 'blocked'], env)
+    assert.equal(s.code, 1, s.out + s.err)
+    assert.match(s.err, /Refused: .* showed a bot challenge earlier in this run .*Nothing was requested/s)
+    assert.ok(!existsSync(join(run, 'snaps')) || readdirSync(join(run, 'snaps')).length === 0, 'nothing snapped')
+    assert.ok(!existsSync(join(run, 'snaps.jsonl')))
+    assert.equal(server.hits.filter((h) => h.startsWith('/challenge')).length, 1, 'never retried')
+  })
+
   test('A-01 / W1: close deletes the throwaway profile; nothing is left behind', async () => {
     const c = await explore(['close', run], env)
     assert.equal(c.code, 0, c.err)
@@ -168,6 +162,19 @@ describe('A-01 / F-01 / F-02 / F-06 / W1: a website run through explore.mjs (tes
     assert.ok(!existsSync(join(run, 'session.json')))
     assert.deepEqual(readdirSync(env.DEEP_TASTE_PROFILES), [])
   })
+
+  test('F-01: a 403 with a near-empty page, and a short page with a challenge frame, stop too', async () => {
+    // each in a run of its own: after a challenge stop the host stays refused for the rest of the run (W2)
+    const was = siteProfiles()
+    const f = await explore(['open', server.url + '/forbidden', join(tmp('dt-site-403-'), 'run'), '--site'], env)
+    assert.equal(f.code, 1, f.out + f.err)
+    assert.match(f.out, /BOT CHALLENGE .*HTTP 403 with a near-empty page/)
+    const fr = await explore(['open', server.url + '/frame-challenge.html', join(tmp('dt-site-frame-'), 'run'), '--site'], env)
+    assert.equal(fr.code, 1, fr.out + fr.err)
+    assert.match(fr.out, /BOT CHALLENGE .*challenge frame/)
+    assert.deepEqual(siteProfiles(), was, 'no throwaway profile left')
+  })
+
 
   test('F-01 / A-01: open --site on a challenge stops at once, closes Chrome and leaves no profile', async () => {
     const run2 = join(tmp('dt-site-ch-'), 'run')

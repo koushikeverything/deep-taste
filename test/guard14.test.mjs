@@ -14,7 +14,7 @@
 //   condition was removed from periodToggle (mutation check, recorded in the U6 commit message);
 // - the product run row: the same "Monthly" that passes in a website run is refused without --site.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
@@ -48,6 +48,13 @@ const ROWS = [
   { id: 'W3', what: 'three billing periods: not a two-option group', label: 'Quarterly', want: REFUSED, err: /a toggle, option, select or slider/ },
   { id: 'W3', what: 'a period pair inside a form that has a submit control', label: 'Month', want: REFUSED, err: /a toggle, option, select or slider/ },
   { id: 'W3', what: 'a period pair a framework turns into a write (hx-post)', label: 'Paid yearly', want: REFUSED, err: /a toggle, option, select or slider/ },
+  // check round 1 (W3): each passed before its condition was added to periodToggle
+  { id: 'W3 check 1', what: 'radios in a form whose onchange sends it (no submit control)', label: 'Annual plan', want: REFUSED, err: /a toggle, option, select or slider/ },
+  { id: 'W3 check 1', what: 'a radiogroup inside a phx-change form', label: 'Year pricing', want: REFUSED, err: /a toggle, option, select or slider/ },
+  { id: 'W3 check 1', what: 'an aria-pressed pair under a parent with hx-post and hx-trigger', label: 'Yearly pricing', want: REFUSED, err: /a toggle, option, select or slider/ },
+  { id: 'W3 check 1', what: 'radios bound with wire:model', label: 'Per year plan', want: REFUSED, err: /a toggle, option, select or slider/ },
+  { id: 'W3 check 1', what: 'an aria-pressed pair under a data-action parent', label: 'Billed yearly', want: REFUSED, err: /a toggle, option, select or slider/ },
+  { id: 'W3 check 1', what: 'aria-label "Yearly billing" on a button that shows "Switch to yearly and charge now"', label: 'Yearly billing', want: REFUSED, err: /a toggle, option, select or slider/ },
 ]
 
 describe('W3 / A-06: the website guard through explore.mjs (guard14/pricing.html)', { skip: needsChrome }, () => {
@@ -127,6 +134,35 @@ describe('W3: periodToggle is a website run\'s only (a product run refuses the s
     assert.equal(r.code, REFUSED, r.out + r.err)
     assert.match(r.err, /a toggle, option, select or slider/)
     assert.match(r.err, APPROVE)
+    assert.deepEqual(counts((await explore(['look', run], env)).out), was)
+  })
+})
+
+describe('W3 check 1: a product session with site: true written into session.json gets no periodToggle', { skip: needsChrome }, () => {
+  let server
+  const run = join(tmp('dt-g14s-'), 'run')
+  before(async () => {
+    server = await serve()
+    const o = await explore(['open', server.url + '/guard14/pricing.html', run], env)
+    assert.equal(o.code, 0, o.err)
+    // the product run's saved profile stays its profile: only the flag says site
+    const s = json(join(run, 'session.json'))
+    writeFileSync(join(run, 'session.json'), JSON.stringify({ ...s, site: true }, null, 2))
+  })
+  after(async () => {
+    const s = json(join(run, 'session.json'))
+    writeFileSync(join(run, 'session.json'), JSON.stringify({ ...s, site: false }, null, 2))
+    await closeRun(run, env)
+    await server?.close()
+  })
+
+  test('W3 check 1: "Yearly" stays refused: site mode needs the throwaway profile too (safeSiteProfile)', async () => {
+    const look = await explore(['look', run], env)
+    assert.equal(look.code, 0, look.err)
+    const was = counts(look.out)
+    const r = await explore(['click', run, num(look.out, 'Yearly')], env)
+    assert.equal(r.code, REFUSED, r.out + r.err)
+    assert.match(r.err, /a toggle, option, select or slider/)
     assert.deepEqual(counts((await explore(['look', run], env)).out), was)
   })
 })

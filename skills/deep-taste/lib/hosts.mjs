@@ -34,7 +34,7 @@ export function registrable(host) {
   return p.slice(TWO_PART.has(two) || SHARED_SUFFIXES.has(two) ? -3 : -2).join('.')
 }
 
-/** @typedef {{ domains: string[], hosts: string[], secure?: boolean }} Allow secure: the user's URL was https, so nothing is fetched over http (S6) */
+/** @typedef {{ domains: string[], hosts: string[], secure?: boolean, typed?: string[] }} Allow secure: the user's URL was https, so nothing is fetched over http (S6); typed: the hosts the user typed (default: hosts), the only ones that may be or resolve to a private address (check round 1, W8) */
 
 /**
  * S11: may this URL be fetched? http(s) only (https only when allow.secure, P3 f), and its host is

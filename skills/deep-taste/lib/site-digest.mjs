@@ -12,10 +12,17 @@ import { join } from 'node:path'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 import { pageType } from './pages.mjs'
 import { RICH, WIDTHS } from './sweep.mjs'
+import { scrub } from './scrub.mjs'
 
 const HEX = /^#[0-9a-f]{6}( @\d{1,3}%)?$/i
 /** a colour as printed: bare when it is #rrggbb, else quoted */
 const colour = (/** @type {unknown} */ c) => (typeof c === 'string' && HEX.test(c) ? c : c == null ? 'none' : quote(c, 60))
+/** check round 1, W6: a computed colour list (scrollbar-color): each part a hex or a colour function, else null */
+const colours = (/** @type {unknown} */ c) => {
+  if (typeof c !== 'string') return null
+  const parts = c.split(/\s(?![^(]*\))/).filter(Boolean)
+  return parts.length && parts.length <= 2 && parts.every((x) => /^#[0-9a-f]{3,8}$/i.test(x) || /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]{1,60}\)$/i.test(x)) ? parts.join(' ') : null
+}
 const hexOrNull = (/** @type {unknown} */ c) => (typeof c === 'string' && HEX.test(c) ? c : null)
 const n = (/** @type {unknown} */ x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
 const median = (/** @type {number[]} */ xs) => {
@@ -35,6 +42,12 @@ const tallyText = (/** @type {Record<string, number>} */ t) => Object.entries(t)
 /** a section type or our own label: bare when plain, else quoted */
 const word = (/** @type {unknown} */ s) => (/^[a-z][a-z0-9 +:-]{0,40}$/i.test(String(s ?? '')) ? String(s) : quote(s, 40))
 const cell = (/** @type {string} */ s) => String(s).replace(/\|/g, '\\|')
+/**
+ * check round 1, W6: a measure as printed in the Markdown: a finite number or a boolean bare, nothing as the
+ * fallback, anything else (a page-derived string) JSON-quoted, one line, capped
+ * @param {unknown} x @param {string | number} [none]
+ */
+const val = (x, none = '?') => (typeof x === 'number' ? (Number.isFinite(x) ? String(x) : String(none)) : typeof x === 'boolean' ? String(x) : x === null || x === undefined ? String(none) : quote(x, 60))
 const norm = (/** @type {unknown} */ u) => {
   try {
     const x = new URL(String(u))
@@ -181,7 +194,7 @@ export function siteOf(snaps, run) {
     sectionThemes: tally(swept.flatMap((s) => (rich(s)?.sections ?? []).map((/** @type {any} */ x) => (x.theme === 'dark' ? 'dark' : 'light')))),
     themeOrder: swept.map((s) => ({ snap: s.dir, order: (rich(s)?.sections ?? []).map((/** @type {any} */ x) => (x.theme === 'dark' ? 'dark' : 'light')) })),
     selection: effects.find((e) => e.selection)?.selection ?? null,
-    scrollbar: effects[0]?.scrollbar ?? null,
+    scrollbar: effects[0]?.scrollbar ? { ...effects[0].scrollbar, colour: colours(effects[0].scrollbar.colour) } : null,
     cursors: effects[0]?.cursors ?? null,
     glass: effects.reduce((k, e) => k + n(e.glass?.count), 0),
     glassSample: effects.flatMap((e) => e.glass?.items ?? []).slice(0, 3).map((g) => ({ blur: g.blur, fill: hexOrNull(g.fill) ?? clean(g.fill, 40), where: clean(g.where, 30) })),
@@ -244,7 +257,9 @@ export function siteOf(snaps, run) {
       }
     : null
 
-  return {
+  // check round 1, W6: the whole site key, scrubbed once more in Node (one line, capped at SITE_STR, bounded),
+  // whatever an older or hand-edited sweep.json holds
+  return scrub({
     origin: pages?.origin ? clean(pages.origin, 200) : null,
     source: pages?.source ? clean(pages.source, 30) : null,
     widths: [...WIDTHS],
@@ -263,8 +278,10 @@ export function siteOf(snaps, run) {
     consent,
     voice,
     quality,
-  }
+  }, { str: SITE_STR, depth: 10, items: 400 })
 }
+/** check round 1, W6: the longest string the site key keeps (a sample URL, 300). */
+export const SITE_STR = 300
 
 /**
  * U8: the "Website" part of app-digest.md, from siteOf's result.
@@ -273,63 +290,63 @@ export function siteOf(snaps, run) {
 export function siteMarkdown(s) {
   const W = s.widths
   const out = [
-    `\n# Website · ${s.pageTypes.length} page${s.pageTypes.length === 1 ? '' : 's'}, ${new Set(s.pageTypes.map((p) => p.type)).size} page types, ${s.swept.length} swept at ${W.join(', ')}`,
+    `\n# Website · ${val(s.pageTypes.length)} page${s.pageTypes.length === 1 ? '' : 's'}, ${new Set(s.pageTypes.map((p) => p.type)).size} page types, ${val(s.swept.length)} swept at ${W.join(', ')}`,
     DATA_NOTE,
     s.unswept.length ? `Not swept (snapped without --widths): ${s.unswept.map((d) => quote(d, 60)).join(', ')}. Their sections, widths and fluid type are missing below.` : '',
   ]
   out.push('\n## Page types', `Template: the section types top to bottom at ${RICH}, with heights. Each page type needs a \`Layout · <page type>\` piece, or a coverage.md line.`, '| type | pattern | sample | snap | template at 1440 |', '| --- | --- | --- | --- | --- |')
-  for (const p of s.pageTypes) out.push(`| ${word(p.type)} | ${p.pattern ? cell(quote(p.pattern, 120)) : '—'} | ${cell(quote(p.sample, 200))} | ${p.snap ? cell(quote(p.snap, 60)) : 'not snapped'} | ${p.template ? p.template.map((t) => `${word(t.type)} ${t.height}`).join(' · ') : 'no sweep'} |`)
+  for (const p of s.pageTypes) out.push(`| ${word(p.type)} | ${p.pattern ? cell(quote(p.pattern, 120)) : '—'} | ${cell(quote(p.sample, 200))} | ${p.snap ? cell(quote(p.snap, 60)) : 'not snapped'} | ${p.template ? p.template.map((t) => `${word(t.type)} ${val(t.height)}`).join(' · ') : 'no sweep'} |`)
 
   out.push('\n## Sections by type', `Measured at ${RICH}; grid is the median column count at each width (${W.join(' / ')}). Each type needs a \`data-section\` piece, or a coverage.md line.`, '| type | count | pages | padding top/bottom | theme | background | bleed | content width | gap | grid by width | dividers |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
-  for (const t of s.sections) out.push(`| ${word(t.type)} | ${t.count} | ${t.pages} | ${t.padding[0] ?? '?'} / ${t.padding[1] ?? '?'} | ${tallyText(t.theme)} | ${t.background} | ${t.bleed} | ${t.contentWidth ?? '?'} | ${t.gap ?? '—'} | ${W.map((w) => t.grid[w] ?? '–').join(' / ')} | ${t.dividers} |`)
+  for (const t of s.sections) out.push(`| ${word(t.type)} | ${val(t.count)} | ${val(t.pages)} | ${val(t.padding[0], '?')} / ${val(t.padding[1], '?')} | ${tallyText(t.theme)} | ${t.background} | ${t.bleed} | ${val(t.contentWidth, '?')} | ${val(t.gap, '—')} | ${W.map((w) => t.grid[w] ?? '–').join(' / ')} | ${val(t.dividers)} |`)
   if (s.sections.some((t) => Object.values(t.contentWidths ?? {}).some((x) => x !== null))) out.push(`Content width at each width (${W.join(' / ')}): ${s.sections.map((t) => `${word(t.type)} ${W.map((w) => t.contentWidths?.[w] ?? '–').join(' / ')}`).join(' · ')}`)
   const others = s.sections.find((t) => t.type === 'other')
-  if (others?.reasons) out.push('\n### Other sections (F-07: each fits no type)', ...others.reasons.map((r) => `- ${r}`))
+  if (others?.reasons) out.push('\n### Other sections (F-07: each fits no type)', ...others.reasons.map((r) => `- ${val(r)}`))
 
   out.push('\n## Breakpoints', `Authored (@media, through DevTools): ${s.breakpoints.authored.length ? s.breakpoints.authored.join(', ') : 'none read (F-03: changes below are from the measures alone)'}`)
   if (s.breakpoints.rows.length) {
     out.push('| at | seen between | authored | what changes (pages) |', '| --- | --- | --- | --- |')
-    for (const r of s.breakpoints.rows) out.push(`| ${r.width} | ${r.from}–${r.to} | ${r.authored ? 'yes' : 'no'} | ${cell(r.changes.map((c) => `${c.text} (${c.pages})`).join('; '))} |`)
+    for (const r of s.breakpoints.rows) out.push(`| ${val(r.width)} | ${val(r.from)}–${val(r.to)} | ${r.authored ? 'yes' : 'no'} | ${cell(r.changes.map((c) => `${c.text} (${c.pages})`).join('; '))} |`)
   } else out.push('Nothing measured changes between the widths.')
 
   const roles = Object.entries(s.fluid)
   if (roles.length) {
     out.push('\n## Fluid type', `authored: the font-size rule that wins at ${RICH}; fit: a clamp() reproducing the measured sizes within ±1px, or the steps when none does. Sizes in px at ${W.join(' / ')}.`, '| role | authored | fit | sizes | line height | tracking |', '| --- | --- | --- | --- | --- | --- |')
-    for (const [role, r] of roles) out.push(`| ${word(role)} | ${r.authored ? cell(quote(r.authored.resolved || r.authored.value, 120)) + (r.authored.media.length ? ' @ ' + cell(r.authored.media.map((m) => quote(m, 60)).join(', ')) : '') : 'none read'} | ${r.fit ? cell(r.fit.value ?? r.fit.description) : '—'} | ${W.map((w) => r.sizes[w] ?? '–').join(' / ')} | ${r.lineHeight ?? '?'} | ${r.tracking ?? 0} |`)
+    for (const [role, r] of roles) out.push(`| ${word(role)} | ${r.authored ? cell(quote(r.authored.resolved || r.authored.value, 120)) + (r.authored.media.length ? ' @ ' + cell(r.authored.media.map((m) => quote(m, 60)).join(', ')) : '') : 'none read'} | ${r.fit ? cell(r.fit.value ?? r.fit.description) : '—'} | ${W.map((w) => r.sizes[w] ?? '–').join(' / ')} | ${val(r.lineHeight, '?')} | ${val(r.tracking, 0)} |`)
   }
 
   if (s.hero) {
     const h = s.hero
-    const cta = (/** @type {any} */ c) => (c ? `${word(c.kind)} ${c.height}px tall, radius ${c.radius}, fill ${colour(c.fill)}${c.border ? ', border ' + quote(c.border, 40) : ''}` : 'none')
-    out.push('\n## Hero', `From ${quote(h.snap, 60)} (a hero on ${h.pages} page${h.pages === 1 ? '' : 's'}).`, `- Headline: ${h.headline.size}px / ${h.headline.lineHeight}, weight ${h.headline.weight}, tracking ${h.headline.tracking}px, ${h.headline.lines} line${h.headline.lines === 1 ? '' : 's'}, about ${h.headline.measure} characters a line, ${word(h.headline.align)}, ${h.headline.width}px wide`, `- Subheading: ${h.sub ? `${h.sub.size}px, ${h.sub.lines} line${h.sub.lines === 1 ? '' : 's'} of about ${h.sub.measure} characters, ${colour(h.sub.colour)}` : 'none'}`, `- Calls to action: ${h.ctas.count}; primary ${cta(h.ctas.primary)}; secondary ${cta(h.ctas.secondary)}`, `- Media: ${word(h.media)} · fills ${Math.round(h.firstScreen * 100)}% of the first screen`)
+    const cta = (/** @type {any} */ c) => (c ? `${word(c.kind)} ${val(c.height)}px tall, radius ${val(c.radius)}, fill ${colour(c.fill)}${c.border ? ', border ' + quote(c.border, 40) : ''}` : 'none')
+    out.push('\n## Hero', `From ${quote(h.snap, 60)} (a hero on ${val(h.pages)} page${h.pages === 1 ? '' : 's'}).`, `- Headline: ${val(h.headline.size)}px / ${val(h.headline.lineHeight)}, weight ${val(h.headline.weight)}, tracking ${val(h.headline.tracking)}px, ${val(h.headline.lines)} line${h.headline.lines === 1 ? '' : 's'}, about ${val(h.headline.measure)} characters a line, ${word(h.headline.align)}, ${val(h.headline.width)}px wide`, `- Subheading: ${h.sub ? `${val(h.sub.size)}px, ${val(h.sub.lines)} line${h.sub.lines === 1 ? '' : 's'} of about ${val(h.sub.measure)} characters, ${colour(h.sub.colour)}` : 'none'}`, `- Calls to action: ${val(h.ctas.count)}; primary ${cta(h.ctas.primary)}; secondary ${cta(h.ctas.secondary)}`, `- Media: ${word(h.media)} · fills ${Math.round(h.firstScreen * 100)}% of the first screen`)
   }
 
   if (s.header || s.footer) {
     out.push('\n## Header and footer')
     const h = s.header
-    if (h) out.push(`- Header: ${h.height}px tall, ${h.sticky ? 'sticky' : 'static'}, ${h.transparent ? 'transparent' : 'filled ' + colour(h.surface)}, ${word(h.theme)}, ${h.navItems} nav items, ${h.logo ? 'a logo' : 'no logo'}, CTA ${h.cta ? `${word(h.cta.kind)} ${h.cta.height}px radius ${h.cta.radius} fill ${colour(h.cta.fill)}` : 'none'}${h.collapsesBelow ? ` · the nav becomes a menu button below ${h.collapsesBelow}` : ''}`)
-    if (h?.announcement) out.push(`- Announcement bar: ${h.announcement.height}px, ${colour(h.announcement.surface)} (${word(h.announcement.theme)})${h.announcement.link ? ', a link' : ''}${h.announcement.dismiss ? ', dismissable' : ''}`)
+    if (h) out.push(`- Header: ${val(h.height)}px tall, ${h.sticky ? 'sticky' : 'static'}, ${h.transparent ? 'transparent' : 'filled ' + colour(h.surface)}, ${word(h.theme)}, ${val(h.navItems)} nav items, ${h.logo ? 'a logo' : 'no logo'}, CTA ${h.cta ? `${word(h.cta.kind)} ${val(h.cta.height)}px radius ${val(h.cta.radius)} fill ${colour(h.cta.fill)}` : 'none'}${h.collapsesBelow ? ` · the nav becomes a menu button below ${val(h.collapsesBelow)}` : ''}`)
+    if (h?.announcement) out.push(`- Announcement bar: ${val(h.announcement.height)}px, ${colour(h.announcement.surface)} (${word(h.announcement.theme)})${h.announcement.link ? ', a link' : ''}${h.announcement.dismiss ? ', dismissable' : ''}`)
     const f = s.footer
-    if (f) out.push(`- Footer: ${f.columns} link columns, ${f.links} links, ${word(f.theme ?? 'light')}${f.legal ? `, legal row ${f.legal.height}px tall, ${f.legal.bottom}px from the bottom` : ', no legal row found'}`)
+    if (f) out.push(`- Footer: ${val(f.columns)} link columns, ${val(f.links)} links, ${word(f.theme ?? 'light')}${f.legal ? `, legal row ${val(f.legal.height)}px tall, ${val(f.legal.bottom)}px from the bottom` : ', no legal row found'}`)
   }
 
   const sf = s.surfaces
-  out.push('\n## Surfaces and effects', `- Section themes: ${tallyText(sf.sectionThemes)}; per page: ${sf.themeOrder.map((t) => `${quote(t.snap, 40)} ${t.order.join(' ') || '—'}`).join(' · ')}`, `- Background art: ${tallyText(sf.art)} · blend modes: ${tallyText(sf.blend)}`, `- Glass: ${sf.glass}${sf.glassSample.length ? ' (' + sf.glassSample.map((g) => `blur ${g.blur}, ${colour(g.fill)}`).join('; ') + ')' : ''} · gradient borders: ${sf.gradientBorders} · glow: ${sf.glow}`, `- Selection: ${sf.selection ? `${colour(sf.selection.colour)} on ${colour(sf.selection.background)}` : 'browser default'} · scrollbar: ${sf.scrollbar ? `${sf.scrollbar.width ?? '?'} ${colour(sf.scrollbar.colour)}` : 'default'} · cursors: ${sf.cursors ? Object.entries(sf.cursors).map(([k, v]) => `${word(k)} ${typeof v === 'number' || typeof v === 'boolean' ? v : quote(v, 30)}`).join(', ') : 'none'}`, `- Text effects: gradient text ${sf.textEffects.gradientText}, outlined ${sf.textEffects.stroke}, shadow ${sf.textEffects.shadow}, highlighted words ${sf.textEffects.highlights}, mixed families ${sf.textEffects.mixedFamilies}`)
+  out.push('\n## Surfaces and effects', `- Section themes: ${tallyText(sf.sectionThemes)}; per page: ${sf.themeOrder.map((t) => `${quote(t.snap, 40)} ${t.order.join(' ') || '—'}`).join(' · ')}`, `- Background art: ${tallyText(sf.art)} · blend modes: ${tallyText(sf.blend)}`, `- Glass: ${val(sf.glass)}${sf.glassSample.length ? ' (' + sf.glassSample.map((g) => `blur ${val(g.blur)}, ${colour(g.fill)}`).join('; ') + ')' : ''} · gradient borders: ${val(sf.gradientBorders)} · glow: ${val(sf.glow)}`, `- Selection: ${sf.selection ? `${colour(sf.selection.colour)} on ${colour(sf.selection.background)}` : 'browser default'} · scrollbar: ${sf.scrollbar ? `${val(sf.scrollbar.width, '?')} ${colour(sf.scrollbar.colour)}` : 'default'} · cursors: ${sf.cursors ? Object.entries(sf.cursors).map(([k, v]) => `${word(k)} ${typeof v === 'number' || typeof v === 'boolean' ? v : quote(v, 30)}`).join(', ') : 'none'}`, `- Text effects: gradient text ${val(sf.textEffects.gradientText)}, outlined ${val(sf.textEffects.stroke)}, shadow ${val(sf.textEffects.shadow)}, highlighted words ${val(sf.textEffects.highlights)}, mixed families ${val(sf.textEffects.mixedFamilies)}`)
 
   const m = s.media
-  out.push('\n## Imagery and media (style only; no asset is saved)', `- Kinds (a suggestion: confirm on the crops): ${tallyText(m.kinds)} · frames: ${tallyText(m.frames)}`, `- Treatment: commonest ratio ${m.ratio === null ? '?' : quote(m.ratio, 20)}, object-fit ${m.fit === null ? '?' : word(m.fit)}, radius ${m.radius ?? 0}px · with border ${m.treatments.border}, shadow ${m.treatments.shadow}, mask ${m.treatments.mask}, clip-path ${m.treatments.clip}, filter ${m.treatments.filter}`, `- Counts: ${tallyText(m.counts)}`, `- Video: ${m.videos.length ? m.videos.map((v) => `${word(v.play)}${v.autoplay ? ' autoplay' : ''}${v.muted ? ' muted' : ''}${v.loop ? ' loop' : ''}${v.controls ? ' controls' : ''}${v.poster ? ' poster' : ''}`).join('; ') : 'none'}${m.overlays ? ` · ${m.overlays} play button${m.overlays === 1 ? '' : 's'} over a still` : ''}`, `- Drawn (described, never captured): ${m.drawn.length ? m.drawn.map((d) => `${word(d.kind)} ${Math.round(d.share * 100)}% of the screen${d.engine ? ' ' + quote(d.engine, 30) : ''}`).join('; ') : 'none'}${m.libraries.length ? ' · libraries ' + m.libraries.map((l) => word(l)).join(', ') : ''}`, `- Logo wall: ${m.logos ? `${m.logos.count} logos, ${m.logos.height}px tall${m.logos.monochrome ? ', monochrome' : ''} (each a placeholder in the canvas)` : 'none'} · spot illustrations: ${m.spots}`)
+  out.push('\n## Imagery and media (style only; no asset is saved)', `- Kinds (a suggestion: confirm on the crops): ${tallyText(m.kinds)} · frames: ${tallyText(m.frames)}`, `- Treatment: commonest ratio ${m.ratio === null ? '?' : quote(m.ratio, 20)}, object-fit ${m.fit === null ? '?' : word(m.fit)}, radius ${val(m.radius, 0)}px · with border ${val(m.treatments.border)}, shadow ${val(m.treatments.shadow)}, mask ${val(m.treatments.mask)}, clip-path ${val(m.treatments.clip)}, filter ${val(m.treatments.filter)}`, `- Counts: ${tallyText(m.counts)}`, `- Video: ${m.videos.length ? m.videos.map((v) => `${word(v.play)}${v.autoplay ? ' autoplay' : ''}${v.muted ? ' muted' : ''}${v.loop ? ' loop' : ''}${v.controls ? ' controls' : ''}${v.poster ? ' poster' : ''}`).join('; ') : 'none'}${m.overlays ? ` · ${val(m.overlays)} play button${m.overlays === 1 ? '' : 's'} over a still` : ''}`, `- Drawn (described, never captured): ${m.drawn.length ? m.drawn.map((d) => `${word(d.kind)} ${Math.round(d.share * 100)}% of the screen${d.engine ? ' ' + quote(d.engine, 30) : ''}`).join('; ') : 'none'}${m.libraries.length ? ' · libraries ' + m.libraries.map((l) => word(l)).join(', ') : ''}`, `- Logo wall: ${m.logos ? `${val(m.logos.count)} logos, ${val(m.logos.height)}px tall${m.logos.monochrome ? ', monochrome' : ''} (each a placeholder in the canvas)` : 'none'} · spot illustrations: ${val(m.spots)}`)
 
   const c = s.components
   const lines = []
-  if (c.pricing) lines.push(`- Pricing: ${c.pricing.plans} plan cards, radius ${c.pricing.cards?.[0]?.radius ?? '?'}, fill ${colour(c.pricing.cards?.[0]?.fill)}; highlighted plan ${c.pricing.highlighted ? `${c.pricing.highlighted.index + 1} by ${c.pricing.highlighted.how.map(word).join(', ')}` : 'none'}; toggle ${c.pricing.toggle ? `${word(c.pricing.toggle.kind)} ${c.pricing.toggle.options.map((o) => quote(o, 60)).join(' / ')}` : 'none'}`)
-  if (c.faq) lines.push(`- FAQ: ${c.faq.count} items (${word(c.faq.kind)}), ${c.faq.open} open, ${c.faq.item.divider ? 'divided' : 'no dividers'}, gap ${c.faq.item.gap ?? '?'}px, marker ${word(c.faq.marker)}; open item fill ${colour(c.faq.openItem?.fill)}`)
-  for (const t of c.tabs.slice(0, 4)) lines.push(`- Tabs: ${t.count} (${word(t.orientation)}) ${t.labels.map((l) => quote(l, 60)).join(', ')}; selected ink ${colour(t.selected.ink)} fill ${colour(t.selected.fill)}${t.selected.border ? ' border ' + quote(t.selected.border, 40) : ''} weight ${t.selected.weight}; rest ink ${colour(t.rest.ink)}`)
-  for (const r of c.carousels.slice(0, 4)) lines.push(`- Carousel: ${word(r.how)}, ${r.items} items, ${r.visible} in view${r.snap ? ', snap ' + quote(r.snap, 30) : ''}; controls ${r.controls.prevNext ? 'previous/next' : 'none'}${r.controls.dots ? `, ${r.controls.dots} dots` : ''}`)
-  for (const f of c.forms.slice(0, 6)) lines.push(`- Form (${word(f.kind)}, never submitted): ${f.fields.map((x) => `${word(x.type)} ${x.height}px r${x.radius}`).join(', ')}; button ${f.button ? `${quote(f.button.label, 60)} fill ${colour(f.button.fill)} r${f.button.radius} ${f.button.height}px` : 'none'}${f.inline ? '; inline' : ''}`)
-  if (c.language) lines.push(`- Language switcher: ${word(c.language.kind)} in the ${word(c.language.place)}, ${c.language.options} options`)
-  for (const k of c.code.slice(0, 4)) lines.push(`- Code: ${k.tabs ? `${k.tabs} tabs ${k.labels.map((l) => quote(l, 60)).join(', ')}` : 'no tabs'}; fill ${colour(k.fill)}, radius ${k.radius}, font ${quote(k.font, 80)}${k.copy ? ', a copy button' : ''}`)
-  if (c.changelog) lines.push(`- Changelog: ${c.changelog.entries} dated entries, ${c.changelog.gap}px apart`)
-  for (const [k, v] of Object.entries(c.cards)) if (v) lines.push(`- ${k === 'blog' ? 'Blog' : 'Product'} cards: ${v.count}, image ratio ${v.ratio ?? '?'}, radius ${v.radius} (image ${v.imageRadius ?? '?'}), ${v.border ? 'border ' + quote(v.border, 40) : 'no border'}${v.shadow ? ', shadow' : ''}; meta: ${Object.entries(v.meta).filter(([, x]) => x).map(([m, x]) => (typeof x === 'number' ? `${m} ${x}` : m)).join(', ') || 'none'}`)
+  if (c.pricing) lines.push(`- Pricing: ${val(c.pricing.plans)} plan cards, radius ${val(c.pricing.cards?.[0]?.radius, '?')}, fill ${colour(c.pricing.cards?.[0]?.fill)}; highlighted plan ${c.pricing.highlighted ? `${c.pricing.highlighted.index + 1} by ${c.pricing.highlighted.how.map(word).join(', ')}` : 'none'}; toggle ${c.pricing.toggle ? `${word(c.pricing.toggle.kind)} ${c.pricing.toggle.options.map((o) => quote(o, 60)).join(' / ')}` : 'none'}`)
+  if (c.faq) lines.push(`- FAQ: ${val(c.faq.count)} items (${word(c.faq.kind)}), ${val(c.faq.open)} open, ${c.faq.item.divider ? 'divided' : 'no dividers'}, gap ${val(c.faq.item.gap, '?')}px, marker ${word(c.faq.marker)}; open item fill ${colour(c.faq.openItem?.fill)}`)
+  for (const t of c.tabs.slice(0, 4)) lines.push(`- Tabs: ${val(t.count)} (${word(t.orientation)}) ${t.labels.map((l) => quote(l, 60)).join(', ')}; selected ink ${colour(t.selected.ink)} fill ${colour(t.selected.fill)}${t.selected.border ? ' border ' + quote(t.selected.border, 40) : ''} weight ${val(t.selected.weight)}; rest ink ${colour(t.rest.ink)}`)
+  for (const r of c.carousels.slice(0, 4)) lines.push(`- Carousel: ${word(r.how)}, ${val(r.items)} items, ${val(r.visible)} in view${r.snap ? ', snap ' + quote(r.snap, 30) : ''}; controls ${r.controls.prevNext ? 'previous/next' : 'none'}${r.controls.dots ? `, ${val(r.controls.dots)} dots` : ''}`)
+  for (const f of c.forms.slice(0, 6)) lines.push(`- Form (${word(f.kind)}, never submitted): ${f.fields.map((x) => `${word(x.type)} ${val(x.height)}px r${val(x.radius)}`).join(', ')}; button ${f.button ? `${quote(f.button.label, 60)} fill ${colour(f.button.fill)} r${val(f.button.radius)} ${val(f.button.height)}px` : 'none'}${f.inline ? '; inline' : ''}`)
+  if (c.language) lines.push(`- Language switcher: ${word(c.language.kind)} in the ${word(c.language.place)}, ${val(c.language.options)} options`)
+  for (const k of c.code.slice(0, 4)) lines.push(`- Code: ${k.tabs ? `${val(k.tabs)} tabs ${k.labels.map((l) => quote(l, 60)).join(', ')}` : 'no tabs'}; fill ${colour(k.fill)}, radius ${val(k.radius)}, font ${quote(k.font, 80)}${k.copy ? ', a copy button' : ''}`)
+  if (c.changelog) lines.push(`- Changelog: ${val(c.changelog.entries)} dated entries, ${val(c.changelog.gap)}px apart`)
+  for (const [k, v] of Object.entries(c.cards)) if (v) lines.push(`- ${k === 'blog' ? 'Blog' : 'Product'} cards: ${val(v.count)}, image ratio ${val(v.ratio, '?')}, radius ${val(v.radius)} (image ${val(v.imageRadius, '?')}), ${v.border ? 'border ' + quote(v.border, 40) : 'no border'}${v.shadow ? ', shadow' : ''}; meta: ${Object.entries(v.meta).filter(([, x]) => x).map(([m, x]) => (typeof x === 'number' ? `${word(m)} ${val(x)}` : m)).join(', ') || 'none'}`)
   out.push('\n## Components (R-09; each needs a piece, or a coverage.md line)', ...(lines.length ? lines : ['None found.']))
 
   out.push('\n## Cookie banner (measured before it was declined; never accepted)')
@@ -341,12 +358,12 @@ export function siteMarkdown(s) {
   if (s.voice) {
     const v = /** @type {any} */ (s.voice)
     const pc = (/** @type {number} */ x) => `${Math.round(n(x) * 100)}%`
-    out.push('\n## Voice (patterns only: the canvas describes the voice and never carries the site\'s words)', `From ${quote(v.snap, 60)}.`, `- Headings: ${v.headings.count}, ${word(v.headings.case.main ?? 'none')} case, median ${v.headings.words.median} words, ending: period ${pc(v.headings.ending.period)}, question ${pc(v.headings.ending.question)}; you/your in ${pc(v.headings.secondPerson)}`, `- Body: median ${v.body.sentenceWords.median} words a sentence (p90 ${v.body.sentenceWords.p90}); you/your in ${pc(v.body.secondPerson)}, we/our in ${pc(v.body.firstPersonPlural)}`, `- Calls to action: ${v.ctas.count}, ${word(v.ctas.case.main ?? 'none')} case, median ${v.ctas.words.median} words, verb first ${pc(v.ctas.verbFirst)}, "free" ${pc(v.ctas.free)}, an arrow ${pc(v.ctas.arrow)}`, `- Eyebrows: ${v.eyebrows.count} (${pc(v.eyebrows.perHeading)} of headings), ${word(v.eyebrows.case.main ?? 'none')} case`, `- Numbers: in ${pc(v.numbers.blocks)} of blocks; percentages ${v.numbers.percent}, prices ${v.numbers.currency}, multipliers ${v.numbers.multiplier}, large numbers ${v.numbers.large}`)
+    out.push('\n## Voice (patterns only: the canvas describes the voice and never carries the site\'s words)', `From ${quote(v.snap, 60)}.`, `- Headings: ${val(v.headings.count)}, ${word(v.headings.case.main ?? 'none')} case, median ${val(v.headings.words.median)} words, ending: period ${pc(v.headings.ending.period)}, question ${pc(v.headings.ending.question)}; you/your in ${pc(v.headings.secondPerson)}`, `- Body: median ${val(v.body.sentenceWords.median)} words a sentence (p90 ${val(v.body.sentenceWords.p90)}); you/your in ${pc(v.body.secondPerson)}, we/our in ${pc(v.body.firstPersonPlural)}`, `- Calls to action: ${val(v.ctas.count)}, ${word(v.ctas.case.main ?? 'none')} case, median ${val(v.ctas.words.median)} words, verb first ${pc(v.ctas.verbFirst)}, "free" ${pc(v.ctas.free)}, an arrow ${pc(v.ctas.arrow)}`, `- Eyebrows: ${val(v.eyebrows.count)} (${pc(v.eyebrows.perHeading)} of headings), ${word(v.eyebrows.case.main ?? 'none')} case`, `- Numbers: in ${pc(v.numbers.blocks)} of blocks; percentages ${val(v.numbers.percent)}, prices ${val(v.numbers.currency)}, multipliers ${val(v.numbers.multiplier)}, large numbers ${val(v.numbers.large)}`)
   }
 
   if (s.quality) {
     const q = s.quality
-    out.push('\n## Quality', `- Contrast (lowest first): ${q.contrast.slice(0, 6).map((r) => `${word(r.role)} ${colour(r.fg)} on ${colour(r.bg)} ${r.ratio} ${r.level}`).join('; ') || 'none read'}${q.failing.length ? ` · failing: ${q.failing.map(word).join(', ')}` : ''}`, `- Fonts: ${q.fontFiles} files (${tallyText(q.fontFormats)}) · images: ${tallyText(q.imageFormats)}${q.modernImages !== null ? `, ${Math.round(q.modernImages * 100)}% modern formats` : ''}`, `- Drawn: ${Math.round(q.drawn.area * 100)}% of the page, ${Math.round(q.drawn.firstScreen * 100)}% of the first screen · focus rules: ${q.focusRules ?? 'none readable'}`)
+    out.push('\n## Quality', `- Contrast (lowest first): ${q.contrast.slice(0, 6).map((r) => `${word(r.role)} ${colour(r.fg)} on ${colour(r.bg)} ${val(r.ratio)} ${word(r.level)}`).join('; ') || 'none read'}${q.failing.length ? ` · failing: ${q.failing.map(word).join(', ')}` : ''}`, `- Fonts: ${val(q.fontFiles)} files (${tallyText(q.fontFormats)}) · images: ${tallyText(q.imageFormats)}${q.modernImages !== null ? `, ${Math.round(q.modernImages * 100)}% modern formats` : ''}`, `- Drawn: ${Math.round(q.drawn.area * 100)}% of the page, ${Math.round(q.drawn.firstScreen * 100)}% of the first screen · focus rules: ${val(q.focusRules, 'none readable')}`)
   }
   return out.filter((l) => l !== '').join('\n') + '\n'
 }

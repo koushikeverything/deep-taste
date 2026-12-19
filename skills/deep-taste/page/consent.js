@@ -47,7 +47,7 @@
     const styleOf = (el) => {
       const cs = getComputedStyle(el)
       const r = el.getBoundingClientRect()
-      return { box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], fill: cs.backgroundColor, image: cs.backgroundImage === 'none' ? '' : cs.backgroundImage.slice(0, 200), ink: cs.color, radius: cs.borderRadius, border: `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}`, shadow: cs.boxShadow === 'none' ? '' : cs.boxShadow.slice(0, 200), padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px), font: `${cs.fontWeight} ${cs.fontSize}/${cs.lineHeight} ${cs.fontFamily.slice(0, 80)}` }
+      return { box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], fill: cs.backgroundColor, image: cs.backgroundImage === 'none' || !/gradient\(/i.test(cs.backgroundImage) || /url\(/i.test(cs.backgroundImage) ? '' : cs.backgroundImage.slice(0, 200), ink: cs.color, radius: cs.borderRadius, border: `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}`, shadow: cs.boxShadow === 'none' ? '' : cs.boxShadow.slice(0, 200), padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px), font: `${cs.fontWeight} ${cs.fontSize}/${cs.lineHeight} ${cs.fontFamily.slice(0, 80)}` }
     }
     const b = banners[0]
     const r = b.getBoundingClientRect()
