@@ -15,7 +15,8 @@ import { blankLayer, color, parseShadow, readTasteVars, splitTop } from './token
 /** @typedef {{ N: number, rows: (cat: string) => Row[] }} Theme */
 /** @typedef {{ kind?: string, label?: string, box?: number[], screens?: number, N?: number }} Shell */
 /** @typedef {{ light: any[], dark: any[] }} PerTheme */
-/** @typedef {Theme & { theme: string | null, dark: Theme | null, shell: Shell[], recurring: any[], regions: PerTheme, bars: PerTheme, components: any[] }} Digest */
+/** @typedef {{ id: string, regions: any[], bars: any[], container: { box: number[], maxWidth: number | null } | null }} Layout */
+/** @typedef {Theme & { theme: string | null, dark: Theme | null, shell: Shell[], recurring: any[], regions: PerTheme, bars: PerTheme, layouts: Layout[], components: any[] }} Digest */
 /** @typedef {[number, number, number, number]} RGBA */
 
 const count = (s) => (Array.isArray(s) ? s.length : Number.isFinite(+s) ? +s : 0)
@@ -41,6 +42,10 @@ export function loadDigest(file) {
     recurring: objs(d.recurring),
     regions: { light: objs(d.regions?.light), dark: objs(d.regions?.dark) },
     bars: { light: objs(d.bars?.light), dark: objs(d.bars?.dark) },
+    // 1.3.1 L-1: the layouts; an older digest has none
+    layouts: objs(d.layouts)
+      .filter((l) => /^L\d{1,2}$/.test(String(l.id)))
+      .map((l) => ({ id: String(l.id), regions: objs(l.regions), bars: objs(l.bars), container: l.container && typeof l.container === 'object' && Array.isArray(l.container.box) ? { box: l.container.box.map(Number), maxWidth: Number.isFinite(+l.container.maxWidth) && l.container.maxWidth !== null ? +l.container.maxWidth : null } : null })),
     components: objs(d.components),
   }
 }
@@ -506,13 +511,18 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
  * --taste-surface-<name>, when a token has no dark value while dark regions exist (unless the dark
  * surface is the light one), and when a token is another region's measured surface in that theme
  * and not its own ("swapped"; colours within ΔE 2 are the same).
- * @param {string} html @param {Pick<Digest, 'regions'>} t @returns {string[]}
+ * 1.3.1 L-4: with layouts, name-agnostic instead: every (layout, region) with panel: yes needs some
+ * --taste-surface-* token whose light value is within ΔE 2 of its light surface and, when dark was
+ * captured, whose dark value is within ΔE 2 of its dark surface; panel: no regions (they show the
+ * page) need none. The swapped check runs per layout.
+ * @param {string} html @param {Pick<Digest, 'regions'> & { layouts?: Layout[] }} t @returns {string[]}
  */
 export function regionChecks(html, t) {
   const out = []
   const { light, dark } = readTasteVars(html)
   const L = t.regions.light, D = t.regions.dark
-  if (!L.length && !D.length) return out
+  const layouts = t.layouts ?? []
+  if (!L.length && !D.length && !layouts.length) return out
   const res = resolver(canvasRules(html))
   /** a token's value in a theme, var() resolved (dark first, then light) */
   const valueIn = (name, theme) => {
@@ -520,6 +530,35 @@ export function regionChecks(html, t) {
     if (v === undefined) return null
     const own = theme === 'dark' ? v.replace(/var\(\s*(--taste-[\w-]+)\s*\)/g, (all, n) => dark.get(n) ?? all) : v
     return rgba(res(own))
+  }
+  /** "swapped": a token that is another region's measured surface in that theme and not its own; `elsewhere` (1.3.1) holds each name's surfaces in the other layouts, which are not a swap */
+  const swapped = (theme, list, elsewhere = (_n) => []) => {
+    for (const a of list) {
+      const tok = `--taste-surface-${a.name}`
+      const c = valueIn(tok, theme)
+      if (!c || nearColor(c, rgba(a.surface))) continue
+      if (elsewhere(a.name).some((x) => nearColor(c, rgba(x)))) continue
+      const b = list.find((x) => x.name !== a.name && nearColor(c, rgba(x.surface)) && !nearColor(rgba(x.surface), rgba(a.surface)))
+      if (b) out.push(`${tok} (${theme}) is ${b.surface}, the measured surface of ${b.name}, not of ${a.name} (${a.surface ?? '?'})${layouts.length > 1 ? ` in layout ${list.layout}` : ''}: the two look swapped; take each region's surface from its own ${layouts.length ? 'Layout' : 'Regions'} row.`)
+    }
+  }
+  if (layouts.length) {
+    const tokens = [...light.keys()].filter((k) => k.startsWith('--taste-surface-'))
+    const surf = (r, theme) => (r.surface && typeof r.surface === 'object' ? r.surface[theme] : null) ?? null
+    for (const l of layouts)
+      for (const r of l.regions) {
+        if (r.panel !== 'yes' || !/^[a-z]+$/.test(String(r.name))) continue
+        const sl = surf(r, 'light'), sd = surf(r, 'dark')
+        if (!sl && !sd) continue
+        const ok = tokens.some((k) => (!sl || nearColor(valueIn(k, 'light'), rgba(sl))) && (!sd || nearColor(valueIn(k, 'dark'), rgba(sd))))
+        if (!ok) out.push(`Layout ${l.id} region ${r.name} is a panel (${[sl && 'light ' + sl, sd && 'dark ' + sd].filter(Boolean).join(', ')}) but no --taste-surface-* token has ${sl && sd ? 'that light value and that dark value' : sl ? 'that light value' : 'that dark value'} (within ΔE 2): add one in :root${sd ? ', with its dark value in the dark block' : ''}.`)
+      }
+    for (const theme of /** @type {const} */ (['light', 'dark']))
+      for (const l of layouts) {
+        const list = Object.assign(l.regions.filter((r) => /^[a-z]+$/.test(String(r.name)) && surf(r, theme)).map((r) => ({ name: r.name, surface: surf(r, theme) })), { layout: l.id })
+        swapped(theme, list, (n) => layouts.filter((o) => o !== l).flatMap((o) => o.regions.filter((r) => r.name === n).map((r) => surf(r, theme)).filter(Boolean)))
+      }
+    return out
   }
   const names = [...new Set([...L, ...D].map((r) => String(r.name)).filter((n) => /^[a-z]+$/.test(n)))]
   for (const n of names) {
@@ -530,15 +569,8 @@ export function regionChecks(html, t) {
       if (!row || !nearColor(valueIn(tok, 'light'), rgba(row.surface))) out.push(`${tok} has no dark value, and the app digest has dark regions${row?.surface ? ` (${n} dark: ${row.surface})` : ''}: add it to the dark :root block.`)
     }
   }
-  for (const [theme, list] of /** @type {[string, any[]][]} */ ([['light', L], ['dark', D]])) {
-    for (const a of list) {
-      const tok = `--taste-surface-${a.name}`
-      const c = valueIn(tok, theme)
-      if (!c || nearColor(c, rgba(a.surface))) continue
-      const b = list.find((x) => x.name !== a.name && nearColor(c, rgba(x.surface)) && !nearColor(rgba(x.surface), rgba(a.surface)))
-      if (b) out.push(`${tok} (${theme}) is ${b.surface}, the measured surface of ${b.name}, not of ${a.name} (${a.surface ?? '?'}): the two look swapped; take each region's surface from its own Regions row.`)
-    }
-  }
+  swapped('light', L)
+  swapped('dark', D)
   return out
 }
 

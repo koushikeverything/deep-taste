@@ -366,7 +366,7 @@ test('R-03: --taste-surface-* values are outside the :root cap of 20', async () 
 test('R-03 / R-07a: measuredSizes gives page/check.js each region and the header tab bar', async () => {
   const { measuredSizes } = await import(pathToFileURL(join(SKILL, 'lib', 'check.mjs')).href)
   const d = { regions: REGIONS, bars: { light: [{ kind: 'nav', in: 'header', height: 40, width: 300 }, { kind: 'tablist', in: 'header', height: 48, width: 680 }], dark: [] } }
-  assert.deepEqual(measuredSizes(d), { header: { w: 700, h: 64 }, sidebar: { w: 200, h: 384 }, canvas: { w: 500, h: 384 }, tabbar: { w: 680, h: 48 }, navbar: { w: 0, h: 40 } }) // check DX-P3: the header nav row as navbar, height only
+  assert.deepEqual(measuredSizes(d), { L1: { header: { w: 700, h: 64 }, sidebar: { w: 200, h: 384 }, canvas: { w: 500, h: 384 }, tabbar: { w: 680, h: 48 }, navbar: { w: 0, h: 40 } } }) // check DX-P3: the header nav row as navbar, height only; 1.3.1 L-4: an older digest is one layout, L1
   assert.deepEqual(measuredSizes({ regions: { light: [], dark: [] }, bars: { light: [], dark: [] } }), {})
 })
 
@@ -452,4 +452,80 @@ test('check DX-P3 via M check --run: an unknown data-region name warns with the 
   const w = warnings(r.out)
   assert.ok(w.includes('bars: unknown region name "topbar": use one of header, sidebar, canvas, tabbar, navbar.'), w.join('\n')) // check DX-P3: not skipped silently
   assert.ok(w.includes('bars: [data-region=navbar] is 333×52, measured 40px tall (height +12px): draw it at the measured size, ±2px.'), w.join('\n')) // check DX-P3: height only, the width is free
+})
+
+// 1.3.1 L-4: layouts in the app digest, as merge writes them (GitHub-shaped: a repository shell and a dashboard shell)
+const LAYOUTS = [
+  { id: 'L1', screens: ['03-repo', '04-repo-dark'], regions: [
+    { name: 'header', box: [0, 0, 700, 100], surface: { light: '#f6f8fa', dark: '#010409' }, ownFill: { light: '#f6f8fa', dark: '#010409' }, panel: 'yes' },
+    { name: 'canvas', box: [0, 100, 700, 384], surface: { light: '#ffffff', dark: '#0d1117' }, ownFill: { light: null, dark: null }, panel: 'no' },
+  ], bars: [{ kind: 'nav', in: 'header', height: 48, width: 700 }], container: { box: [112, 100, 476, 384], maxWidth: 476 } },
+  { id: 'L2', screens: ['01-dash', '02-dash-dark'], regions: [
+    { name: 'header', box: [0, 0, 700, 64], surface: { light: '#f6f8fa', dark: '#010409' }, ownFill: { light: '#f6f8fa', dark: '#010409' }, panel: 'yes' },
+    { name: 'sidebar', box: [0, 64, 200, 384], surface: { light: '#ffffff', dark: '#0d1117' }, ownFill: { light: '#ffffff', dark: '#0d1117' }, panel: 'yes' },
+    { name: 'canvas', box: [200, 64, 500, 384], surface: { light: '#ffffff', dark: '#010409' }, ownFill: { light: null, dark: null }, panel: 'no' },
+    { name: 'rail', box: [560, 64, 140, 384], surface: { light: '#ffffff', dark: '#010409' }, ownFill: { light: null, dark: null }, panel: 'no' },
+  ], bars: [], container: null },
+  { id: 'L3', screens: ['05-settings'], regions: [
+    { name: 'sidebar', box: [0, 64, 272, 384], surface: { light: '#f6f8fa', dark: null }, ownFill: { light: '#f6f8fa', dark: null }, panel: 'yes' },
+  ], bars: [], container: null },
+]
+const L1_REGIONS = { light: [{ name: 'header', box: [0, 0, 700, 100], surface: '#f6f8fa' }, { name: 'canvas', box: [0, 100, 700, 384], surface: '#ffffff' }], dark: [{ name: 'header', box: [0, 0, 700, 100], surface: '#010409' }, { name: 'canvas', box: [0, 100, 700, 384], surface: '#0d1117' }] }
+
+test('1.3.1 L-4: measuredSizes gives each layout its own sizes, and the container by its width', async () => {
+  const { measuredSizes } = await import(pathToFileURL(join(SKILL, 'lib', 'check.mjs')).href)
+  const got = measuredSizes({ regions: L1_REGIONS, bars: { light: [], dark: [] }, layouts: LAYOUTS })
+  assert.deepEqual(Object.keys(got), ['L1', 'L2', 'L3']) // 1.3.1 L-4
+  assert.deepEqual(got.L1, { header: { w: 700, h: 100 }, canvas: { w: 700, h: 384 }, navbar: { w: 0, h: 48 }, container: { w: 476, h: 0 } }) // 1.3.1 L-4: container held by width
+  assert.deepEqual(got.L2.header, { w: 700, h: 64 }) // 1.3.1 L-4: not a median of 64 and 100
+  assert.equal(got.L2.container, undefined)
+})
+
+test('1.3.1 L-4: regionChecks with layouts: each panel needs some token for its light and dark surface; a bare rail needs none', async () => {
+  const { regionChecks } = await lib()
+  const t = { regions: L1_REGIONS, layouts: LAYOUTS }
+  // name-agnostic: tokens named however the builder likes, one per distinct panel surface pair
+  const ok = surfaces({ bar: '#f6f8fa', panel: '#ffffff', settings: '#f6f8fa' }, { bar: '#010409', panel: '#0d1117' })
+  assert.deepEqual(regionChecks(ok, t), []) // 1.3.1 L-4: L3's sidebar has no dark: its light value is enough; the bare rail and canvases need none
+  const missing = regionChecks(surfaces({ bar: '#f6f8fa' }, { bar: '#010409' }), t)
+  assert.deepEqual(missing, ['Layout L2 region sidebar is a panel (light #ffffff, dark #0d1117) but no --taste-surface-* token has that light value and that dark value (within ΔE 2): add one in :root, with its dark value in the dark block.']) // 1.3.1 L-4: names the layout and region; L3's sidebar (#f6f8fa light only) is met by bar
+  const wrongDark = regionChecks(surfaces({ bar: '#f6f8fa', panel: '#ffffff' }, { bar: '#010409', panel: '#010409' }), t)
+  assert.ok(wrongDark.some((w) => w.startsWith('Layout L2 region sidebar is a panel')), wrongDark.join('\n')) // 1.3.1 L-4: the dark value must match too
+  assert.ok(!wrongDark.some((w) => /region (rail|canvas)/.test(w)), wrongDark.join('\n')) // 1.3.1 L-4: panel: no needs no token
+})
+
+test('1.3.1 L-4: the swapped check runs per layout, and a surface another layout measures for that name is no swap', async () => {
+  const { regionChecks } = await lib()
+  const t = { regions: L1_REGIONS, layouts: LAYOUTS }
+  // --taste-surface-canvas dark #0d1117 is L1's canvas; in L2 it equals the sidebar's dark surface, but it is no swap
+  const named = surfaces({ header: '#f6f8fa', sidebar: '#ffffff', canvas: '#ffffff' }, { header: '#010409', sidebar: '#0d1117', canvas: '#0d1117' })
+  assert.deepEqual(regionChecks(named, t), []) // 1.3.1 L-4
+  const swap = regionChecks(surfaces({ header: '#f6f8fa', sidebar: '#ffffff' }, { header: '#010409', sidebar: '#010409' }), t)
+  assert.ok(swap.includes('--taste-surface-sidebar (dark) is #010409, the measured surface of header, not of sidebar (#0d1117) in layout L2: the two look swapped; take each region\'s surface from its own Layout row.'), swap.join('\n')) // 1.3.1 L-4: per layout
+})
+
+test('1.3.1 L-4 via M check --run: a region passes at any layout\'s size, or only its data-layout\'s; the container is held by width', { skip: needsChrome }, () => {
+  const R = run((d) => ({ ...d, regions: L1_REGIONS, bars: { light: [], dark: [] }, layouts: LAYOUTS, components: [] }))
+  const dir = canvasWith(`
+<template id="shells" data-name="Layout · shells" data-w="700" data-h="600">
+  <style>
+    :host { display: block; background: var(--taste-ground); }
+    .h100 { height: 100px; } .h64 { height: 64px; } .h76 { height: 76px; } .col { width: 476px; height: 10px; } .col2 { width: 500px; height: 10px; }
+  </style>
+  <div class="h100" data-region="header"></div>
+  <div class="h64" data-region="header"></div>
+  <div class="h76" data-region="header"></div>
+  <div data-layout="L1"><div class="h64" data-region="header"></div><div class="col" data-region="container"></div></div>
+  <div data-layout="L2"><div class="col2" data-region="container"></div></div>
+  <div data-layout="L9"><div class="h64" data-region="header"></div></div>
+</template>`, withSurfaces({ ...RIGHT_L, canvas: '#ffffff' }, RIGHT_D))
+  const r = m(['check', join(dir, 'index.html'), tmp(), '--run', R])
+  assert.equal(r.code, 0, r.out + r.err)
+  const w = warnings(r.out).filter((x) => x.startsWith('shells:'))
+  assert.deepEqual(w, [
+    'shells: [data-region=header] is 700×76, measured 700×64 in L2 (nearest; 700×100 in L1) (height +12px): draw it at one layout\'s size, ±2px, and mark the piece with data-layout="L<n>".',
+    'shells: [data-region=header] is 700×64, measured 700×100 in L1 (height -36px): draw it at that layout\'s size, ±2px.',
+    'shells: unknown region name "container" in layout L2: use one of header, sidebar, canvas, rail.',
+    'shells: unknown layout "L9": use one of L1, L2, L3.',
+  ], w.join('\n')) // 1.3.1 L-4: 100 and 64 pass unpinned; 64 under data-layout="L1" does not; the 476 container passes in L1
 })
