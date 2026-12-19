@@ -813,3 +813,124 @@ export function leaks({ files, labels = [], urls = [], publicWords = [] }) {
   }
   return out
 }
+
+// ——— loop 4 U9 (R-12, W7): a website canvas held to the site digest ———
+
+/** @typedef {{ type: string, count: number, pages: number, theme: Record<string, number>, contentWidth: number | null, contentWidths: Record<string, number | null> }} SiteSection */
+/** @typedef {{ widths: number[], sections: SiteSection[], pageTypes: string[], fluid: Record<string, { sizes: Record<string, number>, fit: string | null }> }} Site */
+
+const SITE_WIDTHS = [375, 768, 1024, 1280, 1440, 1920]
+const NAME = /^[a-z][a-z0-9-]{0,39}$/
+const num = (/** @type {unknown} */ x) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
+
+/**
+ * The `site` key of app-digest.json (`explore.mjs merge` on a website run), reduced to what check holds a
+ * canvas to; null when the digest has none (a product run). Type and role names outside the plain
+ * vocabulary (lower case, digits, hyphens) are dropped: they are never echoed.
+ * @param {string} file @returns {Site | null}
+ */
+export function loadSite(file) {
+  let d
+  try { d = JSON.parse(readFileSync(file, 'utf8')) } catch { return null }
+  const s = d?.site
+  if (!s || typeof s !== 'object') return null
+  const widths = Array.isArray(s.widths) && s.widths.every((w) => Number.isFinite(w)) && s.widths.length ? s.widths.map(Number) : SITE_WIDTHS
+  /** @param {any} o @returns {Record<string, number>} */
+  const nums = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => num(v) !== null))
+  return {
+    widths,
+    sections: objs(s.sections).filter((t) => NAME.test(String(t.type))).map((t) => ({
+      type: String(t.type),
+      count: num(t.count) ?? 0,
+      pages: num(t.pages) ?? 0,
+      theme: nums(t.theme),
+      contentWidth: num(t.contentWidth),
+      contentWidths: Object.fromEntries(Object.entries(t.contentWidths && typeof t.contentWidths === 'object' ? t.contentWidths : {}).map(([w, v]) => [w, num(v)])),
+    })),
+    pageTypes: [...new Set(objs(s.pageTypes).map((p) => String(p.type)).filter((x) => NAME.test(x)))],
+    fluid: Object.fromEntries(Object.entries(s.fluid && typeof s.fluid === 'object' ? s.fluid : {}).filter(([k, v]) => NAME.test(k) && v && typeof v === 'object').map(([k, v]) => [k, { sizes: nums(v.sizes), fit: typeof v.fit?.value === 'string' ? v.fit.value : null }])),
+  }
+}
+
+/** A role whose measured size changes by more than 1px across the widths. @param {{ sizes: Record<string, number> }} r */
+export const isFluid = (r) => { const v = Object.values(r.sizes); return v.length > 1 && Math.max(...v) - Math.min(...v) > 1 }
+
+/** The values of an attribute anywhere in the markup (templates included), lower-cased. @param {string} html @param {string} name */
+const attrValues = (html, name) => new Set([...stripComments(html).matchAll(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'gi'))].map((m) => (m[1] ?? m[2] ?? m[3]).trim().toLowerCase()))
+
+/**
+ * R-12: every section type and page type in the site digest has a piece (data-section="<type>",
+ * data-page-type="<type>") or a coverage.md line (`section <type> · skipped: <why>`, `page-type <type> ·
+ * skipped: <why>`): problems. Every fluid role (its size changes across the widths) has a --taste-text-<role>
+ * token: warnings.
+ * @param {{ html: string, coverage?: string, site: Site }} input @returns {{ problems: string[], warnings: string[] }}
+ */
+export function siteChecks({ html, coverage = '', site }) {
+  const problems = [], warnings = []
+  const sections = attrValues(html, 'data-section'), pages = attrValues(html, 'data-page-type')
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const skipped = (kind, t) => new RegExp(`^\\s*(?:[-*]\\s*)?${kind}\\s+${esc(t)}\\s*·\\s*skipped:\\s*\\S`, 'im').test(coverage)
+  for (const t of site.sections) {
+    if (sections.has(t.type) || skipped('section', t.type)) continue
+    problems.push(`Section type ${t.type} (${t.count} on ${t.pages} page${t.pages === 1 ? '' : 's'}) has no piece and no coverage.md line: draw it as a piece with data-section="${t.type}", or add “section ${t.type} · skipped: <why>” to coverage.md.`)
+  }
+  for (const p of site.pageTypes) {
+    if (pages.has(p) || skipped('page-type', p)) continue
+    problems.push(`Page type ${p} has no “Layout · ${p}” piece and no coverage.md line: draw its section order with data-page-type="${p}", or add “page-type ${p} · skipped: <why>” to coverage.md.`)
+  }
+  const { light } = readTasteVars(html)
+  for (const [role, r] of Object.entries(site.fluid)) {
+    if (!isFluid(r) || light.has(`--taste-text-${role}`)) continue
+    warnings.push(`Fluid role ${role} (${Object.values(r.sizes).join(' / ')}px across the widths) has no --taste-text-${role} token: write it in :root${r.fit ? ` as ${cut(r.fit, 80)}` : ' as the steps, with @media overrides'}, and use it where the role is drawn.`)
+  }
+  return { problems, warnings }
+}
+
+/**
+ * W7: the canvas never carries the site's words. A run of `n` (8) or more consecutive words shared by the
+ * canvas's visible text (text, alt, placeholder, aria-label and title; not styles, scripts or comments) and
+ * any of the site's own strings is a problem, named by where it is and how long it is, never by the words.
+ * `ran` is false when no source string has n words: then nothing could be compared, and check says so.
+ * @param {string} html @param {string[]} texts the site's strings, as the run kept them @param {number} [n]
+ * @returns {{ ran: boolean, problems: string[] }}
+ */
+export function copiedPhrases(html, texts, n = 8) {
+  const words = (/** @type {string} */ s) => String(s).normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) ?? []
+  const grams = new Set()
+  let usable = 0
+  for (const t of texts) {
+    const w = words(t)
+    if (w.length < n) continue
+    usable++
+    for (let i = 0; i + n <= w.length; i++) grams.add(w.slice(i, i + n).join(' '))
+  }
+  if (!usable) return { ran: false, problems: [] }
+  /** the visible text of a tree, attribute text included, as one string per block so runs never join two places @param {Node} node */
+  const visible = (node) => {
+    const out = []
+    const walk = (/** @type {Node} */ k) => {
+      for (const a of ['alt', 'placeholder', 'aria-label', 'title']) { const v = attr(k.attrs, a); if (v) out.push(v) }
+      out.push(k.kids.map((c) => (typeof c === 'string' ? c : ' ')).join(''))
+      for (const c of k.kids) if (typeof c !== 'string') walk(c)
+    }
+    walk(node)
+    return out
+  }
+  const inline = (/** @type {Node} */ node) => [textOf(node), ...visible(node)]
+  const problems = []
+  const scan = (/** @type {string[]} */ blocks, /** @type {string} */ where) => {
+    let best = 0
+    for (const b of blocks) {
+      const w = words(b)
+      let run = 0
+      for (let i = 0; i + n <= w.length; i++) {
+        if (grams.has(w.slice(i, i + n).join(' '))) { run = run ? run + 1 : n; best = Math.max(best, run) } else run = 0
+      }
+    }
+    if (best) problems.push(`${where} shares a run of ${best} words with the site's own text (W7): write new copy in the site's voice; a canvas never carries the site's words.`)
+  }
+  const clean = stripComments(html)
+  for (const p of templates(clean)) scan(inline(tree(p.src)), `piece ${p.id || p.name || 'a template'}`)
+  scan(inline(tree(clean.replace(/<template\b[\s\S]*?<\/template>/gi, ' '))), 'index.html outside the pieces')
+  return { ran: true, problems }
+}

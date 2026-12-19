@@ -529,3 +529,44 @@ test('1.3.1 L-4 via M check --run: a region passes at any layout\'s size, or onl
     'shells: unknown layout "L9": use one of L1, L2, L3.',
   ], w.join('\n')) // 1.3.1 L-4: 100 and 64 pass unpinned; 64 under data-layout="L1" does not; the 476 container passes in L1
 })
+
+// ——— loop 4 U9 (R-12, W7): siteChecks and copiedPhrases, on markup alone ———
+
+const SITE_MD = {
+  widths: [375, 768, 1024, 1280, 1440, 1920],
+  sections: [{ type: 'hero', count: 3, pages: 2, theme: { light: 3 }, contentWidth: 1200, contentWidths: {} }, { type: 'pricing', count: 1, pages: 1, theme: { light: 1 }, contentWidth: 1100, contentWidths: {} }, { type: 'logo-wall', count: 2, pages: 2, theme: { light: 2 }, contentWidth: 1000, contentWidths: {} }],
+  pageTypes: ['home', 'article', 'pricing'],
+  fluid: { display: { sizes: { 375: 40, 1440: 80 }, fit: 'clamp(40px, 25px + 3.8vw, 80px)' }, h2: { sizes: { 375: 28, 1440: 32 }, fit: 'clamp(28px, 26.6px + 0.38vw, 32px)' }, body: { sizes: { 375: 16, 1440: 16 }, fit: '16px' } },
+}
+const siteCanvas = (root, body) => `<!doctype html><html><head><style>:root { --taste-ink: #111111; ${root} }</style></head><body>${body}</body></html>`
+
+test('R-12: siteChecks: each section type and page type needs a piece or a coverage line; each fluid role a --taste-text-* token', async () => {
+  const { siteChecks } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const html = siteCanvas('--taste-text-display: clamp(40px, 25px + 3.8vw, 80px);', `
+<template id="hero" data-name="Section · hero" data-w="1440"><section data-section="hero"><h1 data-text-role="display">Invented</h1></section></template>
+<template id="home" data-name="Layout · home" data-w="1440" data-page-type="home"><div data-block="hero"></div></template>`)
+  const coverage = '- section logo-wall · skipped: logos are never drawn; each is a placeholder in the hero\npage-type article · skipped: behind a paywall\nsection pricing · skipped:\n'
+  const r = siteChecks({ html, coverage, site: SITE_MD })
+  assert.deepEqual(r.problems, [
+    'Section type pricing (1 on 1 page) has no piece and no coverage.md line: draw it as a piece with data-section="pricing", or add “section pricing · skipped: <why>” to coverage.md.', // R-12: a skipped line with no reason does not cover
+    'Page type pricing has no “Layout · pricing” piece and no coverage.md line: draw its section order with data-page-type="pricing", or add “page-type pricing · skipped: <why>” to coverage.md.', // R-12
+  ])
+  assert.deepEqual(r.warnings, ['Fluid role h2 (28 / 32px across the widths) has no --taste-text-h2 token: write it in :root as clamp(28px, 26.6px + 0.38vw, 32px), and use it where the role is drawn.']) // R-12: display has its token, body is fixed
+})
+
+test('W7: copiedPhrases: 8 consecutive words of the site in the canvas is a problem, named by place and length, never by the words', async () => {
+  const { copiedPhrases } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const site = ['Design, build and ship your next website in a single afternoon', 'Pricing', 'Get started']
+  const seven = siteCanvas('', '<template id="a" data-name="Section · hero"><h1>Design, build and ship your next website</h1><p>in a planner</p></template>')
+  assert.deepEqual(copiedPhrases(seven, site), { ran: true, problems: [] }) // W7: 7 words is not a copy, and a run never joins two blocks
+  const eight = siteCanvas('', '<template id="b" data-name="Section · hero"><h1>Design, <em>build</em> and ship your next website in</h1></template><p title="ship your next website in a single afternoon">x</p>')
+  const r = copiedPhrases(eight, site)
+  assert.deepEqual(r.problems, [
+    "piece b shares a run of 8 words with the site's own text (W7): write new copy in the site's voice; a canvas never carries the site's words.", // W7: across inline markup and punctuation
+    "index.html outside the pieces shares a run of 8 words with the site's own text (W7): write new copy in the site's voice; a canvas never carries the site's words.", // W7: attribute text counts
+  ])
+  assert.ok(!r.problems.join(' ').toLowerCase().includes('afternoon')) // W7: the words are never echoed
+  const styled = siteCanvas('', '<template id="c" data-name="x"><style>/* Design, build and ship your next website in a single afternoon */</style><!-- Design, build and ship your next website in a single afternoon --><p>ok</p></template>')
+  assert.deepEqual(copiedPhrases(styled, site).problems, []) // W7: styles and comments are not visible text
+  assert.deepEqual(copiedPhrases(eight, ['Pricing', 'Get started']), { ran: false, problems: [] }) // W7: no 8-word source → it says it could not run
+})

@@ -95,7 +95,7 @@ export function siteOf(snaps, run) {
     const a = rich(s)
     if (!a) continue
     a.sections.forEach((/** @type {any} */ x, /** @type {number} */ i) => {
-      const t = byType.get(x.type) ?? { type: x.type, count: 0, pages: new Set(), padTop: [], padBottom: [], theme: [], background: [], bleed: [], contentWidth: [], gap: [], grid: Object.fromEntries(WIDTHS.map((w) => [w, []])), dividers: 0, reasons: [] }
+      const t = byType.get(x.type) ?? { type: x.type, count: 0, pages: new Set(), padTop: [], padBottom: [], theme: [], background: [], bleed: [], contentWidth: [], gap: [], grid: Object.fromEntries(WIDTHS.map((w) => [w, []])), widths: Object.fromEntries(WIDTHS.map((w) => [w, []])), dividers: 0, reasons: [] }
       t.count++
       t.pages.add(s.dir)
       t.padTop.push(n(x.pad?.[0]))
@@ -111,6 +111,7 @@ export function siteOf(snaps, run) {
         const other = at(s, w)
         const m = other?.sections.find((/** @type {any} */ y) => (w === RICH ? y === x : y.match === i))
         if (m) t.grid[w].push(m.grid?.columns ?? 1)
+        if (m && Number.isFinite(m.contentWidth)) t.widths[w].push(m.contentWidth)
       }
       byType.set(x.type, t)
     })
@@ -126,6 +127,8 @@ export function siteOf(snaps, run) {
       background: mode(t.background),
       bleed: mode(t.bleed),
       contentWidth: median(t.contentWidth),
+      // U9: the content width at each width, for M check's six-width pass (null where no partner was found)
+      contentWidths: Object.fromEntries(WIDTHS.map((w) => [w, t.widths[w].length ? median(t.widths[w]) : null])),
       gap: median(t.gap),
       grid: Object.fromEntries(WIDTHS.map((w) => [w, t.grid[w].length ? Math.round(/** @type {number} */ (median(t.grid[w]))) : null])),
       dividers: t.dividers,
@@ -279,6 +282,7 @@ export function siteMarkdown(s) {
 
   out.push('\n## Sections by type', `Measured at ${RICH}; grid is the median column count at each width (${W.join(' / ')}). Each type needs a \`data-section\` piece, or a coverage.md line.`, '| type | count | pages | padding top/bottom | theme | background | bleed | content width | gap | grid by width | dividers |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
   for (const t of s.sections) out.push(`| ${word(t.type)} | ${t.count} | ${t.pages} | ${t.padding[0] ?? '?'} / ${t.padding[1] ?? '?'} | ${tallyText(t.theme)} | ${t.background} | ${t.bleed} | ${t.contentWidth ?? '?'} | ${t.gap ?? '—'} | ${W.map((w) => t.grid[w] ?? '–').join(' / ')} | ${t.dividers} |`)
+  if (s.sections.some((t) => Object.values(t.contentWidths ?? {}).some((x) => x !== null))) out.push(`Content width at each width (${W.join(' / ')}): ${s.sections.map((t) => `${word(t.type)} ${W.map((w) => t.contentWidths?.[w] ?? '–').join(' / ')}`).join(' · ')}`)
   const others = s.sections.find((t) => t.type === 'other')
   if (others?.reasons) out.push('\n### Other sections (F-07: each fits no type)', ...others.reasons.map((r) => `- ${r}`))
 

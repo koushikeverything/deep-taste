@@ -4,6 +4,42 @@
 (async () => {
   await document.fonts.ready
   await new Promise((r) => setTimeout(r, 600))
+  // loop 4 U9 (R-12, A-07): the six-width pass of a website canvas. lib/check.mjs sets the viewport to one width,
+  // widens the frames of the pieces that carry data-section, data-text-role or data-page-type to it, sets
+  // __deepTasteSitePass to the width, and runs this script again: it then only reads, per piece, each
+  // [data-section]'s content width and theme, each [data-text-role]'s font size, and the data-page-type values.
+  // Sizes are layout sizes (offsetWidth, computed font-size), so the canvas's zoom never changes them.
+  const sitePass = /** @type {any} */ (window).__deepTasteSitePass
+  if (sitePass) {
+    const rgbaOf = (c) => { const m = (c || '').match(/[\d.]+/g); return m ? [+m[0], +m[1], +m[2], m[3] === undefined ? 1 : +m[3]] : null }
+    const lin = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    const luma = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+    const up = (e) => e.parentElement || (e.getRootNode() instanceof ShadowRoot ? e.getRootNode().host : null)
+    // as page/sections.js decides it: the first painted ground at or above the section; over a picture or
+    // gradient, light text means a dark section
+    const themeOf = (el) => {
+      for (let e = el; e; e = up(e)) {
+        const cs = getComputedStyle(e), c = rgbaOf(cs.backgroundColor)
+        if (c && c[3] > 0.5) return luma(c) < 0.4 ? 'dark' : 'light'
+        if (cs.backgroundImage !== 'none') { const t = rgbaOf(getComputedStyle(el.querySelector('h1, h2, h3, p') || el).color); return t && luma(t) > 0.5 ? 'dark' : 'light' }
+      }
+      return null
+    }
+    const inner = (el) => { const cs = getComputedStyle(el); return Math.round(el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) }
+    const pieces = []
+    for (const sec of document.querySelectorAll('.tc-item')) {
+      const id = sec.dataset.id, tpl = document.getElementById(id), root = sec.querySelector('.tc-preview')?.shadowRoot
+      if (!root || !tpl) continue
+      const sections = [...root.querySelectorAll('[data-section]')].map((el) => {
+        const content = el.querySelector('[data-content]')
+        return { type: (el.getAttribute('data-section') || '').trim().toLowerCase().slice(0, 40), contentWidth: content ? inner(content) : inner(el), marked: !!content, theme: themeOf(el) }
+      })
+      const roles = [...root.querySelectorAll('[data-text-role]')].map((el) => ({ role: (el.getAttribute('data-text-role') || '').trim().toLowerCase().slice(0, 40), size: Math.round(parseFloat(getComputedStyle(el).fontSize) * 100) / 100 }))
+      const pages = [...(tpl.hasAttribute('data-page-type') ? [tpl] : []), ...root.querySelectorAll('[data-page-type]')].map((el) => (el.getAttribute('data-page-type') || '').trim().toLowerCase().slice(0, 40))
+      if (sections.length || roles.length || pages.length) pieces.push({ id, sections, roles, pages })
+    }
+    return { width: sitePass, pieces }
+  }
   const problems = [], warnings = []
   // B6: a short (≤ 150 ms) transition of colour, background, border colour, opacity or box-shadow only,
   // with no animation or keyframes, is a hover tint, not motion: it needs no reduced-motion rule
@@ -50,11 +86,17 @@
   if (!named(/^Signature\b/i)) problems.push('No “Signature · …” piece: the moment people remember from the source, drawn at full fidelity, up to 960 wide.')
   if (!named(/^Application\b/i)) problems.push('No “Application · …” piece: the taste on an element the source does not have.')
   const kind = (t) => (/^(Layout|Signature)\b/i.exec(t.dataset.name || '') || [''])[0].toLowerCase()
+  // loop 4 U9 (R-12): in a website canvas (held to a site digest, or with data-section / data-page-type pieces),
+  // sections are pieces: a section piece, a page-type layout and the breakpoint table may be as wide as the
+  // page; everything else keeps the element rules
+  const siteMarks = (t) => t.hasAttribute('data-section') || t.hasAttribute('data-page-type') || !!t.content.querySelector('[data-section], [data-page-type]')
+  const site = !!(/** @type {any} */ (window).__deepTasteSite) || tpls.some(siteMarks)
+  const sitewide = (t) => site && (siteMarks(t) || /^(Breakpoints?|Layout)\b/i.test(t.dataset.name || ''))
   const wide = tpls.filter((t) => +t.dataset.w > 720)
-  const bad = wide.filter((t) => !kind(t) || (kind(t) === 'signature' && +t.dataset.w > 960))
-  const maxLayouts = app ? 3 : 1, maxItems = app ? 32 : 14
-  if (bad.length || wide.filter((t) => kind(t) === 'layout').length > maxLayouts || wide.filter((t) => kind(t) === 'signature').length > 1) problems.push('Pieces are elements, not sections: only ' + maxLayouts + ' Layout piece(s) and one Signature piece (≤ 960) may be wider than 720 (' + wide.map((t) => t.id + ' ' + t.dataset.w).join(', ') + ').')
-  if (tpls.length < 6 || tpls.length > maxItems) problems.push(tpls.length + ' items; make 6–' + maxItems + (app ? ' for a whole app.' : '.'))
+  const bad = wide.filter((t) => !sitewide(t) && (!kind(t) || (kind(t) === 'signature' && +t.dataset.w > 960)))
+  const maxLayouts = app ? 3 : 1, maxItems = site ? 40 : app ? 32 : 14
+  if (bad.length || wide.filter((t) => kind(t) === 'layout' && !sitewide(t)).length > maxLayouts || wide.filter((t) => kind(t) === 'signature').length > 1) problems.push((site ? 'Pieces are elements, apart from sections: only section pieces (data-section), page-type layouts (data-page-type), the Breakpoints piece and one Signature piece (≤ 960) may be wider than 720 (' : 'Pieces are elements, not sections: only ' + maxLayouts + ' Layout piece(s) and one Signature piece (≤ 960) may be wider than 720 (') + wide.map((t) => t.id + ' ' + t.dataset.w).join(', ') + ').')
+  if (tpls.length < 6 || tpls.length > maxItems) problems.push(tpls.length + ' items; make 6–' + maxItems + (site ? ' for a website.' : app ? ' for a whole app.' : '.'))
   const seen = new Set(), names = new Set()
   for (const t of tpls) {
     if (seen.has(t.id)) problems.push('Duplicate id: ' + t.id); seen.add(t.id)
@@ -169,8 +211,8 @@
       return mx - mn < 14
     })
     if (grey) warnings.push(id + ': a flat grey box stands in for a picture (.' + String(grey.className).split(' ')[0] + '); draw it in the source’s colours and light.')
-    items.push({ id, w: +tpl.dataset.w || 640, name: tpl.dataset.name, pairs: [...pairs].map((p) => p.split('|').map(Number)) })
+    items.push({ id, w: +tpl.dataset.w || 640, name: tpl.dataset.name, pairs: [...pairs].map((p) => p.split('|').map(Number)), ...(tpl.hasAttribute('data-page-type') || root.querySelector('[data-section], [data-text-role], [data-page-type]') ? { site: true } : {}) })
   }
   for (const [line, ids] of Object.entries(big)) if (ids.size > 1) problems.push('“' + line + '” is a large line in ' + [...ids].join(', ') + ': each piece gets its own copy, so the canvas shows more of the taste.')
-  return { problems, warnings, items, title: document.title, app, missing }
+  return { problems, warnings, items, title: document.title, app, site, missing }
 })()

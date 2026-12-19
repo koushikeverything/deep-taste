@@ -1,0 +1,153 @@
+// loop 4 U9 (R-12, A-07, W7): `M check --run R` holds a website canvas to the site digest at six widths.
+// The canvas is canvas-ok (known to pass) with website pieces added: section pieces (data-section), a
+// page-type layout (data-page-type) and fluid type (data-text-role, --taste-text-*). The run is a temp
+// folder with an app-digest.json whose `site` key is written here, and one snap whose type sample is the
+// site's own text (W7). A product digest (no site key) never reaches any of this (R-14).
+import assert from 'node:assert/strict'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { before, describe, test } from 'node:test'
+import { FIX, SKILL, m, needsChrome, tmp } from './helpers.mjs'
+
+const { siteWidthChecks } = await import(pathToFileURL(join(SKILL, 'lib', 'check.mjs')).href)
+const { loadSite } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+
+const section = (out, head) => (out.split(`\n${head}\n`)[1] ?? '').split('\n\n')[0].split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2))
+const problems = (out) => section(out, 'Fix:')
+const warnings = (out) => section(out, 'Look at:')
+
+// the site as measured: a 1200px column inside 32px gutters; display text clamp(40px, 20px + 4vw, 96px); body 17px
+const W = [375, 768, 1024, 1280, 1440, 1920]
+const column = Object.fromEntries(W.map((w) => [w, Math.min(1200, w - 64)]))
+const display = { 375: 40, 768: 50.72, 1024: 60.96, 1280: 71.2, 1440: 77.6, 1920: 96 }
+const SITE = {
+  origin: 'https://studio.test',
+  source: 'nav-footer',
+  widths: W,
+  pageTypes: [{ type: 'home', sample: 'https://studio.test/', snap: '01-home' }, { type: 'pricing', sample: 'https://studio.test/pricing', snap: null }],
+  sections: [
+    { type: 'hero', count: 2, pages: 2, theme: { light: 2 }, contentWidth: 1200, contentWidths: column },
+    { type: 'feature-grid', count: 2, pages: 1, theme: { light: 2 }, contentWidth: 1200, contentWidths: column },
+    { type: 'footer', count: 2, pages: 2, theme: { dark: 2 }, contentWidth: 1200, contentWidths: column },
+    { type: 'faq', count: 1, pages: 1, theme: { light: 1 }, contentWidth: 720, contentWidths: {} },
+  ],
+  fluid: {
+    display: { sizes: display, fit: { value: 'clamp(40px, 20px + 4vw, 96px)' } },
+    body: { sizes: Object.fromEntries(W.map((w) => [w, 17])), fit: { value: '17px' } },
+  },
+}
+const SITE_TEXT = 'Every team ships faster when the whole site speaks with one clear voice'
+
+/** A run folder: app-digest.json with the site key; with text, one snap whose type sample is the site's words. */
+const makeRun = ({ text = true, site = SITE } = {}) => {
+  const r = tmp('dt-site-run-')
+  writeFileSync(join(r, 'app-digest.json'), JSON.stringify({ screens: [], site }))
+  if (text) {
+    mkdirSync(join(r, 'snaps', '01-home'), { recursive: true })
+    writeFileSync(join(r, 'snaps', '01-home', 'digest.json'), JSON.stringify({ type: [{ value: 'Sans · 64px/1.00 · 500 · ls 0 · h1', weight: 40, sample: SITE_TEXT }] }))
+    writeFileSync(join(r, 'snaps', '01-home', 'elements.json'), JSON.stringify([{ role: 'link', label: 'Pricing' }]))
+  }
+  return r
+}
+
+const piece = (id, name, body, css = '', attrs = '') => `
+<template id="${id}" data-name="${name}" data-w="1440"${attrs}>
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    section { padding: 96px 32px; }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    h1 { font-size: var(--taste-text-display); line-height: 1; letter-spacing: -0.03em; font-weight: 500; margin: 0 0 20px; }
+    p { font-size: 17px; line-height: 26px; margin: 0; color: var(--taste-ink-soft); max-width: 40ch; }
+    ${css}
+  </style>
+  ${body}
+</template>`
+
+const GOOD = {
+  hero: piece('sec-hero', 'Section · hero', '<section data-section="hero"><div class="wrap" data-content><h1 data-text-role="display">Quiet tools for loud weeks</h1><p data-text-role="body">A planner for small studios, set in a calm column.</p></div></section>'),
+  grid: piece('sec-features', 'Section · feature grid', '<section data-section="feature-grid"><div class="wrap grid" data-content><p>Plans that bend</p><p>Notes that stay</p><p>Weeks that end</p></div></section>', '.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }'),
+  footer: piece('sec-footer', 'Section · footer', '<section data-section="footer"><div class="wrap" data-content><p>Studio planner · made somewhere quiet</p></div></section>', 'section { background: #111; } p { color: #d6d3d1; }'),
+  layout: piece('layout-home', 'Layout · home', '<div class="band" data-block="hero" style="height:180px">hero · 640</div><div class="band" data-block="feature-grid" style="height:120px">feature grid · 480</div><div class="band dark" data-block="footer" style="height:80px">footer · 320</div>', '.band { display: flex; align-items: center; padding: 0 32px; border-bottom: 1px solid var(--taste-line); font-size: 13px; } .dark { background: #111; color: #d6d3d1; }', ' data-page-type="home"'),
+}
+
+/** canvas-ok plus the website pieces, the fluid token in :root, and a coverage.md. @returns {string} index.html */
+const canvas = (pieces, { coverage = 'page-type pricing · skipped: one sample, never snapped\nsection faq · skipped: one item, no open state captured\n', token = '    --taste-text-display: clamp(40px, 20px + 4vw, 96px);\n' } = {}) => {
+  const d = tmp('dt-site-canvas-')
+  copyFileSync(join(FIX, 'canvas-ok', 'canvas.js'), join(d, 'canvas.js'))
+  const html = readFileSync(join(FIX, 'canvas-ok', 'index.html'), 'utf8')
+    .replace('    --taste-ease: cubic-bezier(.2,.8,.2,1);\n', `    --taste-ease: cubic-bezier(.2,.8,.2,1);\n${token}`)
+    .replace('<script>\n  taste.setup', Object.values(pieces).join('\n') + '\n<script>\n  taste.setup')
+  writeFileSync(join(d, 'index.html'), html)
+  if (coverage) writeFileSync(join(d, 'coverage.md'), coverage)
+  return join(d, 'index.html')
+}
+
+describe('A-07: a website canvas held to the site digest at six widths', { skip: needsChrome }, () => {
+  let good, bad, blind
+  before(() => {
+    good = m(['check', canvas(GOOD), tmp(), '--run', makeRun()])
+    bad = m(['check', canvas({
+      hero: piece('sec-hero', 'Section · hero', `<section data-section="hero"><div class="wrap" data-content><h1 data-text-role="display">${SITE_TEXT}</h1><p data-text-role="body">A planner for small studios.</p></div></section>`, 'h1 { font-size: 48px; } .wrap { max-width: 1100px; }'),
+      footer: piece('sec-footer', 'Section · footer', '<section data-section="footer"><div class="wrap" data-content><p>Studio planner · made somewhere quiet</p></div></section>'),
+      banner: piece('sec-banner', 'Section · banner', '<section data-section="banner"><div class="wrap" data-content><p data-text-role="lede">A thin band of news</p></div></section>'),
+      layout: GOOD.layout,
+    }, { coverage: '', token: '' }), tmp(), '--run', makeRun()])
+    blind = m(['check', canvas(GOOD), tmp(), '--run', makeRun({ text: false })])
+  })
+
+  test('R-12: the faithful website canvas passes: wide section pieces, coverage lines, the six-width pass', () => {
+    assert.equal(good.code, 0, good.out + good.err) // R-12
+    assert.match(good.out, /· 11 items\nHeld to .*app-digest\.json \(0 screens; the website part at 375, 768, 1024, 1280, 1440, 1920\)\.\n\nNo problems\./) // R-12: sections are pieces in a website canvas
+    assert.ok(!warnings(good.out).some((w) => /data-section|data-text-role|data-page-type|Fluid role|copied-words/.test(w)), good.out) // R-12: nothing to look at from the site checks
+  })
+
+  test('A-07: a missing section piece, a page type with no layout, a fluid size off at some width, a swapped theme are reported', () => {
+    assert.equal(bad.code, 1, bad.out + bad.err)
+    const got = problems(bad.out)
+    const want = [
+      /^Section type feature-grid \(2 on 1 page\) has no piece and no coverage\.md line: draw it as a piece with data-section="feature-grid", or add “section feature-grid · skipped: <why>” to coverage\.md\.$/, // A-07: a missing section piece
+      /^Section type faq \(1 on 1 page\) has no piece and no coverage\.md line/, // R-12: every section type found
+      /^Page type pricing has no “Layout · pricing” piece and no coverage\.md line/, // R-12: every page type
+      /^sec-hero: \[data-text-role=display\] is 48px at 375, measured 40; 48px at 768, measured 50\.72; .*48px at 1920, measured 96: size it with --taste-text-display/, // A-07: a fluid size off by more than 1px at some width
+      /^sec-footer: \[data-section=footer\] is drawn light, but the site's footer sections are dark \(dark 2\)/, // A-07: a swapped section theme
+      /^sec-hero: \[data-section=hero\] content is 1100 at 1280, measured 1200; 1100 at 1440, measured 1200; 1100 at 1920, measured 1200: draw the content column at the measured width, ±2px/, // R-12: content width at each width
+      /^piece sec-hero shares a run of 13 words with the site's own text \(W7\)/, // W7: copied words
+    ]
+    for (const re of want) assert.ok(got.some((g) => re.test(g)), `missing ${re}\ngot:\n${got.join('\n')}`)
+    assert.ok(!got.some((g) => /sec-hero: \[data-text-role=body\]/.test(g)), 'R-12: a size that matches at every width is not reported')
+    assert.ok(!got.some((g) => /every team ships faster/i.test(g)), 'W7: the copied words are never echoed')
+    const look = warnings(bad.out)
+    assert.ok(look.some((w) => /^sec-banner: unknown data-section "banner": use one of the digest's section types \(hero, feature-grid, footer, faq\)\.$/.test(w)), look.join('\n')) // R-12: unknown values warn
+    assert.ok(look.some((w) => /^sec-banner: unknown data-text-role "lede": use one of the digest's fluid roles \(display, body\)\.$/.test(w)), look.join('\n')) // R-12
+    assert.ok(look.some((w) => /^Fluid role display \(40 \/ 50\.72 \/ 60\.96 \/ 71\.2 \/ 77\.6 \/ 96px across the widths\) has no --taste-text-display token: write it in :root as clamp\(40px, 20px \+ 4vw, 96px\)/.test(w)), look.join('\n')) // R-12: fluid roles need a token
+    assert.ok(!look.some((w) => /Fluid role body/.test(w)), 'R-12: a fixed role needs no token')
+  })
+
+  test('W7: with none of the site\'s text in the run, check says the copied-words check could not run', () => {
+    assert.equal(blind.code, 0, blind.out + blind.err)
+    assert.ok(warnings(blind.out).some((w) => /^The copied-words check \(W7\) could not run: the run holds none of the site's text/.test(w)), blind.out) // W7: never a silent pass
+    assert.ok(!warnings(good.out).some((w) => /copied-words check/.test(w)), 'W7: it ran on the run with text')
+  })
+})
+
+describe('R-12: siteWidthChecks on measures (no browser)', () => {
+  const site = loadSite((() => { const r = makeRun({ text: false }); return join(r, 'app-digest.json') })())
+  const pass = (width, pieces) => ({ width, pieces })
+  test('R-12: within ±2px and ±1px passes; one width off is named with that width only', () => {
+    const ok = W.map((w) => pass(w, [{ id: 'p', sections: [{ type: 'hero', contentWidth: column[w] + 2, marked: true, theme: 'light' }], roles: [{ role: 'display', size: display[w] + 1 }], pages: ['home'] }]))
+    assert.deepEqual(siteWidthChecks(ok, site), { problems: [], warnings: [] }) // R-12: the tolerances hold
+    const off = W.map((w) => pass(w, [{ id: 'p', sections: [{ type: 'hero', contentWidth: column[w], marked: false, theme: 'light' }], roles: [{ role: 'display', size: w === 768 ? 53 : display[w] }], pages: [] }]))
+    assert.deepEqual(siteWidthChecks(off, site).problems, ['p: [data-text-role=display] is 53px at 768, measured 50.72: size it with --taste-text-display (the digest\'s fit), ±1px at every width.']) // A-07: one width off
+  })
+  test('R-12: a theme tie is not held; a width the digest has no value for is not held', () => {
+    const tie = { ...SITE, sections: [{ type: 'hero', count: 2, pages: 2, theme: { light: 1, dark: 1 }, contentWidth: null, contentWidths: {} }] }
+    const s = loadSite((() => { const r = makeRun({ text: false, site: tie }); return join(r, 'app-digest.json') })())
+    assert.deepEqual(siteWidthChecks([pass(1440, [{ id: 'p', sections: [{ type: 'hero', contentWidth: 999, marked: true, theme: 'dark' }], roles: [], pages: [] }])], s), { problems: [], warnings: [] }) // R-12
+  })
+  test('R-14: a product digest has no site key, so loadSite gives null and no site check runs', () => {
+    const r = tmp('dt-prod-')
+    writeFileSync(join(r, 'app-digest.json'), readFileSync(join(FIX, 'app-digest-audit.json')))
+    assert.equal(loadSite(join(r, 'app-digest.json')), null) // R-14
+  })
+})

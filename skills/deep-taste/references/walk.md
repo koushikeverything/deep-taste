@@ -127,7 +127,8 @@ and writes `sweep.json` and `widths/<w>.png`: sections, breakpoints and fluid ty
 are suggestions: confirm each on the shots. Open a mega menu, the 375 menu or a FAQ item with
 `E click` and snap again; the pricing toggle is the only control that passes without asking.
 `--widths` also works in product runs, and `node measure.mjs site <url> <dir> --widths` does the
-same for one page. The rest of this section is for products.
+same for one page. After `E merge R`, write the canvas per [website.md](website.md). The rest of this
+section is for products.
 
 `E open <url> R` starts the hidden Chrome and says whether there is a login wall.
 
