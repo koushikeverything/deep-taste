@@ -23,14 +23,14 @@
   - A-04 accepted at 1 of 4 controls;
   - the jsdelivr row amended to add the two catalogue files;
   - triggering evals "ship on review, run later": headless `claude -p` is refused with a 403 (`oauth_not_allowed_for_organization`).
-- **A-10 is not met.** Blind judge, overall: deep-taste 6.50, ibelick raw 6.83, refined 6.33. Measured: 97 against 84 and 85.
-  - deep-taste wins type (7.67) and loses icons and layout (6.0 each).
-  - The causes, from the judge's high-severity differences:
-    - the neutral logo stand-in;
-    - region sizes taken as medians across different layouts;
-    - no page container width;
-    - dark region surfaces painted as panels;
-    - live GitHub "Files changed" is still refused (probably custom elements in its nav, which check made `opaque`).
+- **A-10 first run (1.3.0 as first shipped): not met.** Overall: deep-taste 6.50, ibelick raw 6.83, refined 6.33. It lost on icons and layout (6.0 each): regions were medians across layouts, there was no container width, dark panels were painted where the source has none, and live "Files changed" was refused.
+- **User: "do the fix".** All four are fixed on `loop3` (layouts by signature, container, `panel` flag, the nav overflow rule). A security lens found a P2 in the nav rule, which is fixed. Suite: 424 tests, 423 pass. PR #3 is updated (release-1.3.0 at 63648ea).
+- **A-10 re-run (bench `A10-v130b.md`): deep-taste first.** Overall 7.67, against raw 7.00 and refined 6.67. Layout is 8.00, palette 8.00, measured 97. A-10 is still not met, on iconography alone: 7.00, below 8.0 and 0.67 under raw. The causes are the neutral logo and avatar stand-ins (policy) and icons on screens the walk never snapped.
+- **Open user calls:**
+  - merge PR #3;
+  - whether the logo and avatar policy stays as is, or A-10's icon bar changes;
+  - whether a 1.3.1 should fetch icons named in briefs.
+  - Rule worth a fix: Layout piece order counts dark and phone variants, so the dashboard got no piece.
 
 ## What's next (pick one)
 
