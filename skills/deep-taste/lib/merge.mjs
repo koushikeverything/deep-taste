@@ -376,22 +376,23 @@ const containerLine = ({ container: c, measured }) =>
     : measured ? 'Container: none (the content runs edge to edge)' : 'Container: not measured (snaps from before 1.3.1)'
 
 /**
- * 1.3.1 L-1: a snap's shell signature: the region names present, the sidebar width to 24px (or
- * none), whether a rail is present, and the container width to 32px (or none).
- * @param {any} s @returns {{ names: string[], sidebar: number | null, rail: boolean, container: number | null }}
+ * 1.3.1 L-1: a snap's shell signature: the region names present, the header height to 16px, the sidebar
+ * width to 24px (or none), whether a rail is present, and the container width to 32px (or none).
+ * @param {any} s @returns {{ names: string[], header: number | null, sidebar: number | null, rail: boolean, container: number | null }}
  */
 function signatureOf(s) {
   const rs = (Array.isArray(s.regions) ? s.regions : []).filter((r) => r && typeof r === 'object' && REGION_NAMES.test(String(r.name)))
   const names = [...new Set(rs.map((r) => String(r.name)))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))
   const side = rs.find((r) => r.name === 'sidebar')
+  const head = rs.find((r) => r.name === 'header')
   const cw = s.container && typeof s.container === 'object' ? boxOf(s.container.box)?.[2] : null
-  return { names, sidebar: side ? Math.round(num(boxOf(side.box)?.[2]) / 24) : null, rail: names.includes('rail'), container: cw ? Math.round(cw / 32) : null }
+  return { names, header: head ? Math.round(num(boxOf(head.box)?.[3]) / 16) : null, sidebar: side ? Math.round(num(boxOf(side.box)?.[2]) / 24) : null, rail: names.includes('rail'), container: cw ? Math.round(cw / 32) : null }
 }
 /** How far apart two signatures are: 4 per region name one has and the other lacks, plus the bucket steps. @param {ReturnType<typeof signatureOf>} a @param {ReturnType<typeof signatureOf>} b */
 function signatureDistance(a, b) {
   const step = (x, y) => (x === null && y === null ? 0 : x === null || y === null ? 4 : Math.min(4, Math.abs(x - y)))
   const names = new Set([...a.names, ...b.names])
-  return [...names].filter((n) => a.names.includes(n) !== b.names.includes(n)).length * 4 + step(a.sidebar, b.sidebar) + step(a.container, b.container) + (a.rail === b.rail ? 0 : 1)
+  return [...names].filter((n) => a.names.includes(n) !== b.names.includes(n)).length * 4 + step(a.header, b.header) + step(a.sidebar, b.sidebar) + step(a.container, b.container) + (a.rail === b.rail ? 0 : 1)
 }
 const MAX_LAYOUTS = 6
 

@@ -187,8 +187,10 @@ and Dark sections.
   such as `sidebar calendar`, or a size), with its paint, colour and container. `M icons` turns it
   into `taste/<slug>/icons/`.
 - **"Logo slot"** gives the logo's box and colour per theme: the canvas draws a neutral mark there.
-- **"Regions (light)" / "Regions (dark)"** give each region's box, share of the width, the surface
-  it shows, its edges, and whether its fill spans the full height; plus the tab and nav bar heights.
+- **"Layouts"** gives one `Layout L<n>` table per shell (screens grouped by which regions they have,
+  the header height, the sidebar width, a rail and the content width): each region's box, share,
+  surface light and dark, edges, and whether it is a panel (`panel: no` shows the page beneath);
+  then its tab and nav bars and its content container.
 - **"Components"** lists tables (with header alignment), segmented bars and code blocks, with the
   screens they are on.
 

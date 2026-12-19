@@ -101,8 +101,8 @@ they exist. The full walk, its ground rules and every command are in
 4. **Coverage gate.** `E coverage R` every 15 snaps: modules done, left, %. Done when every row is
    visited, `same as`, or skipped with a reason.
 5. **Merge.** `E merge R` → `R/app-digest.md`, split Light / Dark, with "Dark only", "Persistent
-   shell", "Icons", "Recurring icons", "Logo slot", "Regions (light)", "Regions (dark)" and
-   "Components". Then `E close R`.
+   shell", "Icons", "Recurring icons", "Logo slot", "Layouts" (one `Layout L<n>` table per shell, with the
+   screens on it, its bars and its content container) and "Components". Then `E close R`.
 6. **Icons.** `M icons taste/<slug> --run R` writes each recurring icon to `taste/<slug>/icons/`:
    the page's own glyph when its set is open (Octicons, Lucide …), else a Lucide stand-in matched by
    the icon's meaning, else nothing (size only); `icons/icons.json` says which, with the licence.
@@ -124,11 +124,15 @@ from the dark snaps and "Dark only": inks, fills, labels, cards, accent, borders
 `@media (prefers-color-scheme: dark) { :root { --taste-ink: #ededed; … } }`. Every piece with a
 literal colour or shadow gets its dark look too.
 
-**Surfaces per region.** For each region in the Regions tables (the app digest's; one screen: `digest.md`'s) (header, sidebar,
-canvas, rail, footer, column) write `--taste-surface-<region>` from its light row and its dark
-value from the dark row: the surface the region shows (`surface`), not a fill guessed from a
-neighbour. They don't count toward the twenty. Two regions with the same surface share it on
-purpose; a region whose `spans` is `content` is tinted only as tall as its content.
+**Surfaces per region.** Shells differ (a dashboard with a sidebar, a repository page with a
+centred column), so the app digest gives one `Layout L<n>` table per shell (one screen: the Regions
+table in `digest.md`). For each region marked `panel: yes`, write a `--taste-surface-*` token whose
+light and dark values are that row's `surface light` and `surface dark`, named by role
+(`--taste-surface-sidebar`, `--taste-surface-page-deep`); one token serves every region that shows
+the same pair. A region marked `panel: no` shows the page beneath: give it no fill of its own,
+never a block in its surface colour. `not captured` means no dark value was measured. Surface
+tokens don't count toward the twenty; a region whose `spans` is `content` is tinted only as tall
+as its content.
 
 **Write from the measurements, value by value.** Every ● border, radius, shadow and transition in
 the app digest lands in a piece, or goes on the header's `Dismissed:` line with a reason. Each entry
@@ -229,11 +233,14 @@ element by the place the digest gives it ("sidebar row 3 · skipped: …"), neve
 
 **At most one `Layout · …` piece**, wider than 720 only if the rhythm needs it. No other piece is
 a section or a page. Whole product: up to three, one per distinct shell (the app's sidebar
-shell, settings, the public site), each drawn with invented content. With Regions tables, the
-first is `Layout · regions`: each region an element with `data-region="<name>"` (its name in the
-table) at its measured width and height, the header (`data-region="header"`), its tab bar
-(`data-region="tabbar"`) and nav row (`data-region="navbar"`) to the pixel, on its `--taste-surface-*`, with the
-edges the table gives; its caption gives the shares (`sidebar 18% · canvas 64% · rail 18%`).
+shell, settings, the public site), each drawn with invented content. With Layout tables, draw
+the shells with the most screens first, one `Layout · <shell>` piece each, marked
+`data-layout="L<n>"`: each region an element with `data-region="<name>"` (its name in the table)
+at that layout's width and height, the header (`data-region="header"`), its tab bar
+(`data-region="tabbar"`) and nav row (`data-region="navbar"`) to the pixel, the content column
+`data-region="container"` at the container width when the table gives one, panels on their
+surface tokens, with the edges the table gives; its caption names the screens and the shares
+(`sidebar 23% · canvas 47% · rail 22%`).
 
 **Components on the key screens** (the app digest's Components line: tables, segmented bars, code
 blocks) each get a piece, or a `coverage.md` line `component <kind> · skipped: <why>` (kind:
@@ -317,9 +324,10 @@ where a picture should be. With `--run` it also holds the canvas to the app dige
 by no piece and not dismissed, a rule or Avoid line that forbids a measured value (fails), rings
 where the source has borders, piece type sizes and weights the digest never measured, pieces
 without their dark look, shell elements with no piece or `coverage.md` line, recurring icons with
-no `Icons` piece, icon files with no licence line, regions with no `--taste-surface-*` value (or no
-dark one, or one swapped with another region's), `data-region` elements more than 2px off their
-measured size, and key-screen components with no piece or line. Fix them all.
+no `Icons` piece, icon files with no licence line, panel regions in a layout with no
+`--taste-surface-*` token matching their light and dark surfaces (or two swapped within a layout),
+`data-region` elements more than 2px off their size in every layout (or in the one their
+`data-layout` names), an unknown `data-layout`, and key-screen components with no piece or line. Fix them all.
 
 It then shoots every piece alone at 1:1. Put each shot beside the same part of the source and
 fix the first difference you see, then the next, in this order: size and weight of the largest
@@ -352,8 +360,9 @@ Copy the values block as is, reuse the pieces' CSS directly, and hold every rule
 another project, use `tokens.json` or `@import` `tailwind.theme.css` (utilities like `text-ink`,
 `rounded-taste` then follow light and dark on their own). Where
 the canvas is silent, choose what the Application piece would. Never bring in the source's name,
-words or pictures. Put each region on its `--taste-surface-*` value at the `Layout · regions`
-sizes. The canvas never draws the logo; a build for the user's own use may place `logo.svg` in
+words or pictures. Build each shell at its own Layout table's sizes, panels on their
+surface tokens and `panel: no` regions showing the page; content sits in the container column when
+the table gives one. The canvas never draws the logo; a build for the user's own use may place `logo.svg` in
 the logo slot, where the product's trademark rules allow it.
 
 ## Without Chrome
