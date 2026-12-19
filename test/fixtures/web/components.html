@@ -1,0 +1,119 @@
+<!doctype html>
+<!-- Website components at rest for page/components.js (loop 4 U6, R-09, A-05): pricing with a highlighted plan and
+     a Monthly / Yearly toggle, an FAQ with one item open, tabs, a code snippet with tabs, a scroll-snap carousel with
+     controls, a newsletter form and a search box (never submitted), a language select, changelog entries, blog
+     cards and product cards. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture components</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Helvetica, Arial, sans-serif; color: #111827; background: #fff; font-size: 16px; line-height: 1.5; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 48px 24px; }
+  header { border-bottom: 1px solid #e5e7eb; }
+  header .wrap { padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; }
+  .toggle { display: inline-flex; gap: 4px; padding: 4px; background: #f3f4f6; border-radius: 999px; margin-bottom: 24px; }
+  .toggle button { border: 0; padding: 8px 16px; border-radius: 999px; background: transparent; font: inherit; }
+  .toggle button[aria-pressed=true] { background: #fff; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; align-items: start; }
+  .plan { position: relative; border: 1px solid #e5e7eb; border-radius: 16px; padding: 32px; background: #fff; }
+  .plan.pro { background: #111827; color: #fff; border-color: #111827; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+  .plan .badge { position: absolute; top: -12px; left: 32px; background: #4f46e5; color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+  .plan .price { font-size: 40px; font-weight: 700; }
+  details { border-bottom: 1px solid #e5e7eb; padding: 16px 0; }
+  details[open] { background: #f9fafb; }
+  summary { font-weight: 600; cursor: pointer; }
+  [role=tablist] { display: flex; gap: 8px; border-bottom: 1px solid #e5e7eb; }
+  [role=tab] { border: 0; background: none; padding: 8px 12px; font: inherit; color: #6b7280; }
+  [role=tab][aria-selected=true] { color: #111827; border-bottom: 2px solid #4f46e5; font-weight: 600; }
+  .codebox { border-radius: 12px; background: #0b1020; color: #e5e7eb; overflow: hidden; }
+  .codebox [role=tablist] { border-color: #1f2937; padding: 0 12px; }
+  .codebox pre { margin: 0; padding: 16px; font: 13px/1.6 Menlo, monospace; }
+  .rail { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; }
+  .rail > div { flex: 0 0 360px; height: 200px; scroll-snap-align: start; background: #eef2ff; border-radius: 16px; }
+  .controls { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .controls .dot { width: 10px; height: 10px; border-radius: 50%; border: 0; background: #d1d5db; padding: 0; }
+  .news { display: flex; gap: 8px; }
+  .news input { height: 44px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 12px; width: 280px; }
+  .news button { height: 44px; border: 0; border-radius: 8px; background: #4f46e5; color: #fff; padding: 0 18px; }
+  .log article { border-left: 2px solid #e5e7eb; padding: 0 0 0 24px; margin-bottom: 40px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .post { border-radius: 12px; border: 1px solid #e5e7eb; overflow: hidden; }
+  .post img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+  .post .tag { display: inline-block; background: #eef2ff; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+  .shop { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .item img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; display: block; }
+  .sw { display: flex; gap: 6px; }
+  .sw span { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  footer { border-top: 1px solid #e5e7eb; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><a href="/">Fixture</a><form role="search" action="/search"><input type="search" name="q" aria-label="Search"></form></div></header>
+<main>
+  <section class="wrap" id="pricing">
+    <h2>Pricing</h2>
+    <div class="toggle"><button type="button" aria-pressed="true">Monthly</button><button type="button" aria-pressed="false">Yearly</button></div>
+    <div class="plans">
+      <div class="plan"><h3>Free</h3><div class="price">$0</div><p>For trying it out on a side project.</p><a href="/signup">Start free</a></div>
+      <div class="plan pro"><span class="badge">Popular</span><h3>Pro</h3><div class="price"><span>$</span>12</div><p>For teams that ship every week.</p><a href="/signup">Start trial</a></div>
+      <div class="plan"><h3>Business</h3><div class="price">$24</div><p>For companies with many teams.</p><a href="/contact">Talk to sales</a></div>
+    </div>
+  </section>
+  <section class="wrap" id="faq">
+    <h2>Questions</h2>
+    <details open><summary>Can I change plans later on?</summary><p>Yes, at any time from the billing page.</p></details>
+    <details><summary>Do you offer a discount for schools?</summary><p>Yes, write to us.</p></details>
+    <details><summary>Where is my data stored today?</summary><p>In two regions.</p></details>
+    <details><summary>How do I cancel my subscription?</summary><p>From the billing page.</p></details>
+  </section>
+  <section class="wrap" id="tabs">
+    <div role="tablist" aria-label="Views"><button role="tab" aria-selected="true">Overview</button><button role="tab" aria-selected="false">Timeline</button><button role="tab" aria-selected="false">Board</button></div>
+    <div role="tabpanel"><p>A panel with a view of the work.</p></div>
+  </section>
+  <section class="wrap" id="code">
+    <div class="codebox">
+      <div role="tablist"><button role="tab" aria-selected="true" aria-controls="p1">npm</button><button role="tab" aria-selected="false" aria-controls="p2">yarn</button></div>
+      <div id="p1" role="tabpanel"><pre><code>npm install fixture</code></pre></div>
+      <button aria-label="Copy">⧉</button>
+    </div>
+  </section>
+  <section class="wrap" id="carousel">
+    <div class="rail"><div></div><div></div><div></div><div></div><div></div></div>
+    <div class="controls"><button aria-label="Previous slide">‹</button><button aria-label="Next slide">›</button><button class="dot" aria-label="1"></button><button class="dot" aria-label="2"></button><button class="dot" aria-label="3"></button></div>
+  </section>
+  <section class="wrap" id="newsletter">
+    <h2>Stay in the loop</h2>
+    <form class="news" action="/subscribe" method="post"><input type="email" name="email" placeholder="you@example.com"><button type="submit">Subscribe</button></form>
+  </section>
+  <section class="wrap log" id="changelog">
+    <article><time datetime="2026-12-01">Dec 1, 2026</time><h3>Faster boards</h3><p>Boards open twice as fast, and filters now stay put when you switch views or come back later in the day.</p></article>
+    <article><time datetime="2026-11-20">Nov 20, 2026</time><h3>Calendar view</h3><p>A calendar of everything that has a date, with drag to reschedule and a week view for planning ahead.</p></article>
+    <article><time datetime="2026-11-05">Nov 5, 2026</time><h3>Exports</h3><p>Export any view to CSV or JSON, with the columns you see and nothing else, ready for a spreadsheet.</p></article>
+  </section>
+  <section class="wrap" id="blog">
+    <div class="cards">
+      <a class="post" href="/blog/a"><img src="img/photo.png" alt=""><div><span class="tag">News</span><h3>How we made boards fast</h3><time datetime="2026-12-01">Dec 1</time></div></a>
+      <a class="post" href="/blog/b"><img src="img/photo.png" alt=""><div><span class="tag">Design</span><h3>A calendar for planning</h3><time datetime="2026-11-20">Nov 20</time></div></a>
+      <a class="post" href="/blog/c"><img src="img/photo.png" alt=""><div><span class="tag">Data</span><h3>Exports done right</h3><time datetime="2026-11-05">Nov 5</time></div></a>
+    </div>
+  </section>
+  <section class="wrap" id="shop">
+    <div class="shop">
+      <a class="item" href="/products/a"><img src="img/photo.png" alt=""><h4>Runner</h4><div>€98</div><div class="sw"><span style="background:#111"></span><span style="background:#c2410c"></span></div></a>
+      <a class="item" href="/products/b"><img src="img/photo.png" alt=""><h4>Lounger</h4><div>€95</div><div class="sw"><span style="background:#111"></span><span style="background:#e5e7eb"></span></div></a>
+      <a class="item" href="/products/c"><img src="img/photo.png" alt=""><h4>Dasher</h4><div>€125</div><div class="sw"><span style="background:#1d4ed8"></span><span style="background:#111"></span></div></a>
+      <a class="item" href="/products/d"><img src="img/photo.png" alt=""><h4>Breezer</h4><div>€100</div><div class="sw"><span style="background:#be185d"></span><span style="background:#111"></span></div></a>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap"><label>Language <select><option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option></select></label><p>© 2026 Fixture</p></div></footer>
+<script>
+  // a write counter: any submit or click on a toggle would show here
+  window.__writes = 0
+  for (const f of document.forms) f.addEventListener('submit', (e) => { e.preventDefault(); window.__writes++ })
+  document.addEventListener('click', () => { window.__writes++ }, true)
+</script>
+</body>
+</html>

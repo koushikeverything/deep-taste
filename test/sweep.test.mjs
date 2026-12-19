@@ -115,8 +115,9 @@ describe('sweep on test/fixtures/web/sweep.html (A-02)', { skip: needsChrome }, 
     assert.equal(sw.at[1].pictures[0].format, 'png')
   })
 
-  test('R-06 R-07 R-10 R-11 at 1440 only; the voice keeps patterns, never the words (W7)', () => {
-    assert.ok(sw.rich.effects && sw.rich.media && sw.rich.quality && sw.rich.voice, JSON.stringify(sw.notes))
+  test('R-06 R-07 R-09 R-10 R-11 at 1440 only; the voice keeps patterns, never the words (W7)', () => {
+    assert.ok(sw.rich.effects && sw.rich.media && sw.rich.quality && sw.rich.voice && sw.rich.components, JSON.stringify(sw.notes))
+    assert.equal(sw.rich.components.pricing, null) // R-09: the components read runs at 1440 (this page has no pricing)
     assert.equal(sw.rich.width, 1440)
     assert.ok(sw.at.filter((a) => a.width !== 1440).every((a) => a.sections.every((s) => !('features' in s)))) // features at 1440 only
     const json = JSON.stringify(sw)

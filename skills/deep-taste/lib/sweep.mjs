@@ -10,7 +10,7 @@
 // - At each width: sections (lib/sections.mjs types them), regions and the content container, text roles
 //   (size, line height, tracking), the header nav against its menu button, <picture> and srcset sources
 //   (a hash and a format, never the URL), and a first-screen screenshot (widths/<w>.png when opts.dir is set).
-// - At 1440 only: effects, media, quality (lib/quality.mjs), voice (lib/voice.mjs: only its
+// - At 1440 only: effects, media, components (page/components.js), quality (lib/quality.mjs), voice (lib/voice.mjs: only its
 //   patterns are kept; page/copy.js's text never leaves this function), and fluid type: the authored
 //   expression of each role through DevTools, the @media breakpoints, and a clamp fit over the six sizes.
 // - The original viewport is put back at the end, whatever happened (and the page reloaded once more when
@@ -21,7 +21,7 @@ import { join } from 'node:path'
 import { evaluate, sleep, timeout } from './chrome.mjs'
 import { breakpoints } from './breakpoints.mjs'
 import { authored, fit, mediaQueries } from './fluid.mjs'
-import { COPY, EFFECTS, MEDIA, QUALITY, REGIONS, SECTIONS, SETTLE, TYPE } from './page.mjs'
+import { COMPONENTS, COPY, EFFECTS, MEDIA, QUALITY, REGIONS, SECTIONS, SETTLE, TYPE } from './page.mjs'
 import { quality } from './quality.mjs'
 import { classifyAll } from './sections.mjs'
 import { voice } from './voice.mjs'
@@ -204,6 +204,7 @@ export async function sweep(send, opts) {
       textEffects: ty.effects ?? null,
       effects: await tryRead('effects', () => evaluate(send, EFFECTS)),
       media: await tryRead('media', () => evaluate(send, MEDIA)),
+      components: await tryRead('components', () => evaluate(send, COMPONENTS)),
       quality: await tryRead('quality', async () => quality(await evaluate(send, QUALITY))),
       // W6, W7: the page's text is counted inside voice() and dropped here; only its patterns are kept
       voice: await tryRead('voice', async () => voice((await evaluate(send, COPY))?.blocks ?? [])),

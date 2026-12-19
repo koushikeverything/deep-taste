@@ -41,6 +41,9 @@ export const MEDIA = load('media')
 // loop 4 U7 (R-10, R-11): text blocks by role for lib/voice.mjs (untrusted page text: counted, never written), and quality inputs for lib/quality.mjs
 export const COPY = load('copy')
 export const QUALITY = load('quality')
+// loop 4 U6 (R-09): website components at rest (pricing, FAQ, tabs, carousels, forms, language switcher, code tabs,
+// changelog, blog and product cards). Read-only: boxes, styles and short labels (60 characters); nothing is pressed or submitted
+export const COMPONENTS = load('components')
 // U15b P3-5: the shared write-verb list goes into the page script
 const CONTROLS_SRC = load('controls')
 if (!CONTROLS_SRC.includes("/*WRITE_SOURCE*/ 'delete'")) throw new Error('page/controls.js lost its WRITE_SOURCE placeholder')
