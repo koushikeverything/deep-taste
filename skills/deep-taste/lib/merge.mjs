@@ -664,4 +664,6 @@ export async function merge(run) {
   const sys = (c) => themes.light[c].filter((r) => r.screens / Math.max(1, themes.light.screens) >= 0.5).length
   console.log(`${join(run, 'app-digest.md')}\n${N} screens (${lightSnaps.length} light, ${darkSnaps.length} dark) · light system values (on ≥ half): ${sys('type')} type styles, ${sys('ink')} inks, ${sys('fill')} fills, ${sys('radius')} radii, ${sys('shadow')} shadows, ${sys('transitions')} transitions · ${Object.values(darkOnly).flat().length} dark-only values · ${shell.length} shell elements · ${stateNotes.length} control state sets`)
   if (site) console.log(`Website: ${new Set(site.pageTypes.map((p) => p.type)).size} page types, ${site.sections.length} section types, ${site.breakpoints.rows.length} breakpoint rows, ${Object.keys(site.fluid).length} fluid roles${site.unswept.length ? ` · ${site.unswept.length} snap${site.unswept.length === 1 ? '' : 's'} without --widths` : ''} (the "Website" part of app-digest.md)`)
+  // check round 1: the next steps, so the hidden Chrome and its throwaway profile are not left behind
+  if (site) console.log(`Next: close ${run}, then write the canvas per references/website.md`)
 }

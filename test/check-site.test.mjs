@@ -10,8 +10,8 @@ import { pathToFileURL } from 'node:url'
 import { before, describe, test } from 'node:test'
 import { FIX, SKILL, m, needsChrome, tmp } from './helpers.mjs'
 
-const { siteWidthChecks } = await import(pathToFileURL(join(SKILL, 'lib', 'check.mjs')).href)
-const { loadSite } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+const { runCopyGrams, siteWidthChecks } = await import(pathToFileURL(join(SKILL, 'lib', 'check.mjs')).href)
+const { drawnAs, loadSite } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
 
 const section = (out, head) => (out.split(`\n${head}\n`)[1] ?? '').split('\n\n')[0].split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2))
 const problems = (out) => section(out, 'Fix:')
@@ -83,10 +83,25 @@ const canvas = (pieces, { coverage = 'page-type pricing · skipped: one sample, 
   return join(d, 'index.html')
 }
 
+// check round 1: a website canvas has no Screens: line, and still gets the website budget (40 pieces); a section
+// the digest typed wrongly (faq here) is drawn under the right type with a `drawn as` line in coverage.md
+const small = (i) => `
+<template id="el-${i}" data-name="Button · variant ${i}" data-w="360">
+  <style>:host { display: grid; place-items: center; height: 100%; background: var(--taste-ground); } button { font: 500 14px/20px var(--taste-sans); padding: 8px 14px; border: 1px solid var(--taste-line); border-radius: 6px; background: transparent; color: var(--taste-ink); } button:focus-visible { outline: 2px solid var(--taste-ink); }</style>
+  <button type="button">Variant ${i}</button>
+</template>`
+const MANY = {
+  ...GOOD,
+  pricing: piece('sec-pricing', 'Section · pricing', '<section data-section="pricing"><div class="wrap" data-content><p>Three plans, one quiet table</p></div></section>', '.wrap { max-width: 720px; }'),
+  ...Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`el${i}`, small(i)])),
+}
+const MANY_COVERAGE = 'page-type pricing · skipped: one sample, never snapped\nsection faq · drawn as pricing: the digest\'s faq is the plan table\n'
+
 describe('A-07: a website canvas held to the site digest at six widths', { skip: needsChrome }, () => {
-  let good, bad, blind
+  let good, bad, blind, many
   before(() => {
     good = m(['check', canvas(GOOD), tmp(), '--run', makeRun()])
+    many = m(['check', canvas(MANY, { coverage: MANY_COVERAGE }), tmp(), '--run', makeRun()])
     bad = m(['check', canvas({
       hero: piece('sec-hero', 'Section · hero', `<section data-section="hero"><div class="wrap" data-content><h1 data-text-role="display">${SITE_TEXT}</h1><p data-text-role="body">A planner for small studios.</p></div></section>`, 'h1 { font-size: 48px; } .wrap { max-width: 1100px; }'),
       footer: piece('sec-footer', 'Section · footer', '<section data-section="footer"><div class="wrap" data-content><p>Studio planner · made somewhere quiet</p></div></section>'),
@@ -124,6 +139,14 @@ describe('A-07: a website canvas held to the site digest at six widths', { skip:
     assert.ok(!look.some((w) => /Fluid role body/.test(w)), 'R-12: a fixed role needs no token')
   })
 
+  test('check round 1: a website canvas with 17 pieces and no Screens: line gets the 40-piece budget; a drawn-as section is held to its digest type', () => {
+    assert.equal(many.code, 0, many.out + many.err) // the website budget, not the 14 of one screen
+    assert.match(many.out, /· 17 items\n/) // more than 14 pieces, no Screens: line
+    assert.ok(!problems(many.out).some((p) => /items; make 6–/.test(p)), many.out)
+    assert.ok(!problems(many.out).some((p) => /faq|pricing/.test(p)), many.out) // the drawn-as line covers faq; the pricing piece is held to faq's 720 at 1440
+    assert.ok(!warnings(many.out).some((w) => /unknown data-section/.test(w)), many.out) // pricing is known through the drawn-as line
+  })
+
   test('W7: with none of the site\'s text in the run, check says the copied-words check could not run', () => {
     assert.equal(blind.code, 0, blind.out + blind.err)
     assert.ok(warnings(blind.out).some((w) => /^The copied-words check \(W7\) could not run: the run holds none of the site's text/.test(w)), blind.out) // W7: never a silent pass
@@ -144,6 +167,24 @@ describe('R-12: siteWidthChecks on measures (no browser)', () => {
     const tie = { ...SITE, sections: [{ type: 'hero', count: 2, pages: 2, theme: { light: 1, dark: 1 }, contentWidth: null, contentWidths: {} }] }
     const s = loadSite((() => { const r = makeRun({ text: false, site: tie }); return join(r, 'app-digest.json') })())
     assert.deepEqual(siteWidthChecks([pass(1440, [{ id: 'p', sections: [{ type: 'hero', contentWidth: 999, marked: true, theme: 'dark' }], roles: [], pages: [] }])], s), { problems: [], warnings: [] }) // R-12
+  })
+  test('check round 1: a `drawn as` line holds the piece drawn as <type> to the digest type\'s widths and theme', () => {
+    const redrawn = drawnAs('- section faq · drawn as pricing: the digest\'s faq is the plan table\nsection hero · drawn as hero: same\nsection footer · drawn as cta-band:\n')
+    assert.deepEqual([...redrawn], [['pricing', 'faq']]) // a line with no reason, or naming the same type, is not read
+    const at1440 = (contentWidth, theme = 'light') => [pass(1440, [{ id: 'p', sections: [{ type: 'pricing', contentWidth, marked: true, theme }], roles: [], pages: [] }])]
+    assert.deepEqual(siteWidthChecks(at1440(720), site, redrawn), { problems: [], warnings: [] }) // held to faq's 720 at 1440
+    assert.deepEqual(siteWidthChecks(at1440(900), site, redrawn).problems, ['p: [data-section=pricing] content is 900 at 1440, measured 720: draw the content column at the measured width, ±2px, and mark it data-content.'])
+    assert.match(siteWidthChecks(at1440(720, 'dark'), site, redrawn).problems[0], /drawn dark, but the site's faq sections are light/)
+    assert.match(siteWidthChecks(at1440(720), site).warnings[0], /unknown data-section "pricing": use one of the digest's section types \(hero, feature-grid, footer, faq\)/) // without the line it is unknown
+  })
+  test('W7: runCopyGrams reads every snap\'s sweep.json copy grams and drops malformed ones', () => {
+    const r = makeRun({ text: false })
+    const g = '0123456789abcdef'
+    for (const [d, sw] of [['01-home', { rich: { copyGrams: { v: 1, n: 8, salt: 's1', grams: [g, 'nothex', 'ABCDEF0123456789'] } } }], ['02-about', { rich: { copyGrams: { v: 2, n: 8, salt: 's2', grams: [g] } } }], ['03-faq', { rich: {} }]]) {
+      mkdirSync(join(r, 'snaps', d), { recursive: true })
+      writeFileSync(join(r, 'snaps', d, 'sweep.json'), JSON.stringify(sw))
+    }
+    assert.deepEqual(runCopyGrams(r), [{ salt: 's1', grams: [g] }]) // only v1, n 8, 16 lower-case hex
   })
   test('R-14: a product digest has no site key, so loadSite gives null and no site check runs', () => {
     const r = tmp('dt-prod-')

@@ -11,11 +11,13 @@ walks the app in a hidden browser while you keep working. For a website, it samp
 splits each page into sections (hero, pricing, FAQ…) and measures them at six widths, from phone to
 wide desktop.
 
+It studies a site so you can build new pages that fit in with it. To rebuild a site's own pages and copy, use clone-it.
+
 Forked from [ibelick/skills `extract-taste`](https://github.com/ibelick/skills/tree/main/skills/extract-taste) (MIT).
 
 ## Install
 
-You need Node 18 or newer (22 or newer for whole-product walks with `explore.mjs`) and a
+You need Node 18 or newer (22 or newer for app and website walks with `explore.mjs`) and a
 Chromium-based browser: Chrome, Chromium, Edge or Brave, or set `CHROME_PATH`. Without a browser it
 still works, at lower fidelity.
 

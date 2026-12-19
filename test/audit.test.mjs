@@ -570,3 +570,40 @@ test('W7: copiedPhrases: 8 consecutive words of the site in the canvas is a prob
   assert.deepEqual(copiedPhrases(styled, site).problems, []) // W7: styles and comments are not visible text
   assert.deepEqual(copiedPhrases(eight, ['Pricing', 'Get started']), { ran: false, problems: [] }) // W7: no 8-word source → it says it could not run
 })
+
+test('check round 1: siteChecks: a `section <digest type> · drawn as <type>: <why>` line covers the digest type when a piece has that type', async () => {
+  const { siteChecks } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const html = siteCanvas('--taste-text-display: clamp(40px, 25px + 3.8vw, 80px); --taste-text-h2: clamp(28px, 26.6px + 0.38vw, 32px);', `
+<template id="hero" data-name="Section · hero" data-w="1440"><section data-section="hero"><h1>Invented</h1></section></template>
+<template id="plans" data-name="Section · plans" data-w="1440"><section data-section="feature-grid"><p>Invented</p></section></template>`)
+  const base = 'section logo-wall · skipped: logos are never drawn\npage-type home · skipped: x\npage-type article · skipped: x\npage-type pricing · skipped: x\n'
+  assert.deepEqual(siteChecks({ html, coverage: base + '- section pricing · drawn as feature-grid: the digest\'s pricing is a plain feature grid\n', site: SITE_MD }).problems, []) // the drawn-as line covers pricing
+  assert.deepEqual(siteChecks({ html, coverage: base + 'section pricing · drawn as faq: it is a list of questions\n', site: SITE_MD }).problems, [
+    'coverage.md says section pricing is drawn as faq, but no piece has data-section="faq": draw it, or change the line.', // the piece must exist
+  ])
+  assert.equal(siteChecks({ html, coverage: base + 'section pricing · drawn as feature-grid:\n', site: SITE_MD }).problems.length, 1) // a line without a reason does not cover
+})
+
+test('W7: copiedPhrases holds the canvas to sweep.json copy grams: salted hashes of 8-word runs, never the words', async () => {
+  const { copiedPhrases, gramHash, gramWords } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const { createHash } = await import('node:crypto')
+  const para = 'Our studio builds calm software for teams who would rather ship than sit in meetings all afternoon long every week'
+  const words = para.toLowerCase().match(/[\p{L}\p{N}']+/gu)
+  assert.equal(words.length, 20)
+  const salt = 'a1b2c3d4'
+  // built by hand, as sweep.json's copyGrams spec says: sha256(salt + ' ' + eight words), first 16 hex
+  const grams = []
+  for (let i = 0; i + 8 <= words.length; i++) grams.push(createHash('sha256').update(salt + ' ' + words.slice(i, i + 8).join(' ')).digest('hex').slice(0, 16))
+  assert.equal(gramHash(salt, words.slice(0, 8)), grams[0]) // the canvas side hashes the same way
+  assert.deepEqual(gramWords("It's 2 o'clock, NOW"), ["it's", '2', "o'clock", 'now'])
+  const hashed = [{ salt, grams }]
+  const nine = siteCanvas('', '<template id="copy" data-name="Section · hero"><p>Here: teams who would rather ship than sit in meetings, then more.</p></template>')
+  const r = copiedPhrases(nine, [], 8, hashed)
+  assert.equal(r.ran, true)
+  assert.deepEqual(r.problems, ["piece copy shares a run of 9 words with the site's own text (W7): write new copy in the site's voice; a canvas never carries the site's words."]) // place and length
+  assert.ok(!/meetings|studio|ship/i.test(r.problems.join(' '))) // never the words
+  const clean = siteCanvas('', '<template id="new" data-name="Section · hero"><p>A planner for small studios, set in a calm column, with room to breathe.</p></template>')
+  assert.deepEqual(copiedPhrases(clean, [], 8, hashed), { ran: true, problems: [] }) // ran, nothing shared
+  assert.deepEqual(copiedPhrases(clean, ['Pricing'], 8, []), { ran: false, problems: [] }) // neither labels of 8 words nor grams: could not run
+  assert.deepEqual(copiedPhrases(clean, [], 8, [{ salt, grams: [] }]), { ran: false, problems: [] })
+})
