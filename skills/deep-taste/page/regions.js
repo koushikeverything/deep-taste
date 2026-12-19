@@ -277,7 +277,8 @@
       if (q.width > 0 && q.height > 0) leaves.push(el)
     }
     let best = null
-    for (const el of [canvasEl, ...canvasEl.querySelectorAll('*')].slice(0, 4000)) {
+    if (leaves.length > 600) leaves.splice(600) // A-10 fix review (P3): capped, so a heavy page cannot stall the probe
+    for (const el of [canvasEl, ...canvasEl.querySelectorAll('*')].slice(0, 1500)) {
       const q = el.getBoundingClientRect()
       const l = q.left, rm = W - q.right
       if (q.width < W * 0.5 || l < 16 || rm < 16 || !near(l, rm) || (best && q.width <= best.r.width)) continue

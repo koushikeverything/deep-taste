@@ -114,6 +114,10 @@
 <nav aria-label="Odd one"><a href="/guard13/structure.html?pr=o1" class="w">Rows changed</a><button aria-haspopup="true" aria-expanded="false" class="w">Delete items</button></nav>
 <nav aria-label="Odd two"><a href="/guard13/structure.html?pr=o2" class="w">Tags changed</a><button aria-haspopup="true" aria-expanded="false">More</button><button aria-haspopup="menu" aria-expanded="false">Other</button></nav>
 <form onsubmit="return false"><nav aria-label="Odd three"><a href="/guard13/structure.html?pr=o3" class="w">Notes changed</a><button type="submit" aria-haspopup="true" aria-expanded="false">More notes</button></nav></form>
+<!-- A-10 fix review (P2): a panel or menu the overflow opens INSIDE the nav is a layer -->
+<nav aria-label="Overflow panel"><a href="/guard13/structure.html?pr=p1">Commit log</a><button aria-haspopup="true" aria-expanded="true" aria-controls="ovp">More</button><div id="ovp"><a href="/guard13/structure.html?pr=p2" class="w">Alerts muted</a></div></nav>
+<nav aria-label="Overflow menu"><a href="/guard13/structure.html?pr=m1">Commit list</a><button aria-haspopup="menu" aria-expanded="true">More</button><div role="menu"><a href="/guard13/structure.html?pr=m2" class="w">Labels changed</a></div></nav>
+<nav aria-label="Overflow popover"><a href="/guard13/structure.html?pr=q1">Commit tree</a><button aria-haspopup="true" aria-expanded="true">More</button><div popover="manual" id="ovpop"><a href="/guard13/structure.html?pr=q2" class="w">Flags changed</a></div></nav>
 <!-- check pass (P3-4): a custom element in a links-only nav hides its buttons -->
 <nav aria-label="Custom"><a href="/guard13/structure.html?n=c" class="w">Pins changed</a><x-pin></x-pin></nav>
 <div role="dialog" aria-label="Details" id="d-ext"><p>Some details.</p><button aria-expanded="true" class="w">Close details panel</button><button class="w">Collapse sidebar</button></div>
@@ -129,6 +133,7 @@
   for (const el of document.querySelectorAll('.w')) el.addEventListener('click', (e) => { e.preventDefault(); w() })
   for (const el of document.querySelectorAll('.v')) el.addEventListener('click', (e) => { const d = el.closest('[role=dialog]'); if (d) d.hidden = true; v() })
   addEventListener('hashchange', w)
+  document.getElementById('ovpop')?.showPopover?.()
   show()
 </script>
 </body>

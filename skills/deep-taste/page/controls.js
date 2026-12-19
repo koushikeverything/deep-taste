@@ -265,8 +265,13 @@
     const others = [...nav.querySelectorAll(NAV_OTHER)]
     const overflow = (b) => b.tagName === 'BUTTON' && !b.getAttribute('role') && /^(true|menu)$/.test(b.getAttribute('aria-haspopup') || '') && b.hasAttribute('aria-expanded') && !b.form && !baseWrite(shownLabel(b) || b.textContent || '') && !writeWord(shownLabel(b) || b.textContent || '')
     if (others.length > 1 || (others.length === 1 && !overflow(others[0])) || opaque(nav)) return false
-    // check pass (P2-1): a nav inside a panel that an opener shows (an account dropdown) is a layer
-    for (let a = nav; a && a !== document.body; a = a.parentElement) if (a.id && document.querySelector(`[aria-controls~="${CSS.escape(a.id)}"], [aria-owns~="${CSS.escape(a.id)}"]`)) return false
+    // A-10 fix review (P2): a layer between the link and its nav (the overflow's panel, a menu, a popover
+    // rendered inside the nav) is no evidence either; nor a link inside what the overflow opener targets
+    for (let a = el.parentElement; a && a !== nav; a = a.parentElement) if (a.matches('dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [popover]')) return false
+    if (others.length === 1) for (const at of ['aria-controls', 'popovertarget', 'commandfor']) for (const id of (others[0].getAttribute(at) || '').split(/\s+/)) if (id && document.getElementById(id)?.contains(el)) return false
+    // check pass (P2-1): a nav inside a panel that an opener shows (an account dropdown) is a layer;
+    // walked from the link, so a panel inside the nav counts too
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (a.id && document.querySelector(`[aria-controls~="${CSS.escape(a.id)}"], [aria-owns~="${CSS.escape(a.id)}"]`)) return false
     const name = (nav.getAttribute('aria-label') || '') + ' ' + (nav.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' ')
     if (writeWord(one(name))) return false
     return structuralLink(el, label, base)

@@ -39,6 +39,9 @@ const ROWS = [
   { id: 'A-10 (1.3.0) P6', what: 'a nav whose overflow opener says it writes ("Delete items") is no evidence', label: 'Rows changed', want: REFUSED, err: /a link whose label says it writes/ },
   { id: 'A-10 (1.3.0) P6', what: 'a nav with two openers is no evidence', label: 'Tags changed', want: REFUSED, err: /a link whose label says it writes/ },
   { id: 'A-10 (1.3.0) P6', what: 'a nav whose opener is a form\'s submit is no evidence', label: 'Notes changed', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'A-10 fix review P2', what: 'a link in a panel the overflow opener controls, inside the nav', label: 'Alerts muted', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'A-10 fix review P2', what: 'a link in a role=menu rendered inside the nav', label: 'Labels changed', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'A-10 fix review P2', what: 'a link in a popover rendered inside the nav', label: 'Flags changed', want: REFUSED, err: /a link whose label says it writes/ },
   // structuralTab
   { id: 'A-04 / P6', what: 'a link tab in a tablist of link tabs only passes on structure, its label unread ("Files changed")', label: 'Files changed', want: PASSES, nav: /\?tab=files$/m },
   { id: 'F-05', what: 'a link tab in a tablist that mixes link tabs and button tabs keeps 1.2.1\'s label rule', label: 'Changed files', want: REFUSED, err: /a tab whose label says it writes/ },
