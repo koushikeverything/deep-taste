@@ -1,0 +1,289 @@
+// @ts-check
+// loop 4 U3 (R-02, R-05, F-03, F-04, F-05): one page measured at six widths. Read-only: it changes the
+// viewport through Emulation, reloads once for the phone width, scrolls, reads layout and computed styles,
+// and reads authored rules through lib/fluid.mjs's DevTools allow-list. It never clicks, types, submits,
+// or writes to the DOM or to storage.
+// - 375 is a phone: mobile metrics, touch, and (through opts.userAgent, which the caller owns: the walk's
+//   and M site's phone user agent, S10) a reload, as `snap --phone` does. The caller guards that reload
+//   the same way (lib/walk.mjs: goCheck before anything is snapped).
+// - 768, 1024, 1280, 1440 and 1920: the viewport is resized and the page settles, with no reload.
+// - At each width: sections (lib/sections.mjs types them), regions and the content container, text roles
+//   (size, line height, tracking), the header nav against its menu button, <picture> and srcset sources
+//   (a hash and a format, never the URL), and a first-screen screenshot (widths/<w>.png when opts.dir is set).
+// - At 1440 only: effects, media, components (page/components.js), quality (lib/quality.mjs), voice (lib/voice.mjs: only its
+//   patterns are kept; page/copy.js's text never leaves this function), and fluid type: the authored
+//   expression of each role through DevTools, the @media breakpoints, and a clamp fit over the six sizes.
+// - The original viewport is put back at the end, whatever happened (and the page reloaded once more when
+//   the phone width reloaded it).
+// Every page string kept here was already cleaned and capped by its page script or by lib/fluid.mjs.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { evaluate, sleep, timeout } from './chrome.mjs'
+import { breakpoints } from './breakpoints.mjs'
+import { authored, fit, mediaQueries } from './fluid.mjs'
+import { COMPONENTS, COPY, EFFECTS, MEDIA, QUALITY, REGIONS, SECTIONS, SETTLE, TYPE } from './page.mjs'
+import { quality } from './quality.mjs'
+import { classifyAll } from './sections.mjs'
+import { voice } from './voice.mjs'
+
+/** @typedef {import('./chrome.mjs').Send} Send */
+
+/** R-02: the six widths, narrowest first. */
+export const WIDTHS = Object.freeze([375, 768, 1024, 1280, 1440, 1920])
+/** The width the rich pass (effects, media, components, quality, voice, fluid) runs at. */
+export const RICH = 1440
+/** The phone width: emulated as a phone and reloaded. */
+export const PHONE_W = 375
+/** Viewport heights: a phone, a tablet in portrait, a desktop. */
+export const heightAt = (/** @type {number} */ w) => (w <= 400 ? 812 : w <= 800 ? 1024 : 900)
+
+// The header's nav against its menu button: visible text links and whether a menu opener shows. Booleans
+// and counts only; the class names and labels it tests are never returned.
+const NAV = `(() => {
+  const shown = (el) => { const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(el); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false; return !el.checkVisibility || el.checkVisibility() }
+  const header = document.querySelector('header, [role=banner]')
+  if (!header) return null
+  const links = [...header.querySelectorAll('a[href]')].filter((a) => shown(a) && !a.querySelector('svg, img') && (a.textContent || '').trim()).length
+  const isMenu = (b) => /menu|navigation|\\bnav\\b|burger|drawer|hamburger/i.test([b.getAttribute('aria-label') || '', b.id, typeof b.className === 'string' ? b.className : '', b.getAttribute('aria-controls') || ''].join(' ')) || (b.hasAttribute('aria-expanded') && !(b.textContent || '').trim())
+  const btn = [...header.querySelectorAll('button, [role=button], summary')].filter(shown).find(isMenu)
+  const r = btn ? btn.getBoundingClientRect() : null
+  return { links, menuButton: !!btn, menuBox: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null }
+})()`
+
+// <picture> and srcset images: which source the browser picked, as a hash of currentSrc plus its format.
+// The URL itself is never returned.
+const PICTURES = `(() => {
+  const hash = (s) => { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x * 33) ^ s.charCodeAt(i)) >>> 0; return x.toString(36) }
+  const fmt = (u) => { if (!u) return null; const d = /^data:image\\/([a-z+]+)/i.exec(u); if (d) return d[1].replace('svg+xml', 'svg').toLowerCase(); const m = /\\.(jpe?g|png|webp|avif|gif|svg)(?:[?#]|$)/i.exec(u); return m ? m[1].toLowerCase().replace('jpeg', 'jpg') : null }
+  return [...document.querySelectorAll('img')].filter((i) => i.closest('picture') || i.getAttribute('srcset')).slice(0, 80).map((img, i) => {
+    const r = img.getBoundingClientRect(), s = getComputedStyle(img)
+    return { i, picture: !!img.closest('picture'), src: img.currentSrc ? hash(img.currentSrc) : null, format: fmt(img.currentSrc), natural: [img.naturalWidth, img.naturalHeight], box: [Math.round(r.left + scrollX), Math.round(r.top + scrollY), Math.round(r.width), Math.round(r.height)], shown: r.width >= 2 && r.height >= 2 && s.display !== 'none' && s.visibility !== 'hidden' }
+  })
+})()`
+
+/** The computed size, line height and tracking of the element each selector finds (the 1440 roles, followed at every width). @param {Record<string, string>} sel */
+const ROLE_SIZES = (sel) => `(() => {
+  const px = (v) => Math.round(parseFloat(v) * 100) / 100 || 0
+  const out = {}
+  for (const [k, q] of Object.entries(${JSON.stringify(sel)})) {
+    let el = null
+    try { el = document.querySelector(q) } catch {}
+    if (!el) { out[k] = null; continue }
+    const s = getComputedStyle(el), r = el.getBoundingClientRect()
+    out[k] = { size: px(s.fontSize), lineHeight: s.lineHeight === 'normal' ? 'normal' : px(s.lineHeight), tracking: s.letterSpacing === 'normal' ? 0 : px(s.letterSpacing), shown: r.width >= 2 && r.height >= 2 && s.display !== 'none' && s.visibility !== 'hidden' }
+  }
+  return out
+})()`
+
+/** After a resize or reload: wait until the DOM stops growing (a single-page app fires no load event). @param {Send} send */
+async function settleDom(send, max = 5000) {
+  const t0 = Date.now()
+  let last = -1, same = 0
+  await sleep(350)
+  while (Date.now() - t0 < max) {
+    const n = await evaluate(send, 'document.readyState === "complete" ? document.getElementsByTagName("*").length : -1').catch(() => -1)
+    if (n > 0 && n === last) { if (++same >= 2) return }
+    else same = 0
+    last = n
+    await sleep(250)
+  }
+}
+
+const FEATURE_KEYS = ['words', 'headings', 'images', 'cards', 'buttons', 'links', 'prices', 'logoRow', 'quotes', 'stats', 'details', 'forms']
+/** how unlike two sections' features are, 0 (alike) to 1 @param {any} a @param {any} b */
+const unlike = (a, b) => (a && b ? FEATURE_KEYS.reduce((d, k) => d + Math.abs((+a[k] || 0) - (+b[k] || 0)) / Math.max(+a[k] || 0, +b[k] || 0, 1), 0) / FEATURE_KEYS.length : 1)
+
+/**
+ * R-02: which section at another width is which section at 1440. An alignment in page order (an edit
+ * distance): the same type costs little, another type costs by how unlike their features are, and a
+ * section with no partner (shown or hidden at this width) costs a fixed gap. Returns, for each section of
+ * \`other\`, the index of its partner in \`base\`, or -1.
+ * @param {{ type: string, features?: any }[]} base @param {{ type: string, features?: any }[]} other @returns {number[]}
+ */
+export function align(base, other) {
+  const GAP = 0.8
+  const cost = (/** @type {any} */ a, /** @type {any} */ b) => (a.type === b.type ? unlike(a.features, b.features) * 0.5 : 0.6 + unlike(a.features, b.features) * 0.4)
+  const m = base.length, n = other.length
+  const D = Array.from({ length: m + 1 }, (_, i) => Array.from({ length: n + 1 }, (_, j) => (i === 0 ? j * GAP : j === 0 ? i * GAP : 0)))
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) D[i][j] = Math.min(D[i - 1][j - 1] + cost(base[i - 1], other[j - 1]), D[i - 1][j] + GAP, D[i][j - 1] + GAP)
+  const out = Array(n).fill(-1)
+  for (let i = m, j = n; i > 0 && j > 0; ) {
+    if (Math.abs(D[i][j] - (D[i - 1][j - 1] + cost(base[i - 1], other[j - 1]))) < 1e-9) { out[j - 1] = i - 1; i--; j-- }
+    else if (Math.abs(D[i][j] - (D[i - 1][j] + GAP)) < 1e-9) i--
+    else j--
+  }
+  return out
+}
+
+/** @param {any} r a page/regions.js region */
+const regionOf = (r) => ({ name: r.name, how: r.how, box: r.box, surface: r.surface ?? null, panel: r.panel ?? null })
+/** @param {any} roles page/type.js roles → { role: { size, lineHeight, tracking } } */
+const sizesOf = (roles) => Object.fromEntries(Object.entries(roles ?? {}).filter(([, r]) => r).map(([k, r]) => [k, { size: r.size, lineHeight: r.lineHeight, tracking: r.tracking?.px ?? 0 }]))
+/** authored()'s result without its candidate lists */
+const slim = (a) => (a ? Object.fromEntries(Object.entries(a).map(([p, v]) => [p, v ? { value: v.value, resolved: v.resolved, origin: v.origin, selector: v.selector, media: v.media, from: v.from } : null])) : null)
+
+/**
+ * R-02: measures the page at each width. Read-only (see the header). The page must already be loaded and
+ * settled at its original viewport.
+ * @param {Send} send the page's DevTools send
+ * @param {{ events: (method: string) => Promise<any>, dir?: string, widths?: readonly number[],
+ *   userAgent?: (phone: boolean) => Promise<unknown>, original?: { width: number, height: number, deviceScaleFactor: number, mobile: boolean } }} opts
+ *   events: the tab's event waiter (for the phone reload); dir: the folder for widths/<w>.png; userAgent: the
+ *   caller's phone user agent on (true) or the original back (false), S10; original: the viewport to put back
+ *   (default: read from the page)
+ */
+export async function sweep(send, opts) {
+  const widths = [...(opts.widths ?? WIDTHS)].sort((a, b) => a - b)
+  const original = opts.original ?? { ...(await evaluate(send, '({ width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio })')), mobile: false }
+  const shots = opts.dir ? join(opts.dir, 'widths') : null
+  if (shots) mkdirSync(shots, { recursive: true })
+  /** @type {string[]} */
+  const notes = []
+  /** @type {any[]} */
+  const at = []
+  /** @type {any} */
+  let rich = null
+  /** @type {any} */
+  let fluid = null
+  /** @type {Record<string, string>} the 1440 roles' selectors, followed at every other width */
+  let followed = {}
+  const reloadAndSettle = async () => {
+    const loaded = opts.events('Page.loadEventFired')
+    await send('Page.reload')
+    await timeout(loaded, 30_000)
+    await settleDom(send)
+  }
+  /** @param {number} w @param {boolean} phone */
+  const measure = async (w, phone) => {
+    await evaluate(send, 'scrollTo(0, 0)')
+    const sec = await evaluate(send, SECTIONS)
+    const typed = classifyAll(sec)
+    const rg = await evaluate(send, REGIONS)
+    const ty = await evaluate(send, TYPE)
+    const isRich = w === RICH
+    if (isRich) followed = Object.fromEntries(Object.entries(ty.roles ?? {}).filter(([, r]) => r?.selector).map(([k, r]) => [k, r.selector]))
+    const row = {
+      width: w,
+      height: heightAt(w),
+      phone,
+      page: sec.page,
+      header: sec.header,
+      footer: sec.footer,
+      sections: typed,
+      regions: (rg.regions ?? []).map(regionOf),
+      container: rg.container ?? null,
+      type: sizesOf(ty.roles),
+      followed: Object.keys(followed).length ? await evaluate(send, ROLE_SIZES(followed)) : {},
+      nav: await evaluate(send, NAV),
+      pictures: await evaluate(send, PICTURES),
+      shot: null,
+    }
+    if (shots) {
+      await evaluate(send, 'scrollTo(0, 0)')
+      const r = await send('Page.captureScreenshot', { format: 'png' })
+      const f = join(shots, `${w}.png`)
+      writeFileSync(f, Buffer.from(r.data, 'base64'))
+      row.shot = `widths/${w}.png`
+    }
+    at.push(row)
+    if (!isRich) return
+    // R-06, R-07, R-09, R-10, R-11 at 1440 only; each read stands alone, so one failing page script costs only its key
+    /** @template T @param {string} what @param {() => Promise<T>} f @returns {Promise<T | null>} */
+    const tryRead = async (what, f) => {
+      try {
+        return await f()
+      } catch (e) {
+        notes.push(`${what}: ${String(/** @type {any} */ (e)?.message ?? e).split('\n')[0].slice(0, 120)}`)
+        return null
+      }
+    }
+    rich = {
+      width: w,
+      roles: ty.roles ?? {},
+      prose: ty.prose ?? null,
+      textEffects: ty.effects ?? null,
+      effects: await tryRead('effects', () => evaluate(send, EFFECTS)),
+      media: await tryRead('media', () => evaluate(send, MEDIA)),
+      components: await tryRead('components', () => evaluate(send, COMPONENTS)),
+      quality: await tryRead('quality', async () => quality(await evaluate(send, QUALITY))),
+      // W6, W7: the page's text is counted inside voice() and dropped here; only its patterns are kept
+      voice: await tryRead('voice', async () => voice((await evaluate(send, COPY))?.blocks ?? [])),
+    }
+    const mq = await tryRead('mediaQueries (F-03: the DevTools route failed; breakpoints come from what changed alone)', () => mediaQueries(send))
+    /** @type {Record<string, any>} */
+    const roles = {}
+    for (const [k, sel] of Object.entries(followed)) roles[k] = { selector: sel, authored: slim(await tryRead(`authored ${k}`, () => authored(send, sel))) }
+    fluid = { breakpoints: mq?.breakpoints ?? [], queryCount: mq?.queries.length ?? 0, queries: (mq?.queries ?? []).slice(0, 120), roles }
+  }
+
+  let reloaded = false
+  try {
+    // the rich width first (the page is there already), then down, then up, then the phone
+    const order = [...widths.filter((w) => w === RICH), ...widths.filter((w) => w < RICH && w !== PHONE_W).reverse(), ...widths.filter((w) => w > RICH), ...widths.filter((w) => w === PHONE_W)]
+    for (const w of order) {
+      const phone = w === PHONE_W
+      if (phone) {
+        // the phone: as snap --phone does it (the caller has already checked the page's address may be reloaded)
+        await opts.userAgent?.(true)
+        await send('Emulation.setDeviceMetricsOverride', { width: w, height: heightAt(w), deviceScaleFactor: 2, mobile: true })
+        await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+        reloaded = true
+        await reloadAndSettle()
+        await evaluate(send, SETTLE) // F-04: capped at 20000px; lazy parts load as at 1440
+      } else {
+        await send('Emulation.setDeviceMetricsOverride', { width: w, height: heightAt(w), deviceScaleFactor: 1, mobile: false })
+        await settleDom(send, 3000)
+      }
+      await measure(w, phone)
+    }
+  } finally {
+    // put the original viewport back, and the desktop page with it when the phone reloaded it
+    await send('Emulation.setDeviceMetricsOverride', original).catch(() => {})
+    if (reloaded) {
+      await send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {})
+      await opts.userAgent?.(false)
+      await reloadAndSettle().catch(() => {})
+    } else await settleDom(send, 3000).catch(() => {})
+  }
+  at.sort((a, b) => a.width - b.width)
+  // R-02: each section carries its 1440 partner's type (its own classification stays as ownType when it
+  // differs), so a grid that is one column on a phone is still the feature grid; features are kept at 1440 only
+  const base = at.find((x) => x.width === RICH)?.sections ?? null
+  for (const x of at) {
+    const match = base && x.width !== RICH ? align(base, x.sections) : x.sections.map((/** @type {any} */ _, /** @type {number} */ i) => (base ? i : -1))
+    x.sections = x.sections.map((/** @type {any} */ s, /** @type {number} */ i) => {
+      const { features, ...rest } = s
+      const partner = match[i] >= 0 && base ? base[match[i]] : null
+      return { ...rest, ...(partner && partner.type !== s.type ? { type: partner.type, ownType: s.type } : {}), match: match[i] >= 0 ? match[i] : null, ...(x.width === RICH ? { features } : {}) }
+    })
+  }
+  // R-05: the fit of each 1440 role over the sizes its element had at each width
+  if (fluid)
+    for (const [k, r] of Object.entries(fluid.roles)) {
+      const sizes = at.map((x) => ({ width: x.width, px: x.followed?.[k]?.shown ? x.followed[k].size : NaN })).filter((s) => Number.isFinite(s.px))
+      r.sizes = sizes
+      r.fit = sizes.length >= 2 ? fit(sizes) : null
+    }
+  const out = { version: 1, widths, original: { width: original.width, height: original.height }, phone: widths.includes(PHONE_W) ? { width: PHONE_W, reloaded } : null, at, rich, fluid, notes, breakpoints: /** @type {any} */ (null) }
+  out.breakpoints = breakpoints(out)
+  return out
+}
+
+/**
+ * The console lines for a sweep: its widths, the breakpoint table, the fitted fluid sizes and the 1440
+ * section types. Built from numbers, section types and role names only.
+ * @param {any} sw @returns {string[]}
+ */
+export function sweepSummary(sw) {
+  const rows = sw.breakpoints?.rows ?? []
+  const at = sw.at?.find((/** @type {any} */ a) => a.width === RICH)
+  const roles = Object.entries(sw.fluid?.roles ?? {}).filter(([, r]) => /** @type {any} */ (r).fit)
+  return [
+    `Widths: ${sw.widths.join(', ')}${sw.phone?.reloaded ? ` (${sw.phone.width} as a phone, reloaded; the desktop is back)` : ''} → sweep.json, widths/<w>.png`,
+    `Authored breakpoints: ${sw.breakpoints?.authored?.length ? sw.breakpoints.authored.join(', ') : 'none read'}`,
+    rows.length ? 'What changes:\n' + rows.map((/** @type {any} */ r) => `- ${r.width}${r.authored.length ? '' : ` (seen between ${r.from} and ${r.to})`}: ${r.changes.join('; ')}`).join('\n') : 'What changes: nothing measured changes between the widths',
+    roles.length ? 'Fluid type (fitted over the widths): ' + roles.map(([k, r]) => `${k} ${/** @type {any} */ (r).fit.value ?? /** @type {any} */ (r).fit.description}`).join(' | ') : '',
+    at ? `Sections at ${RICH}: ${at.sections.map((/** @type {any} */ s) => s.type).join(', ') || 'none'}` : '',
+    ...(sw.notes ?? []).map((/** @type {string} */ n) => `⚠ ${n}`),
+  ].filter(Boolean)
+}

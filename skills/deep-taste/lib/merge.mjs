@@ -27,6 +27,9 @@ import { shellPlaces } from './shellplace.mjs'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATA_NOTE, clean, cssShow, kind, quote } from './digest-format.mjs'
+import { isSiteRun, siteMarkdown, siteOf } from './site-digest.mjs'
+
+export { siteOf }
 
 /** T3: a number read from a snap's JSON, or 0: a page cannot smuggle text through a weight or a box. @param {unknown} x */
 const num = (x) => (x !== null && x !== '' && typeof x !== 'object' && Number.isFinite(+(/** @type {any} */ (x))) ? +(/** @type {any} */ (x)) : 0)
@@ -653,8 +656,12 @@ export async function merge(run) {
     keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${css.keyframes(v)} · ${k}/${N}`).join('\n') : '',
     stateNotes.length ? '\n## Control states (forced through DevTools)\n' + stateNotes.join('\n\n') : '',
   ].join('\n')
-  writeFileSync(join(run, 'app-digest.md'), md)
-  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: snaps.map((s) => ({ dir: s.dir, url: s.url, title: s.title, snap: s.snap })), fonts, vars, keyframes, ...agg, themes, themeOnly: { dark: darkOnly }, shell, icons, recurring, logo, layouts: layouts.map(({ light, dark, ...l }) => l), regions: rg.regions, bars: rg.bars, components }, null, 2))
+  // loop 4 U8: a website run adds its `site` key and a "Website" part; a product run's digest is unchanged (R-14)
+  const sweeps = dirs.map((d) => read(d, 'sweep.json'))
+  const site = isSiteRun(run, sweeps.map((sweep) => ({ sweep }))) ? siteOf(snaps.map((s, i) => ({ ...s, sweep: sweeps[i] })), run) : null
+  writeFileSync(join(run, 'app-digest.md'), site ? md + '\n' + siteMarkdown(site) : md)
+  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: snaps.map((s) => ({ dir: s.dir, url: s.url, title: s.title, snap: s.snap })), fonts, vars, keyframes, ...agg, themes, themeOnly: { dark: darkOnly }, shell, icons, recurring, logo, layouts: layouts.map(({ light, dark, ...l }) => l), regions: rg.regions, bars: rg.bars, components, ...(site ? { site } : {}) }, null, 2))
   const sys = (c) => themes.light[c].filter((r) => r.screens / Math.max(1, themes.light.screens) >= 0.5).length
   console.log(`${join(run, 'app-digest.md')}\n${N} screens (${lightSnaps.length} light, ${darkSnaps.length} dark) · light system values (on ≥ half): ${sys('type')} type styles, ${sys('ink')} inks, ${sys('fill')} fills, ${sys('radius')} radii, ${sys('shadow')} shadows, ${sys('transitions')} transitions · ${Object.values(darkOnly).flat().length} dark-only values · ${shell.length} shell elements · ${stateNotes.length} control state sets`)
+  if (site) console.log(`Website: ${new Set(site.pageTypes.map((p) => p.type)).size} page types, ${site.sections.length} section types, ${site.breakpoints.rows.length} breakpoint rows, ${Object.keys(site.fluid).length} fluid roles${site.unswept.length ? ` · ${site.unswept.length} snap${site.unswept.length === 1 ? '' : 's'} without --widths` : ''} (the "Website" part of app-digest.md)`)
 }

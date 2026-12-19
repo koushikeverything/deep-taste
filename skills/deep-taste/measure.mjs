@@ -1,7 +1,8 @@
 // @ts-check
 // Measures a source so the taste canvas is built from numbers, not guesses. Node 18+, and Chrome, Chromium, Edge or Brave.
 //
-//   node measure.mjs site  <url> <dir> [--themes light,dark] [--states 4]   screenshots, states and a style digest, per theme
+//   node measure.mjs site  <url> <dir> [--themes light,dark] [--states 4] [--widths]   screenshots, states and a style digest, per theme;
+//                                                      --widths: also the page at six widths (sweep.json, widths/<w>.png)
 //   node measure.mjs image <file> <dir>                palette with shares, and grid.png to read sizes off
 //   node measure.mjs grid  <file> <out.png>            the image with a labelled pixel grid
 //   node measure.mjs crop  <file> x,y,w,h <out.png> [--zoom 4]   a region enlarged, grid in source pixels
@@ -52,7 +53,7 @@ const text = (n, d) => {
   return i >= 0 ? String(rest[i + 1]) : d
 }
 try {
-  if (cmd === 'site' && a && b) await site(a, resolve(b), { themes: parseThemes(text('themes', 'light,dark')), states: parseStates(text('states', '4')) })
+  if (cmd === 'site' && a && b) await site(a, resolve(b), { themes: parseThemes(text('themes', 'light,dark')), states: parseStates(text('states', '4')), widths: rest.includes('--widths') })
   else if (cmd === 'image' && a && b) await image(resolve(a), resolve(b))
   else if (cmd === 'grid' && a && b) await gridImage(resolve(a), resolve(b))
   else if (cmd === 'crop' && a && b && rest[0] && !rest[0].startsWith('--')) await crop(resolve(a), b, resolve(rest[0]), flag('zoom', 4))
@@ -82,7 +83,7 @@ try {
   else if (cmd === 'tokens' && a) tokens(resolve(a))
   else if (cmd === 'shot' && a && b) await shot(a, resolve(b), flag('w', 1440), flag('h', 900), rest.includes('--full'))
   else {
-    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] [--run <R>] | fonts <taste/slug> [--run <R>] | icons <taste/slug> [--run <R>] | tokens <index.html> | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
+    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] [--widths] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] [--run <R>] | fonts <taste/slug> [--run <R>] | icons <taste/slug> [--run <R>] | tokens <index.html> | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
     process.exit(cmd ? 1 : 0)
   }
 } catch (e) {
