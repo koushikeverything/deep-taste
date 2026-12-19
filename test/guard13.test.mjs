@@ -35,6 +35,13 @@ const ROWS = [
   { id: 'P6', what: 'a one-click word in a links-only nav still refuses ("Star")', label: 'Star', want: REFUSED, err: /a link whose label says it writes/ },
   { id: 'F-05', what: 'a link in a nav that also holds a button keeps 1.2.1\'s label rule', label: 'Labels edited', want: REFUSED, err: /a link whose label says it writes/ },
   { id: 'F-05', what: 'a links-only nav inside a dialog is no evidence', label: 'Items edited', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'A-10 (1.3.0)', what: 'a link in a nav with one view-only overflow opener ("More items"), GitHub\'s signed-in shape', label: 'Files updated', want: PASSES, nav: /\?pr=files$/m },
+  { id: 'A-10 (1.3.0) P6', what: 'a nav whose overflow opener says it writes ("Delete items") is no evidence', label: 'Rows changed', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'A-10 (1.3.0) P6', what: 'a nav with two openers is no evidence', label: 'Tags changed', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'A-10 (1.3.0) P6', what: 'a nav whose opener is a form\'s submit is no evidence', label: 'Notes changed', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'A-10 fix review P2', what: 'a link in a panel the overflow opener controls, inside the nav', label: 'Alerts muted', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'A-10 fix review P2', what: 'a link in a role=menu rendered inside the nav', label: 'Labels changed', want: REFUSED, err: /a link whose label says it writes/ },
+  { id: 'A-10 fix review P2', what: 'a link in a popover rendered inside the nav', label: 'Flags changed', want: REFUSED, err: /a link whose label says it writes/ },
   // structuralTab
   { id: 'A-04 / P6', what: 'a link tab in a tablist of link tabs only passes on structure, its label unread ("Files changed")', label: 'Files changed', want: PASSES, nav: /\?tab=files$/m },
   { id: 'F-05', what: 'a link tab in a tablist that mixes link tabs and button tabs keeps 1.2.1\'s label rule', label: 'Changed files', want: REFUSED, err: /a tab whose label says it writes/ },
@@ -160,6 +167,14 @@ describe('A-04: the four asked controls on their recorded DOM', { skip: needsChr
       assert.match(r.err, APPROVE, `${tag}: S18 a code`)
     }
     assert.ok(!server.hits.some((h) => h.startsWith('/owner/')), 'no recorded link was followed')
+  })
+
+  test('A-10 (1.3.0): GitHub "Files changed" signed in, a nav with one hidden "More items" opener, passes', async () => {
+    assert.equal((await explore(['go', run, server.url + '/guard13/github-files-changed-signedin.html'], env)).code, 0)
+    const look = await explore(['look', run], env)
+    const r = await explore(['click', run, num(look.out, 'Files changed')], env)
+    assert.equal(r.code, 0, `${r.out}\n${r.err}`)
+    assert.match(r.out, /^Clicked \[\d+\]/m)
   })
 
   test('A-04 / P6: GitHub "Files changed", a plain <a href> in a links-only <nav>, passes on that structure', async () => {

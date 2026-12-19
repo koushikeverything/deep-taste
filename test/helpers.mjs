@@ -71,11 +71,12 @@ export function unrendered(s) {
     const o = JSON.parse(s)
     for (const rows of [o?.type, o?.themes?.light?.type, o?.themes?.dark?.type]) if (Array.isArray(rows)) for (const r of rows) { delete r.rendered; delete r.webFont }
     // loop 3 U4 (R-09): regions and bars are new keys after the old ones; the baselines pin the rest
-    if (o && typeof o === 'object' && !Array.isArray(o)) { delete o.regions; delete o.bars }
+    // 1.3.1 L-2: and container
+    if (o && typeof o === 'object' && !Array.isArray(o)) { delete o.regions; delete o.bars; delete o.container }
     return JSON.stringify(o, null, 2) + (s.endsWith('\n') ? '\n' : '')
   } catch {
     // loop 3 check (DX P1-2): site's digest.md gains the Regions table and Bars, after the old text
-    return s.replace(/ → rendered [^·\n]+?(?= · )/g, '').replace(/\n## Regions \((?:light|dark)\)[^\n]*\n(?:\|[^\n]*\n)+(?:\n### Bars \((?:light|dark)\)[^\n]*\n(?:- [^\n]*\n)+)?/g, '')
+    return s.replace(/ → rendered [^·\n]+?(?= · )/g, '').replace(/\n## Regions \((?:light|dark)\)[^\n]*\n(?:\|[^\n]*\n)+(?:Container: [^\n]*\n)?(?:\n### Bars \((?:light|dark)\)[^\n]*\n(?:- [^\n]*\n)+)?/g, '')
   }
 }
 /**

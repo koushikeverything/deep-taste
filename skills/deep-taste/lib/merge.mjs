@@ -14,8 +14,13 @@
 //   recurring: [{ key, set, name, meaning, screens, count, style, size, paint, color, stroke, contexts, container, vendorable, snap, svg }]  (loop 3, R-01;
 //              contexts: { <context>: <its commonest colour> }, as { tab: '#7b68ee', nav: '#6b6f76' })
 //   logo:      { light?: { kind, slot: { box, color }, snap, src? }, dark?: … }  (loop 3, R-02)
-//   regions:   { light: [{ name, how, box, share, surface, ownFill, edges, spans, tint?, of?, gap?, screens, N }], dark: [...] }
+//   layouts:   [{ id: 'L1', screens: [dir], folded: [dir], signature, regions: [{ name, how, box, share,
+//                surface: { light, dark }, ownFill: { light, dark }, edges, edgesDark, spans, tint?, panel, of?, gap?, screens, N }],
+//                bars: [{ kind, label, in, height, width, screens, N }], container: { box, maxWidth } | null, containerMeasured }]
+//              (1.3.1 L-1: snaps grouped by shell, most screens first; a surface no snap of that theme shows is null)
+//   regions:   { light: [{ name, how, box, share, surface, ownFill, edges, spans, panel, tint?, of?, gap?, screens, N }], dark: [...] }
 //   bars:      { light: [{ kind, label, in, height, width, screens, N }], dark: [...] }
+//              (regions and bars are layout L1's only, per theme, kept in the shape older readers know)
 //   components: [{ kind: table|bar|code, screens, N, count, snaps, headAlign? | height?, segments?, radius? | fill?, radius? }]
 // Page strings (titles, labels, values) are data: cleaned to one line and capped here.
 import { shellPlaces } from './shellplace.mjs'
@@ -265,104 +270,241 @@ const medianColour = (cs) => {
 const edgeText = (e) => (e && typeof e === 'object' && typeof (/** @type {any} */ (e).border) === 'string' && BORDER.test(/** @type {any} */ (e).border) ? /** @type {any} */ (e).border + (/** @type {any} */ (e).own ? '' : ' (neighbour)') : null)
 
 /**
- * R-03, R-07a (loop 3 U5): per theme, one row per region name, over the snaps that have it: the
- * median box, share and surface, the most common own fill, edge per side and spans, and screens.
- * Columns are one row (the first column of each snap) with their count and gap. Bars: one row per
- * kind and label, with the median height. Snaps from before loop 3 have no regions and are left out.
- * @param {any[]} snaps
+ * 1.3.1 L-3: whether a region is a panel. regions.js says so since 1.3.1; for an older snap, a region
+ * is a panel when it paints its own fill or draws its own left or right border, else it shows the
+ * page beneath.
+ * @param {any} r a region from a snap @returns {'yes' | 'no'}
  */
-function regionsOf(snaps) {
-  const rows = (list) => {
-    const by = new Map()
-    for (const s of list) {
-      const mine = new Set()
-      for (const r of Array.isArray(s.regions) ? s.regions : []) {
-        if (!r || typeof r !== 'object' || !REGION_NAMES.test(String(r.name)) || mine.has(r.name)) continue
-        mine.add(r.name)
-        const e = by.get(r.name) ?? { name: r.name, hows: [], boxes: [], shares: [], surfaces: [], fills: [], edges: { top: [], right: [], bottom: [], left: [] }, spans: [], tints: [], of: [], gap: [], on: 0 }
-        e.on++
-        e.hows.push(/^(landmark|inferred|columns)$/.test(String(r.how)) ? r.how : 'inferred')
-        e.boxes.push(boxOf(r.box) ?? [0, 0, 0, 0])
-        e.shares.push(num(r.share))
-        e.surfaces.push(hexOrNull(r.surface) ?? '')
-        e.fills.push(hexOrNull(r.ownFill))
-        for (const side of ['top', 'right', 'bottom', 'left']) e.edges[side].push(edgeText(r.edges?.[side]))
-        e.spans.push(r.spans === 'content' ? 'content' : 'full')
-        e.tints.push(hexOrNull(r.tint))
-        if (r.name === 'column') { e.of.push(num(r.of)); e.gap.push(num(r.gap)) }
-        by.set(r.name, e)
-      }
+const panelOf = (r) => (r.panel === 'yes' || r.panel === 'no' ? r.panel : hexOrNull(r.ownFill) || r.edges?.left?.own === true || r.edges?.right?.own === true ? 'yes' : 'no')
+
+/**
+ * R-03, R-07a (loop 3 U5): one row per region name, over the snaps that have it: the median box,
+ * share and surface, the most common own fill, edge per side, spans and panel, and screens. Columns
+ * are one row (the first column of each snap) with their count and gap. Snaps from before loop 3
+ * have no regions and are left out.
+ * @param {any[]} list
+ */
+function regionRows(list) {
+  const by = new Map()
+  for (const s of list) {
+    const mine = new Set()
+    for (const r of Array.isArray(s.regions) ? s.regions : []) {
+      if (!r || typeof r !== 'object' || !REGION_NAMES.test(String(r.name)) || mine.has(r.name)) continue
+      mine.add(r.name)
+      const e = by.get(r.name) ?? { name: r.name, hows: [], boxes: [], shares: [], surfaces: [], fills: [], edges: { top: [], right: [], bottom: [], left: [] }, spans: [], tints: [], panels: [], of: [], gap: [], on: 0 }
+      e.on++
+      e.hows.push(/^(landmark|inferred|columns)$/.test(String(r.how)) ? r.how : 'inferred')
+      e.boxes.push(boxOf(r.box) ?? [0, 0, 0, 0])
+      e.shares.push(num(r.share))
+      e.surfaces.push(hexOrNull(r.surface) ?? '')
+      e.fills.push(hexOrNull(r.ownFill))
+      for (const side of ['top', 'right', 'bottom', 'left']) e.edges[side].push(edgeText(r.edges?.[side]))
+      e.spans.push(r.spans === 'content' ? 'content' : 'full')
+      e.tints.push(hexOrNull(r.tint))
+      e.panels.push(panelOf(r))
+      if (r.name === 'column') { e.of.push(num(r.of)); e.gap.push(num(r.gap)) }
+      by.set(r.name, e)
     }
-    const ORDER = ['header', 'sidebar', 'canvas', 'rail', 'footer', 'column']
-    return [...by.values()]
-      .sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
-      .map((e) => ({
-        name: e.name,
-        how: mode(e.hows),
-        box: [0, 1, 2, 3].map((i) => Math.round(median(e.boxes.map((b) => b[i])))),
-        share: Math.round(median(e.shares) * 1000) / 1000,
-        surface: medianColour(e.surfaces),
-        ownFill: mode(e.fills),
-        edges: Object.fromEntries(Object.entries(e.edges).map(([k, v]) => [k, mode(v)])),
-        spans: mode(e.spans),
-        ...(mode(e.tints) ? { tint: mode(e.tints) } : {}),
-        ...(e.name === 'column' ? { of: Math.round(median(e.of)), gap: Math.round(median(e.gap)) } : {}),
-        screens: e.on,
-        N: list.length,
-      }))
   }
-  const bars = (list) => {
-    const by = new Map()
-    for (const s of list) {
-      const mine = new Set()
-      for (const b of Array.isArray(s.bars) ? s.bars : []) {
-        if (!b || typeof b !== 'object') continue
-        const kind = b.kind === 'tablist' ? 'tablist' : 'nav'
-        const label = clean(b.label, 60)
-        const where = REGION_NAMES.test(String(b.in)) ? b.in : null
-        const key = [kind, label.toLowerCase(), where].join('|')
-        if (mine.has(key)) continue
-        mine.add(key)
-        const e = by.get(key) ?? { kind, label, in: where, heights: [], widths: [], on: 0 }
-        e.on++
-        e.heights.push(num(b.height))
-        e.widths.push(num(boxOf(b.box)?.[2]))
-        by.set(key, e)
-      }
+  return [...by.values()]
+    .sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))
+    .map((e) => ({
+      name: e.name,
+      how: mode(e.hows),
+      box: [0, 1, 2, 3].map((i) => Math.round(median(e.boxes.map((b) => b[i])))),
+      share: Math.round(median(e.shares) * 1000) / 1000,
+      surface: medianColour(e.surfaces),
+      ownFill: mode(e.fills),
+      edges: Object.fromEntries(Object.entries(e.edges).map(([k, v]) => [k, mode(v)])),
+      spans: mode(e.spans),
+      ...(mode(e.tints) ? { tint: mode(e.tints) } : {}),
+      panel: mode(e.panels),
+      ...(e.name === 'column' ? { of: Math.round(median(e.of)), gap: Math.round(median(e.gap)) } : {}),
+      screens: e.on,
+      N: list.length,
+    }))
+}
+const ORDER = ['header', 'sidebar', 'canvas', 'rail', 'footer', 'column']
+
+/** Bars over some snaps: one row per kind, label and region, with the median height and width. @param {any[]} list */
+function barRows(list) {
+  const by = new Map()
+  for (const s of list) {
+    const mine = new Set()
+    for (const b of Array.isArray(s.bars) ? s.bars : []) {
+      if (!b || typeof b !== 'object') continue
+      const kind = b.kind === 'tablist' ? 'tablist' : 'nav'
+      const label = clean(b.label, 60)
+      const where = REGION_NAMES.test(String(b.in)) ? b.in : null
+      const key = [kind, label.toLowerCase(), where].join('|')
+      if (mine.has(key)) continue
+      mine.add(key)
+      const e = by.get(key) ?? { kind, label, in: where, heights: [], widths: [], on: 0 }
+      e.on++
+      e.heights.push(num(b.height))
+      e.widths.push(num(boxOf(b.box)?.[2]))
+      by.set(key, e)
     }
-    return [...by.values()].sort((a, b) => b.on - a.on).map((e) => ({ kind: e.kind, label: e.label, in: e.in, height: Math.round(median(e.heights)), width: Math.round(median(e.widths)), screens: e.on, N: list.length }))
   }
-  const measured = snaps.filter((s) => Array.isArray(s.regions))
-  const light = measured.filter((s) => !isDark(s)), dark = measured.filter(isDark)
-  return { regions: { light: rows(light), dark: rows(dark) }, bars: { light: bars(light), dark: bars(dark) } }
+  return [...by.values()].sort((a, b) => b.on - a.on).map((e) => ({ kind: e.kind, label: e.label, in: e.in, height: Math.round(median(e.heights)), width: Math.round(median(e.widths)), screens: e.on, N: list.length }))
 }
 
-/** app-digest.md: a region table per theme, then its bars. @param {ReturnType<typeof regionsOf>} rg */
-function regionsMarkdown(rg) {
+/** Per theme, the regions and bars over some snaps (those with regions). @param {any[]} snaps */
+function themeRegions(snaps) {
+  const measured = snaps.filter((s) => Array.isArray(s.regions))
+  const light = measured.filter((s) => !isDark(s)), dark = measured.filter(isDark)
+  return { regions: { light: regionRows(light), dark: regionRows(dark) }, bars: { light: barRows(light), dark: barRows(dark) } }
+}
+
+/**
+ * 1.3.1 L-2: the content container over some snaps: the median box and most common max-width of
+ * those that measured one; null when none did. measured: whether any snap carries the key at all
+ * (snaps from before 1.3.1 do not).
+ * @param {any[]} list @returns {{ container: { box: number[], maxWidth: number | null } | null, measured: boolean }}
+ */
+function containerOfSnaps(list) {
+  const measured = list.some((s) => s && 'container' in s)
+  const got = list.map((s) => s?.container).filter((c) => c && typeof c === 'object' && boxOf(c.box))
+  if (!got.length) return { container: null, measured }
+  const boxes = got.map((c) => /** @type {number[]} */ (boxOf(c.box)))
+  const mw = mode(got.map((c) => (Number.isFinite(+c.maxWidth) && c.maxWidth !== null ? String(Math.round(+c.maxWidth)) : null)))
+  return { container: { box: [0, 1, 2, 3].map((i) => Math.round(median(boxes.map((b) => b[i])))), maxWidth: mw === null ? null : +mw }, measured }
+}
+/** @param {ReturnType<typeof containerOfSnaps>} c */
+const containerLine = ({ container: c, measured }) =>
+  c ? `Container: box ${c.box[0]},${c.box[1]} ${c.box[2]}×${c.box[3]} · max-width ${c.maxWidth === null ? 'none' : c.maxWidth + 'px'} (the centred content column: draw the canvas's content inside it)`
+    : measured ? 'Container: none (the content runs edge to edge)' : 'Container: not measured (snaps from before 1.3.1)'
+
+/**
+ * 1.3.1 L-1: a snap's shell signature: the region names present, the header height to 16px, the sidebar
+ * width to 24px (or none), whether a rail is present, and the container width to 32px (or none).
+ * @param {any} s @returns {{ names: string[], header: number | null, sidebar: number | null, rail: boolean, container: number | null }}
+ */
+function signatureOf(s) {
+  const rs = (Array.isArray(s.regions) ? s.regions : []).filter((r) => r && typeof r === 'object' && REGION_NAMES.test(String(r.name)))
+  const names = [...new Set(rs.map((r) => String(r.name)))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))
+  const side = rs.find((r) => r.name === 'sidebar')
+  const head = rs.find((r) => r.name === 'header')
+  const cw = s.container && typeof s.container === 'object' ? boxOf(s.container.box)?.[2] : null
+  return { names, header: head ? Math.round(num(boxOf(head.box)?.[3]) / 16) : null, sidebar: side ? Math.round(num(boxOf(side.box)?.[2]) / 24) : null, rail: names.includes('rail'), container: cw ? Math.round(cw / 32) : null }
+}
+/** How far apart two signatures are: 4 per region name one has and the other lacks, plus the bucket steps. @param {ReturnType<typeof signatureOf>} a @param {ReturnType<typeof signatureOf>} b */
+function signatureDistance(a, b) {
+  const step = (x, y) => (x === null && y === null ? 0 : x === null || y === null ? 4 : Math.min(4, Math.abs(x - y)))
+  const names = new Set([...a.names, ...b.names])
+  return [...names].filter((n) => a.names.includes(n) !== b.names.includes(n)).length * 4 + step(a.header, b.header) + step(a.sidebar, b.sidebar) + step(a.container, b.container) + (a.rail === b.rail ? 0 : 1)
+}
+const MAX_LAYOUTS = 6
+
+/**
+ * 1.3.1 L-1: layouts, not medians. Snaps (light and dark alike) are grouped by their shell signature;
+ * groups are ordered by screen count (then by their first snap) and named L1, L2, …; past six, a
+ * group's snaps fold into the nearest kept layout by signature distance. Within a layout every value
+ * is over that layout's snaps only: per region the median box and share, the light and the dark
+ * surface (null when the layout has no snap of that theme), own fill, edges, spans and panel.
+ * @param {any[]} snaps
+ */
+function layoutsOf(snaps) {
+  const measured = snaps.filter((s) => Array.isArray(s.regions) && s.regions.length)
+  /** @type {Map<string, { sig: ReturnType<typeof signatureOf>, snaps: any[], folded: any[] }>} */
+  const groups = new Map()
+  for (const s of measured) {
+    const sig = signatureOf(s)
+    const key = JSON.stringify(sig)
+    const g = groups.get(key) ?? { sig, snaps: [], folded: [] }
+    g.snaps.push(s)
+    groups.set(key, g)
+  }
+  const ranked = [...groups.values()].sort((a, b) => b.snaps.length - a.snaps.length || measured.indexOf(a.snaps[0]) - measured.indexOf(b.snaps[0]))
+  const kept = ranked.slice(0, MAX_LAYOUTS)
+  for (const g of ranked.slice(MAX_LAYOUTS)) {
+    const near = kept.reduce((best, k) => (signatureDistance(g.sig, k.sig) < signatureDistance(g.sig, best.sig) ? k : best), kept[0])
+    near.snaps.push(...g.snaps)
+    near.folded.push(...g.snaps)
+  }
+  return kept.map((g, i) => {
+    const all = measured.filter((s) => g.snaps.includes(s))
+    const light = all.filter((s) => !isDark(s)), dark = all.filter(isDark)
+    const L = regionRows(light), D = regionRows(dark)
+    const regions = regionRows(all).map((r) => {
+      const l = L.find((x) => x.name === r.name), d = D.find((x) => x.name === r.name)
+      const { surface, ownFill, edges, tint, ...rest } = r
+      return {
+        ...rest,
+        surface: { light: l?.surface ?? null, dark: d?.surface ?? null },
+        ownFill: { light: l ? l.ownFill : null, dark: d ? d.ownFill : null },
+        edges: (l ?? d ?? r).edges,
+        edgesDark: d ? d.edges : null,
+        ...((l ?? d)?.tint ? { tint: (l ?? d)?.tint } : {}),
+        panel: r.panel,
+      }
+    })
+    const c = containerOfSnaps(all)
+    return { id: `L${i + 1}`, screens: all.map((s) => s.dir), folded: g.folded.map((s) => s.dir), signature: g.sig, regions, bars: barRows(all), container: c.container, containerMeasured: c.measured, light, dark }
+  })
+}
+
+/** "1px solid #d1d9e0" edges as one cell. @param {Record<string, string | null>} edges */
+const edgesCell = (edges) => Object.entries(edges ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join('; ') || 'none'
+
+/** app-digest.md: one table per layout, then its bars and its container line. @param {ReturnType<typeof layoutsOf>} layouts */
+function layoutsMarkdown(layouts) {
+  if (!layouts.length) return ''
+  const out = [
+    `\n## Layouts · ${layouts.length} shell${layouts.length === 1 ? '' : 's'} (1.3.1)`,
+    'Screens grouped by shell: the regions present, sidebar width, rail, and content container width. Each table is the median of its own screens only; never blend two layouts.',
+    'surface is the colour shown (own fill over painted ancestors), per theme ("not captured" when the layout has no screen in that theme); edges are borders per side.',
+    'panel: yes paints its own fill or full-height border (draw it as a panel, from a --taste-surface-* token); no shows the page beneath (paint nothing there: no block of its surface).',
+  ]
+  for (const l of layouts) {
+    const names = l.screens.slice(0, 6).map(dirShow).join(', ') + (l.screens.length > 6 ? `, +${l.screens.length - 6} more` : '')
+    const folded = l.folded.length ? ` (${l.folded.length} folded in from layouts past ${MAX_LAYOUTS}, nearest by shell: ${l.folded.slice(0, 6).map(dirShow).join(', ')}${l.folded.length > 6 ? ', …' : ''})` : ''
+    out.push(`\n## Layout ${l.id} · ${l.screens.length} screen${l.screens.length === 1 ? '' : 's'}: ${names}${folded}`)
+    out.push('| region | box x,y w×h | share | surface light | surface dark | own fill | edges | spans | panel |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+    for (const r of l.regions) {
+      const extra = r.name === 'column' ? ` (${r.of} of them, gap ${r.gap}px)` : ''
+      const surf = (t) => (l[t].length ? (r.surface[t] ?? `none (on 0/${l[t].length})`) : 'not captured')
+      const fl = r.ownFill.light, fd = r.ownFill.dark
+      const fill = !l.light.length ? fd ?? 'none' : !l.dark.length || fl === fd ? fl ?? 'none' : `${fl ?? 'none'} · dark ${fd ?? 'none'}`
+      const darkEdges = r.edgesDark && l.light.length && edgesCell(r.edgesDark) !== edgesCell(r.edges) ? ` · dark: ${edgesCell(r.edgesDark)}` : ''
+      const seen = r.screens < l.screens.length ? ` (on ${r.screens}/${l.screens.length})` : ''
+      out.push(`| ${r.name}${extra}${seen} | ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} | ${r.share} | ${surf('light')} | ${surf('dark')} | ${fill} | ${edgesCell(r.edges)}${darkEdges} | ${r.spans}${r.tint ? ' (tint ' + r.tint + ')' : ''} | ${r.panel} |`)
+    }
+    if (l.bars.length) out.push(`\n### Bars (${l.id}): tab lists and nav rows, median height`, ...l.bars.slice(0, 12).map((b) => `- ${b.kind} ${quote(b.label, 60)} · ${b.height}px tall · ${b.width}px wide · in ${b.in ?? 'page'} · ${b.screens}/${b.N} screens`))
+    out.push('', containerLine({ container: l.container, measured: l.containerMeasured }))
+  }
+  return out.join('\n') + '\n'
+}
+
+/**
+ * One page's regions (measure.mjs site): a region table per theme, its container line (1.3.1 L-5), then its bars.
+ * @param {ReturnType<typeof themeRegions>} rg @param {any} [container] page/regions.js's container, if measured
+ */
+function regionsMarkdown(rg, container) {
   const out = []
   for (const t of /** @type {const} */ (['light', 'dark'])) {
     const list = rg.regions[t]
     if (!list.length) continue
-    out.push(`\n## Regions (${t}) · surface is the colour shown (own fill over painted ancestors); edges are borders per side; median over ${list[0].N} screen${list[0].N === 1 ? '' : 's'}`)
-    out.push('| region | how | box x,y w×h | share | surface | own fill | edges | spans | screens |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+    out.push(`\n## Regions (${t}) · surface is the colour shown (own fill over painted ancestors); edges are borders per side; panel no shows the page beneath; median over ${list[0].N} screen${list[0].N === 1 ? '' : 's'}`)
+    out.push('| region | how | box x,y w×h | share | surface | own fill | edges | spans | panel | screens |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
     for (const r of list) {
-      const edges = Object.entries(r.edges).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join('; ') || 'none'
       const extra = r.name === 'column' ? ` (${r.of} of them, gap ${r.gap}px)` : ''
-      out.push(`| ${r.name}${extra} | ${r.how} | ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} | ${r.share} | ${r.surface ?? '?'} | ${r.ownFill ?? 'none'} | ${edges} | ${r.spans}${r.tint ? ' (tint ' + r.tint + ')' : ''} | ${r.screens}/${r.N} |`)
+      out.push(`| ${r.name}${extra} | ${r.how} | ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} | ${r.share} | ${r.surface ?? '?'} | ${r.ownFill ?? 'none'} | ${edgesCell(r.edges)} | ${r.spans}${r.tint ? ' (tint ' + r.tint + ')' : ''} | ${r.panel} | ${r.screens}/${r.N} |`)
     }
+    if (container !== undefined) out.push(containerLine(containerOfSnaps([{ container }])))
     if (rg.bars[t].length) out.push(`\n### Bars (${t}): tab lists and nav rows, median height`, ...rg.bars[t].slice(0, 12).map((b) => `- ${b.kind} ${quote(b.label, 60)} · ${b.height}px tall · ${b.width}px wide · in ${b.in ?? 'page'} · ${b.screens}/${b.N} screens`))
   }
   return out.length ? out.join('\n') + '\n' : ''
 }
 
 /**
- * DX P1-2: the Regions table and Bars for one page's REGIONS result (lib/site.mjs), as app-digest.md
- * prints them for a run: '' when the page has none.
- * @param {any} found page/regions.js's { regions, bars } @param {'light' | 'dark'} theme
+ * DX P1-2: the Regions table, container line and Bars for one page's REGIONS result (lib/site.mjs):
+ * '' when the page has none.
+ * @param {any} found page/regions.js's { regions, bars, container } @param {'light' | 'dark'} theme
  */
 export function regionsSection(found, theme) {
   const snap = { dir: 'page', regions: Array.isArray(found?.regions) ? found.regions : [], bars: Array.isArray(found?.bars) ? found.bars : [], snap: { themeApplied: theme } }
-  return regionsMarkdown(regionsOf([snap]))
+  return regionsMarkdown(themeRegions([snap]), found && typeof found === 'object' && 'container' in found ? found.container : undefined)
 }
 
 /**
@@ -442,7 +584,11 @@ export async function merge(run) {
   const icons = iconsOf(snaps)
   const recurring = recurringOf(snaps)
   const logo = logoOf(snaps)
-  const rg = regionsOf(snaps) // loop 3 U5
+  const layouts = layoutsOf(snaps) // 1.3.1 L-1
+  // the top-level regions and bars keep their older shape (per theme), for layout L1's snaps only
+  const rg = layouts.length ? themeRegions([...layouts[0].light, ...layouts[0].dark]) : themeRegions([])
+  /** the logo's place, from the regions of the layout its snap belongs to @param {unknown} dir @param {string} t */
+  const logoRegions = (dir, t) => { const l = layouts.find((x) => x.screens.includes(dir)); return (l ? themeRegions([...l.light, ...l.dark]) : rg).regions[t === 'dark' ? 'dark' : 'light'] }
   const components = componentsOf(snaps) // loop 3 U6
   const fonts = union(snaps, 'fontsLoaded')
   const vars = union(snaps, 'vars')
@@ -501,14 +647,14 @@ export async function merge(run) {
     icons.styles.length ? '\n## Icons (size · paint · stroke · colour · context; coloured styles always listed)\n' + icons.styles.filter((r, n) => n < 16 || coloured(r.value)).slice(0, 40).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
     // check S-P2-2: keys are page words, JSON-quoted; DX R-01: the colour per context; DX P2: the logo's place
     recurring.length ? '\n## Recurring icons (on 2 screens or more, or twice on one: each needs a glyph in the Icons piece; `node measure.mjs icons` fetches them)\n| key | size | paint | colour | by context | container | screens | source |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n' + recurring.map((r) => `| ${quote(r.key, 64).replace(/\|/g, '/')} | ${r.size ? r.size.join('×') : '?'} | ${r.paint ?? '?'}${r.stroke ? ' ' + r.stroke : ''} | ${r.color ?? '?'} | ${Object.entries(r.contexts ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') || '—'} | ${r.container ? `${r.container.fill ?? 'no fill'} r${r.container.radius} ${r.container.box?.[2]}×${r.container.box?.[3]}` : '—'} | ${r.screens}/${N} | ${r.vendorable ? 'open set (page markup)' : r.set === 'octicons' && r.name ? 'Octicons by name' : r.set && r.name || r.meaning ? 'stand-in by name' : 'size only (F-01)'} |`).join('\n') + '\n' : '',
-    Object.keys(logo).length ? '\n## Logo slot\n' + Object.entries(logo).map(([t, l]) => `- Logo slot (${t}): ${l.kind} · box ${l.slot.box?.[0]},${l.slot.box?.[1]} ${l.slot.box?.[2]}×${l.slot.box?.[3]} · colour ${l.slot.color ?? 'none measured'} · ${logoPlace(l.slot.box, rg.regions[t]) ?? 'place unknown'} · ${dirShow(l.snap)} (reference only: the canvas draws a neutral mark here, never the logo)`).join('\n') + '\n' : '',
-    regionsMarkdown(rg),
+    Object.keys(logo).length ? '\n## Logo slot\n' + Object.entries(logo).map(([t, l]) => `- Logo slot (${t}): ${l.kind} · box ${l.slot.box?.[0]},${l.slot.box?.[1]} ${l.slot.box?.[2]}×${l.slot.box?.[3]} · colour ${l.slot.color ?? 'none measured'} · ${logoPlace(l.slot.box, logoRegions(l.snap, t)) ?? 'place unknown'} · ${dirShow(l.snap)} (reference only: the canvas draws a neutral mark here, never the logo)`).join('\n') + '\n' : '',
+    layoutsMarkdown(layouts),
     components.length ? '\n## Components (each kind seen on a key screen needs a piece, or a coverage.md line saying why not)\n' + components.map((c) => `- ${c.kind} · ${c.count} on ${c.screens}/${c.N} screens${c.kind === 'table' ? ' · header cells ' + (c.headAlign ?? '?') : ''}${c.kind === 'bar' ? ` · ${c.height}px tall · ${c.segments} segments` : ''}${c.kind === 'code' ? ' · fill ' + (c.fill ?? 'none') + ' · radius ' + (c.radius ?? '0') : ''} · ${c.snaps.slice(0, 8).map(dirShow).join(', ')}`).join('\n') + '\n' : '',
     keyframes.length ? '\n## Keyframes used\n' + keyframes.slice(0, 20).map(([v, k]) => `- ${css.keyframes(v)} · ${k}/${N}`).join('\n') : '',
     stateNotes.length ? '\n## Control states (forced through DevTools)\n' + stateNotes.join('\n\n') : '',
   ].join('\n')
   writeFileSync(join(run, 'app-digest.md'), md)
-  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: snaps.map((s) => ({ dir: s.dir, url: s.url, title: s.title, snap: s.snap })), fonts, vars, keyframes, ...agg, themes, themeOnly: { dark: darkOnly }, shell, icons, recurring, logo, regions: rg.regions, bars: rg.bars, components }, null, 2))
+  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: snaps.map((s) => ({ dir: s.dir, url: s.url, title: s.title, snap: s.snap })), fonts, vars, keyframes, ...agg, themes, themeOnly: { dark: darkOnly }, shell, icons, recurring, logo, layouts: layouts.map(({ light, dark, ...l }) => l), regions: rg.regions, bars: rg.bars, components }, null, 2))
   const sys = (c) => themes.light[c].filter((r) => r.screens / Math.max(1, themes.light.screens) >= 0.5).length
   console.log(`${join(run, 'app-digest.md')}\n${N} screens (${lightSnaps.length} light, ${darkSnaps.length} dark) · light system values (on ≥ half): ${sys('type')} type styles, ${sys('ink')} inks, ${sys('fill')} fills, ${sys('radius')} radii, ${sys('shadow')} shadows, ${sys('transitions')} transitions · ${Object.values(darkOnly).flat().length} dark-only values · ${shell.length} shell elements · ${stateNotes.length} control state sets`)
 }
