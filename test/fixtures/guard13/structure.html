@@ -108,6 +108,12 @@
 <nav aria-label="Top"><a href="/guard13/structure.html?n=end" class="w">Logoff</a><a href="/guard13/structure.html?n=x" class="w">Mark all as read</a></nav>
 <button aria-controls="acct" aria-expanded="true">Account</button>
 <div id="acct"><nav aria-label="Account links"><a href="/guard13/structure.html?n=acct" class="w">Alerts changed</a></nav></div>
+<!-- 1.3.0 A-10: live GitHub's PR nav holds one overflow opener ("More items"); the links still pass on structure -->
+<nav aria-label="Pull request"><a href="/guard13/structure.html?pr=files">Files updated</a><a href="/guard13/structure.html?pr=commits">Commits</a><button aria-haspopup="true" aria-expanded="false">More items</button></nav>
+<!-- adversarial: an opener whose label writes, two openers, an opener that is a submit -->
+<nav aria-label="Odd one"><a href="/guard13/structure.html?pr=o1" class="w">Rows changed</a><button aria-haspopup="true" aria-expanded="false" class="w">Delete items</button></nav>
+<nav aria-label="Odd two"><a href="/guard13/structure.html?pr=o2" class="w">Tags changed</a><button aria-haspopup="true" aria-expanded="false">More</button><button aria-haspopup="menu" aria-expanded="false">Other</button></nav>
+<form onsubmit="return false"><nav aria-label="Odd three"><a href="/guard13/structure.html?pr=o3" class="w">Notes changed</a><button type="submit" aria-haspopup="true" aria-expanded="false">More notes</button></nav></form>
 <!-- check pass (P3-4): a custom element in a links-only nav hides its buttons -->
 <nav aria-label="Custom"><a href="/guard13/structure.html?n=c" class="w">Pins changed</a><x-pin></x-pin></nav>
 <div role="dialog" aria-label="Details" id="d-ext"><p>Some details.</p><button aria-expanded="true" class="w">Close details panel</button><button class="w">Collapse sidebar</button></div>
