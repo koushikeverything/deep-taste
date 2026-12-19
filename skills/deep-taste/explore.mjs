@@ -18,7 +18,9 @@
 //   node explore.mjs hover   <run> <n>
 //   node explore.mjs scroll  <run> [down|up|top|bottom|<px>] [--in <n>]
 //   node explore.mjs go      <run> <url|back|forward|reload> [--ok <code>]   http(s) only; a ⚠ link or write path needs a code
-//   node explore.mjs snap    <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"]
+//   node explore.mjs snap    <run> <name> [--still] [--phone] [--widths] [--theme dark|light] [--note "…"]
+//                                                         --widths: the page at 375 (a phone, reloaded), 768, 1024, 1280,
+//                                                         1440 and 1920 → sweep.json and widths/<w>.png (loop 4 R-02)
 //   node explore.mjs states  <run> <n> [<name>]            rest, hover, active, focus-visible of one control
 //   node explore.mjs links   <run>                         same-site links here, grouped, marked if snapped
 //   node explore.mjs sitemap <url> [<out.json>] [--max 3000] [--locale en]   a public site's pages, grouped by template, each titled (out.json: a new file in the working folder or a run folder)
@@ -117,7 +119,7 @@ export function runPath(p) {
 
 const main = !!process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))
 const argv = main ? process.argv.slice(2) : []
-const flags = new Set(['all', 'still', 'phone', 'fresh', 'forget', 'enter', 'show', 'site'])
+const flags = new Set(['all', 'still', 'phone', 'fresh', 'forget', 'enter', 'show', 'site', 'widths'])
 const opts = {}
 const pos = []
 for (let i = 0; i < argv.length; i++) {
@@ -133,7 +135,7 @@ for (let i = 0; i < argv.length; i++) {
 const [cmd, a, b, c] = pos
 // close and status only read the run, and close must always be able to end its Chrome
 const run = (p) => (cmd === 'close' || cmd === 'status' ? resolve(expandHome(p)) : runPath(p))
-const usage = `node explore.mjs open <url> <run> [--fresh] [--show] [--ok <code>] [--site] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok <code>] | type <run> <n> <text> [--enter] [--ok <code>] | key <run> <combo> [--ok <code>] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> [--ok <code>] | snap <run> <name> [--still] [--phone] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | pages <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
+const usage = `node explore.mjs open <url> <run> [--fresh] [--show] [--ok <code>] [--site] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok <code>] | type <run> <n> <text> [--enter] [--ok <code>] | key <run> <combo> [--ok <code>] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> [--ok <code>] | snap <run> <name> [--still] [--phone] [--widths] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | pages <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
 if (main) {
   try {
     const old = nodeTooOld(cmd)
@@ -149,7 +151,7 @@ if (main) {
     else if (cmd === 'hover' && a && b) await hover(run(a), b)
     else if (cmd === 'scroll' && a) await scroll(run(a), b, opts.in)
     else if (cmd === 'go' && a && b) await go(run(a), b, opts.ok)
-    else if (cmd === 'snap' && a && b) await snap(run(a), b, { still: opts.still, phone: opts.phone, theme: opts.theme, note: opts.note })
+    else if (cmd === 'snap' && a && b) await snap(run(a), b, { still: opts.still, phone: opts.phone, widths: opts.widths, theme: opts.theme, note: opts.note })
     else if (cmd === 'states' && a && b) await states(run(a), b, c)
     else if (cmd === 'links' && a) await links(run(a))
     else if (cmd === 'pages' && a) await pages(run(a))

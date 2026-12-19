@@ -72,6 +72,7 @@ test('D9 / U2, R-13: usage is the unsplit usage, plus only U3\'s `[--show]` on o
     .replaceAll('[--ok]', '[--ok <code>]') // S18: --ok takes the approval code a refusal printed
     .replace('open <url> <run> [--fresh] [--show] [--ok <code>] | ', 'open <url> <run> [--fresh] [--show] [--ok <code>] [--site] | ') // loop 4 U1 (A-01): a website run
     .replace('links <run> | ', 'links <run> | pages <run> | ') // loop 4 U1 (A-01): its page types
+    .replace('snap <run> <name> [--still] [--phone] ', 'snap <run> <name> [--still] [--phone] [--widths] ') // loop 4 U3 (A-02): six widths
   assert.notEqual(expected, before)
   assert.equal(r.stdout, expected)
 })

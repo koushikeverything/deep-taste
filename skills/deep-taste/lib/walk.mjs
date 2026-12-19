@@ -15,6 +15,7 @@ import { DATA_NOTE, clean, cssShow, digestMarkdown, kind, quote } from './digest
 import { DIGEST, REGIONS, SETTLE, load, probe } from './page.mjs'
 import { DESKTOP, PHONE, challengeWall, describe, hiddenWall, navigate, pageState, pageTargets, readSession, saveSession, settle, siteWall, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
+import { WIDTHS, sweep, sweepSummary } from './sweep.mjs'
 import { goCheck, readRefs } from './urlguard.mjs'
 import { consume, pageKey, refusal } from './approve.mjs'
 
@@ -671,11 +672,13 @@ export async function snap(run, name, o) {
     if (/identity provider|refused/.test(wall.signals.join(' '))) throw new Error(`This is the identity provider's page (${clean(new URL(wall.url).hostname, 100)}), not the product: nothing to snap here. Wait for the user to finish signing in, then run: login <run>`)
     if (wall.wall && c.s.site) throw new Error(siteWall(wall)) // F-06: skipped, never signed in to
     if (wall.wall && c.s.mode === 'headless') throw new Error(hiddenWall(wall))
-    if (o.phone) {
+    if (o.phone || o.widths) {
       // U15b P2-2: the phone pass reloads the page: only an address goCheck passes (the navigation
-      // guard would block the reload too). Checked before anything is snapped.
+      // guard would block the reload too). Checked before anything is snapped. Loop 4 U3: --widths
+      // reloads at 375 as a phone, so it is guarded the same way.
+      const flag = o.phone ? '--phone' : '--widths'
       const g = goCheck(await evaluate(c.send, 'location.href'), Object.values(readRefs(run)))
-      if (g.refuse) throw new Error(`snap --phone reloads the page, and ${g.why} Nothing was snapped. Go to a page whose address says nothing about writing, or snap without --phone.`)
+      if (g.refuse) throw new Error(`snap ${flag} reloads the page, and ${g.why} Nothing was snapped. Go to a page whose address says nothing about writing, or snap without ${flag}.`)
     }
     mkdirSync(dir, { recursive: true })
     // U9 Notion #10: a single-page app swaps a skeleton or spinner for the page after load: settle,
@@ -742,12 +745,24 @@ export async function snap(run, name, o) {
     writeFileSync(join(dir, 'digest.md'), digestMarkdown(digest))
     const hovers = still ? [] : await hoverShots(c.send, dir)
     let phoneNote = ''
+    /** @type {string[]} */
+    let sweepLines = []
+    if (o.widths) {
+      // loop 4 U3 (R-02): six widths; 375 reloads as a phone (guarded above), and the desktop comes back after
+      const shellWas = await evaluate(c.send, SHELL_STATE).catch(() => null)
+      const { userAgent } = await c.raw('Browser.getVersion')
+      const sw = await sweep(c.send, { events: c.events, dir, original: DESKTOP, userAgent: (on) => phoneAgent(c, on, userAgent) })
+      writeFileSync(join(dir, 'sweep.json'), JSON.stringify(sw, null, 2))
+      for (const a of sw.at) if (a.shot) files.push(join(dir, a.shot))
+      sweepLines = sweepSummary(sw)
+      if (sw.phone?.reloaded) phoneNote = await shellChange(c, elements, shellWas)
+    }
     if (o.phone) {
       const shellWas = await evaluate(c.send, SHELL_STATE).catch(() => null)
       const { userAgent } = await c.raw('Browser.getVersion')
       await c.send('Emulation.setDeviceMetricsOverride', PHONE)
       await c.send('Emulation.setTouchEmulationEnabled', { enabled: true })
-      await c.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' })
+      await phoneAgent(c, true, userAgent)
       const loaded = c.events('Page.loadEventFired')
       await c.send('Page.reload')
       await timeout(loaded, 30_000)
@@ -760,16 +775,16 @@ export async function snap(run, name, o) {
       }
       await c.send('Emulation.setDeviceMetricsOverride', DESKTOP)
       await c.send('Emulation.setTouchEmulationEnabled', { enabled: false })
-      await c.send('Emulation.setUserAgentOverride', { userAgent })
+      await phoneAgent(c, false, userAgent)
       const back = c.events('Page.loadEventFired')
       await c.send('Page.reload')
       await timeout(back, 30_000)
       await settle(c)
       // R-11, S15: did the phone pass leave the product changed at 1440 (a sidebar it remembers as
       // collapsed)? Report it and the control that would restore it; never click it.
-      phoneNote = await shellChange(c, elements, shellWas)
+      phoneNote = [phoneNote, await shellChange(c, elements, shellWas)].filter(Boolean).join('\n')
     }
-    appendFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index, name, dir, url: digest.url, pattern: pattern(new URL(digest.url).pathname), title: digest.title, open: st.open, theme: themeRequested, note: o.note || null, viewport: [vp.w, vp.h], dpr: vp.dpr, still, themeRequested, themeApplied, at: new Date().toISOString() }) + '\n')
+    appendFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index, name, dir, url: digest.url, pattern: pattern(new URL(digest.url).pathname), title: digest.title, open: st.open, theme: themeRequested, note: o.note || null, viewport: [vp.w, vp.h], dpr: vp.dpr, still, themeRequested, themeApplied, at: new Date().toISOString(), ...(o.widths ? { widths: [...WIDTHS] } : {}) }) + '\n')
     // S3, S10: the digest values are page strings: one line each, capped, under the data line
     const top = (rows, n = 4) => (rows || []).slice(0, n).map((r) => clean(r.value, 120)).join(' | ')
     // the theme once: not again when the name already says it ("overview · dark" --theme dark)
@@ -781,9 +796,20 @@ export async function snap(run, name, o) {
     console.log(`type: ${(digest.type || []).slice(0, 3).map((r) => css.typeRow(clean(r.value, 120))).join(' | ')}\nink: ${top(digest.ink)}\nfills: ${top(digest.fill)}\nradii: ${top(digest.radius)}` + (digest.icons.styles.length ? `\nicons: ${top(digest.icons.styles, 3)}` : ''))
     if (digest.drawn >= 15) console.log(`⚠ ${digest.drawn}% of the screen is canvas, video or iframe: measure those parts from the screenshots.`)
     if (hovers.length) console.log('Hover, before and after:\n' + hovers.join('\n'))
+    if (sweepLines.length) console.log(sweepLines.join('\n'))
     if (phoneNote) console.log(phoneNote)
     console.log('Screens:\n' + files.join('\n') + (existsSync(join(dir, 'screen.png')) ? `\n${join(dir, 'screen.png')}  (a copy of desktop-1.png)` : '') + `\nDigest: ${join(dir, 'digest.md')}\nElements: ${join(dir, 'elements.json')} (${elements.length}) · icons: ${join(dir, 'icons.json')} (${icons.count})`)
   })
+}
+
+/**
+ * S10: the phone's user agent (on), or the browser's own back (off): the walk's only two user-agent
+ * overrides, shared by snap --phone and snap --widths.
+ * @param {Tab} c @param {boolean} on @param {string} userAgent the browser's own
+ */
+async function phoneAgent(c, on, userAgent) {
+  if (on) await c.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' })
+  else await c.send('Emulation.setUserAgentOverride', { userAgent })
 }
 
 // The computed style states compare, of whatever a selector finds (the control, or an ancestor tagged
