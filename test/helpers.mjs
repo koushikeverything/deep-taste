@@ -1,6 +1,6 @@
 // Shared test helpers. Tests run the skill the way the agent does: through `node measure.mjs …`.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -23,7 +23,16 @@ export function m(args, opts = {}) {
   return { code: r.status, out: r.stdout, err: r.stderr }
 }
 
-export const tmp = (p = 'dt-') => mkdtempSync(join(tmpdir(), p))
+// Temp folders are removed when the test process ends (they once piled up to 18 GB across runs).
+// DEEP_TASTE_KEEP_TMP=1 keeps them, to look at a failing test's output.
+const made = new Set()
+/** Registers a temp folder for removal at exit, and returns it. */
+export const track = (dir) => (made.add(dir), dir)
+process.on('exit', () => {
+  if (process.env.DEEP_TASTE_KEEP_TMP) return
+  for (const d of made) try { rmSync(d, { recursive: true, force: true, maxRetries: 3 }) } catch {}
+})
+export const tmp = (p = 'dt-') => track(mkdtempSync(join(tmpdir(), p)))
 export const fileUrl = (p) => pathToFileURL(p).href
 export const json = (p) => JSON.parse(readFileSync(p, 'utf8'))
 export const same = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a).equals(readFileSync(b))

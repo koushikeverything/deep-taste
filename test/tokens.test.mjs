@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { before, test } from 'node:test'
-import { FIX, ROOT, SKILL, json, m, tmp } from './helpers.mjs'
+import { FIX, ROOT, SKILL, json, m, tmp, track } from './helpers.mjs'
 
 let dir, run
 before(() => {
@@ -72,7 +72,7 @@ test('A-05: a Tailwind v4 build using tailwind.theme.css succeeds and its utilit
   const cli = join(ROOT, 'node_modules', '.bin', 'tailwindcss')
   if (!existsSync(cli)) return assert.fail('Tailwind is a dev dependency: run npm install first')
   mkdirSync(join(ROOT, '.tmp'), { recursive: true })
-  const w = mkdtempSync(join(ROOT, '.tmp', 'tw-'))
+  const w = track(mkdtempSync(join(ROOT, '.tmp', 'tw-')))
   copyFileSync(join(dir, 'tailwind.theme.css'), join(w, 'tailwind.theme.css'))
   writeFileSync(join(w, 'page.html'), '<div class="bg-ground text-ink rounded-taste font-sans ease-taste font-strong border-line"></div>')
   writeFileSync(join(w, 'in.css'), '@import "tailwindcss";\n@import "./tailwind.theme.css";\n@source "./page.html";\n')
@@ -220,7 +220,7 @@ test('A-05: Tailwind gets --shadow-<name> in @theme inline, and a v4 build makes
   const cli = join(ROOT, 'node_modules', '.bin', 'tailwindcss')
   if (!existsSync(cli)) return assert.fail('Tailwind is a dev dependency: run npm install first')
   mkdirSync(join(ROOT, '.tmp'), { recursive: true })
-  const w = mkdtempSync(join(ROOT, '.tmp', 'tw-'))
+  const w = track(mkdtempSync(join(ROOT, '.tmp', 'tw-')))
   copyFileSync(join(d, 'tailwind.theme.css'), join(w, 'tailwind.theme.css'))
   writeFileSync(join(w, 'page.html'), '<div class="shadow-card"></div>')
   writeFileSync(join(w, 'in.css'), '@import "tailwindcss";\n@import "./tailwind.theme.css";\n@source "./page.html";\n')
@@ -257,7 +257,7 @@ test('R-12: Tailwind gets the fluid sizes as written, under --text-<role>, and a
   const cli = join(ROOT, 'node_modules', '.bin', 'tailwindcss')
   if (!existsSync(cli)) return assert.fail('Tailwind is a dev dependency: run npm install first')
   mkdirSync(join(ROOT, '.tmp'), { recursive: true })
-  const w = mkdtempSync(join(ROOT, '.tmp', 'tw-'))
+  const w = track(mkdtempSync(join(ROOT, '.tmp', 'tw-')))
   copyFileSync(join(d, 'tailwind.theme.css'), join(w, 'tailwind.theme.css'))
   writeFileSync(join(w, 'page.html'), '<h1 class="text-display"></h1>')
   writeFileSync(join(w, 'in.css'), '@import "tailwindcss";\n@import "./tailwind.theme.css";\n@source "./page.html";\n')
