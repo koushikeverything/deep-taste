@@ -42,15 +42,29 @@
   <div class="rail">
     <div class="st done">1<b>Idea</b></div>
     <div class="st done">2<b>Defined</b></div>
-    <div class="st done now">3<b>Designed</b></div>
-    <div class="st">4<b>Built</b></div>
-    <div class="st">5<b>Checked</b></div>
+    <div class="st done">3<b>Designed</b></div>
+    <div class="st done">4<b>Built</b></div>
+    <div class="st done now">5<b>Checked</b></div>
     <div class="st">6<b>Shipped</b></div>
     <div class="st">7<b>Published</b></div>
     <div class="st">8<b>Learned</b></div>
   </div>
 
   <h2>What happened so far</h2>
+  <div class="card">
+    <h3>✅ Loop 4 built and checked (2026-12-20)</h3>
+    <p>All ten build steps are in. Four independent reviews found no blocking problem and one serious one: the description could hand "make me a landing page like linear.app's" to the clone-it skill. It now claims building new pages that fit in with a site and leaves rebuilding a site's own pages to clone-it.</p>
+    <p>The reviews also found places where the safety rules were weaker in code than on paper. All were tightened and tested:</p>
+    <ul>
+      <li>a bot challenge now stops the run for that site, even on the phone-width reload;</li>
+      <li>a website run's browser stays on the site's own address;</li>
+      <li>the billing-period toggle passes only when nothing about it can save a change;</li>
+      <li>page text is cleaned in Node before it is written;</li>
+      <li>check catches copied body text through hashes, without keeping the words.</li>
+    </ul>
+    <p>The suite's 15-minute "hangs" turned out to be the Mac sleeping, not a bug. 18 GB of old test folders were removed with your OK, and the tests now clean up after themselves.</p>
+    <p class="muted">Proof: 552 tests, 551 pass, 0 fail, 1 opt-in skipped; typecheck clean. Triggering tests are still blocked by your organisation's access setting (ship on review, as you decided). Report: docs/checks/2026-12-20-loop4.md.</p>
+  </div>
   <div class="card">
     <h3>📐 Loop 4 designed (2026-12-19)</h3>
     <p>A website run is a mode of the existing walk:</p>
