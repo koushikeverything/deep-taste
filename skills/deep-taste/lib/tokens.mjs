@@ -149,6 +149,11 @@ function srgb(r, g, b, a) {
   return a < 1 ? { ...out, alpha: round(a, 3) } : out
 }
 
+/** a clamp()/min()/max()/calc() of lengths, numbers and viewport or container units, nothing else */
+const FLUID = /^(?![\s\S]*url\s*\()(?:clamp|min|max|calc)\((?:[-+*/.,%\s\w]|\((?:[-+*/.,%\s\w]|\([-+*/.,%\s\w]*\))*\))*\)$/i
+/** the $extensions key deep-taste writes under (DTCG: a vendor key, reverse-domain style) */
+export const EXT = 'dev.deep-taste'
+
 const EASE = { ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1], linear: [0, 0, 1, 1] }
 const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|-apple-system|blinkmacsystemfont|math|emoji)$/i
 
@@ -187,7 +192,7 @@ export function shadowToken(name, v) {
 /**
  * One value as a DTCG token, or the reason it can't be one.
  * @param {string} name without the --taste- prefix @param {string} v
- * @returns {{ $type: string, $value: any } | { skip: string }}
+ * @returns {{ $type: string, $value: any, $extensions?: Record<string, any> } | { skip: string }}
  */
 export function typeOf(name, v) {
   const ref = v.match(/^var\(\s*--taste-([\w-]+)\s*\)$/)
@@ -197,6 +202,10 @@ export function typeOf(name, v) {
   let m = v.match(/^(-?[\d.]+)(px|rem)$/)
   if (m) return { $type: 'dimension', $value: { value: +m[1], unit: m[2] } }
   if (v === '0') return { $type: 'dimension', $value: { value: 0, unit: 'px' } }
+  // loop 4 U9 (R-05, R-12): a fluid type size, --taste-text-<role>: clamp(…) (or min(), max(), calc()). DTCG
+  // 2025.10 has no fluid dimension, so the expression is kept as written, a string $value, with an
+  // $extensions note saying it is fluid; Tailwind gets it as is
+  if (FLUID.test(v) && /^text-/.test(name)) return { $type: 'dimension', $value: v, $extensions: { [EXT]: { fluid: true } } }
   m = v.match(/^([\d.]+)(ms|s)$/)
   if (m) return { $type: 'duration', $value: { value: +m[1], unit: m[2] } }
   m = v.match(/^cubic-bezier\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)$/)
@@ -240,7 +249,7 @@ export function toDtcg(vars, types = new Map()) {
       if (!type) { skipped.push({ name: '--taste-' + name, value: v, why: `refers to --taste-${target}, which is not exported` }); continue }
       tree[name] = { $type: type, $value: t.$value }
       typed.set(name, type)
-    } else tree[name] = { $type: t.$type, $value: t.$value }
+    } else tree[name] = { $type: t.$type, $value: t.$value, ...('$extensions' in t ? { $extensions: t.$extensions } : {}) }
   }
   return { tokens: { taste: tree }, skipped, types: typed }
 }
@@ -268,6 +277,8 @@ export function twName(name, type) {
   if (type === 'number' && /weight/.test(name)) return `--font-weight-${rest('weight')}`
   if (type === 'dimension' && /radius/.test(name)) return `--radius-${rest('radius')}`
   if (type === 'shadow') return `--shadow-${rest('shadow')}`
+  // loop 4 U9: --taste-text-<role> (a size, fixed or fluid) is Tailwind's font-size namespace: text-<role>
+  if (type === 'dimension' && /^text-[\w-]+$/.test(name)) return `--text-${name.slice('text-'.length)}`
   if (type === 'dimension' && /space|gap/.test(name)) return `--spacing-${rest('space').replace(/(^|-)gap(-|$)/, '$1') || 'taste'}`
   return null
 }

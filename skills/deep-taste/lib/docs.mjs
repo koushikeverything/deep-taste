@@ -17,6 +17,7 @@
 // DEEP_TASTE_TRACE=1 prints every request (and every refused one) to stderr.
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
+import { lookup } from 'node:dns/promises'
 import { gunzipSync } from 'node:zlib'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 import { allowedHost, privateHost, registrable } from './hosts.mjs'
@@ -77,6 +78,20 @@ export function fetchBounded(allow, { trace = !!process.env.DEEP_TASTE_TRACE } =
   const log = (s) => {
     if (trace) process.stderr.write(s + '\n')
   }
+  const typed = allow.typed ?? allow.hosts
+  /** @type {Map<string, boolean>} check round 1, W8: host → does it resolve to a private address? */
+  const resolved = new Map()
+  /** @param {string} hn */
+  const resolvesPrivate = async (hn) => {
+    if (!resolved.has(hn)) {
+      let priv = false
+      try {
+        priv = (await lookup(hn, { all: true, verbatim: true })).some((a) => privateHost(a.address))
+      } catch {} // not resolvable: the fetch fails by itself (status 0)
+      resolved.set(hn, priv)
+    }
+    return resolved.get(hn)
+  }
   /** @param {string} url @param {'page' | 'body'} [kind] */
   async function get(url, kind = 'page') {
     const which = kind === 'page' ? 'pages' : 'bodies'
@@ -101,8 +116,13 @@ export function fetchBounded(allow, { trace = !!process.env.DEEP_TASTE_TRACE } =
       }
       // P3 (e): a private, loopback or link-local host only when the user typed that host
       const hn = hostOf(at)
-      if (privateHost(hn) && !allow.hosts.includes(hn)) {
+      if (privateHost(hn) && !typed.includes(hn)) {
         log(`refused ${at} (a private or local address the user did not type)`)
+        return null
+      }
+      // check round 1, W8: nor a name the user did not type that resolves to one (resolved before any request)
+      if (!typed.includes(hn) && (await resolvesPrivate(hn))) {
+        log(`refused ${at} (resolves to a private or local address; the user did not type it)`)
         return null
       }
       prev = at
@@ -134,7 +154,7 @@ export function fetchBounded(allow, { trace = !!process.env.DEEP_TASTE_TRACE } =
         let text
         if (/\.gz$/i.test(new URL(at).pathname) || (buf[0] === 0x1f && buf[1] === 0x8b)) {
           try {
-            text = gunzipSync(buf, { maxOutputLength: 10 * LIMITS.bytes }).toString('utf8')
+            text = gunzipSync(buf, { maxOutputLength: LIMITS.bytes }).toString('utf8') // W8: 2 MB decompressed too
           } catch {
             text = ''
           }
@@ -300,8 +320,10 @@ async function zendesk(net, origin, locale) {
 export async function crawlSitemaps(net, origin, { locale, max }) {
   /** @type {string[]} */
   let queue = []
+  // check round 1, W8: at most QUEUE sitemap files waiting, and at most max URLs of other locales kept
+  const QUEUE = 100
   const robots = await net.get(origin + '/robots.txt')
-  for (const m of (robots?.status === 200 ? robots.text : '').matchAll(/^\s*sitemap:\s*(\S+)/gim)) queue.push(m[1])
+  for (const m of (robots?.status === 200 ? robots.text : '').matchAll(/^\s*sitemap:\s*(\S+)/gim)) if (queue.length < QUEUE) queue.push(m[1])
   if (!queue.length) queue = [origin + '/sitemap.xml', origin + '/sitemap_index.xml']
   const seen = new Set()
   /** @type {string[]} */
@@ -323,12 +345,12 @@ export async function crawlSitemaps(net, origin, { locale, max }) {
     const locs = [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/gi)].map((m) => m[1].replace(/&amp;/g, '&'))
     if (!locs.length) continue
     files++
-    if (/<sitemapindex/i.test(xml)) queue.push(...locs.filter((l) => localeOk(l, locale)))
+    if (/<sitemapindex/i.test(xml)) queue.push(...locs.filter((l) => localeOk(l, locale)).slice(0, Math.max(0, QUEUE - queue.length)))
     else
       for (const l of locs) {
         if (localeOk(l, locale)) {
           if (kept.length < max) kept.push(l)
-        } else others.push(l)
+        } else if (others.length < max) others.push(l)
       }
   }
   if (!kept.length && others.length) return { urls: others.slice(0, max), files, dropped: 0, fallback: true }

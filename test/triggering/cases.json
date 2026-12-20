@@ -229,5 +229,70 @@
     "expect": "doesn't fire",
     "owner": "koushik-jr:evolve",
     "prompt": "deep-taste keeps asking me to approve clicks that only open a menu, fix the guard"
+  },
+  {
+    "id": "L4P1",
+    "expect": "fires",
+    "prompt": "I want my landing page to feel like linear.app, how big their headings get on a phone vs a laptop, how each block is spaced"
+  },
+  {
+    "id": "L4P2",
+    "expect": "fires",
+    "prompt": "we're adding a product page to our shop and it should look like it came from allbirds.com"
+  },
+  {
+    "id": "L4N1",
+    "expect": "doesn't fire",
+    "prompt": "add a pricing section to my landing page"
+  },
+  {
+    "id": "L4N2",
+    "expect": "doesn't fire",
+    "prompt": "make my site's grid responsive at 768px"
+  },
+  {
+    "id": "L4P3",
+    "expect": "fires",
+    "owner": "deep-taste, not clone-it",
+    "prompt": "here's linear.app, make a careers page for our startup that looks like it belongs on their site"
+  },
+  {
+    "id": "L4C1",
+    "expect": "doesn't fire",
+    "owner": "clone-it",
+    "prompt": "make one like this for my startup: https://linear.app, swap in our copy"
+  },
+  {
+    "id": "L4C2",
+    "expect": "doesn't fire",
+    "owner": "figma",
+    "prompt": "pull the section frames from my figma landing page file"
+  },
+  {
+    "id": "L4C3",
+    "expect": "doesn't fire",
+    "owner": "clone-it",
+    "prompt": "get stripe.com's homepage layout at every screen size so I can rebuild it"
+  },
+  {
+    "id": "L4P4",
+    "expect": "fires",
+    "prompt": "our new docs landing page should sit naturally next to vercel.com's pages"
+  },
+  {
+    "id": "L4P5",
+    "expect": "fires",
+    "prompt": "how does allbirds.com change between phone and desktop? I want our store to behave the same"
+  },
+  {
+    "id": "L4P6",
+    "expect": "fires",
+    "prompt": "the hero headline in my linear taste canvas is the wrong size on phones"
+  },
+  {
+    "id": "L4N3",
+    "expect": "doesn't fire",
+    "note": "motion capture is loop 5; deep-taste does not record scroll animations yet",
+    "prompt": "capture the scroll animations on basement.studio"
   }
 ]

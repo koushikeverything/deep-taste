@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- A shop listing page, for page/sections.js (loop 4 U2, A-03). data-expect is the hand label. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture shop</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Helvetica, Arial, sans-serif; color: #212121; background: #fff; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 40px; }
+  header { position: sticky; top: 0; background: #fff; border-bottom: 1px solid #eee; }
+  .bar { background: #212121; color: #fff; text-align: center; font-size: 13px; height: 36px; line-height: 36px; }
+  .nav { height: 72px; display: flex; align-items: center; gap: 32px; }
+  .nav nav { display: flex; gap: 24px; flex: 1; }
+  .banner { background: #f4efe6; padding: 64px 0; }
+  .banner h1 { font-size: 48px; margin: 0 0 8px; }
+  .filters { padding: 24px 0 8px; display: flex; gap: 12px; }
+  .filters span { border: 1px solid #ddd; border-radius: 999px; padding: 8px 16px; font-size: 14px; }
+  .products { padding: 24px 0 96px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px 20px; }
+  .p img { width: 100%; aspect-ratio: 1; object-fit: cover; background: #f5f5f5; display: block; border-radius: 4px; }
+  .p h3 { font-size: 16px; margin: 12px 0 4px; font-weight: 500; }
+  .p .price { font-size: 15px; }
+  .news { background: #212121; color: #fff; padding: 72px 0; text-align: center; }
+  .news input { padding: 14px; width: 360px; font-size: 15px; }
+  footer { padding: 56px 0; border-top: 1px solid #eee; font-size: 14px; }
+  .cols { display: flex; gap: 80px; }
+  .cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .legal { margin-top: 40px; color: #777; }
+</style>
+</head>
+<body>
+<header data-expect-header>
+  <div class="bar">Free shipping on orders over $75</div>
+  <div class="wrap nav"><a href="/"><b>FIXTURE</b></a><nav><a href="/men">Men</a><a href="/women">Women</a><a href="/new">New</a><a href="/sale">Sale</a></nav><a href="/cart">Cart (0)</a></div>
+</header>
+<main>
+  <section class="banner" data-expect="hero"><div class="wrap"><h1>Everyday shoes</h1><p>Comfortable pairs made from natural materials.</p></div></section>
+  <section data-expect="product-grid">
+    <div class="wrap filters"><span>All</span><span>Runners</span><span>Loungers</span><span>Sale</span></div>
+    <div class="wrap products">
+      <div class="grid">
+        <a class="p" href="/p/1"><img src="img/photo.png" alt=""><h3>Runner</h3><div class="price">$98</div></a>
+        <a class="p" href="/p/2"><img src="img/photo.png" alt=""><h3>Lounger</h3><div class="price">$95</div></a>
+        <a class="p" href="/p/3"><img src="img/photo.png" alt=""><h3>Tree Dasher</h3><div class="price">$135</div></a>
+        <a class="p" href="/p/4"><img src="img/photo.png" alt=""><h3>Wool Piper</h3><div class="price">$100</div></a>
+        <a class="p" href="/p/5"><img src="img/photo.png" alt=""><h3>Mizzle</h3><div class="price">$125</div></a>
+        <a class="p" href="/p/6"><img src="img/photo.png" alt=""><h3>Breezer</h3><div class="price">$110</div></a>
+        <a class="p" href="/p/7"><img src="img/photo.png" alt=""><h3>Skipper</h3><div class="price">$98</div></a>
+        <a class="p" href="/p/8"><img src="img/photo.png" alt=""><h3>Glider</h3><div class="price">$105</div></a>
+      </div>
+    </div>
+  </section>
+  <section class="news" data-expect="newsletter"><div class="wrap"><h2>Join the list</h2><form><input type="email" placeholder="Email address"> <button type="submit">Sign up</button></form></div></section>
+</main>
+<footer data-expect="footer"><div class="wrap">
+  <div class="cols"><ul><li><a href="/help">Help</a></li><li><a href="/returns">Returns</a></li><li><a href="/track">Track order</a></li></ul><ul><li><a href="/about">About</a></li><li><a href="/stores">Stores</a></li><li><a href="/jobs">Jobs</a></li></ul><ul><li><a href="/ig">Instagram</a></li><li><a href="/tw">Social</a></li><li><a href="/yt">Video</a></li></ul></div>
+  <div class="legal">© 2026 Fixture Shoes · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></div>
+</div></footer>
+</body>
+</html>

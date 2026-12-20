@@ -9,9 +9,14 @@
 //   focusContext()          what has keyboard focus, and whether pressing Enter on it writes (as a click)
 //   styleOf(n)              the computed style of control n that states compare
 //   sameSiteLinks()         every same-origin link on the page
+//   challengeState()        a bot challenge or access-denied page: its signals (loop 4 F-01, W2)
+//   siteLinks()             same-host links in the header, nav and footer (loop 4 F-02)
 // Plain JS, no Node APIs. Loaded by lib/page.mjs; called as (CONTROLS)("name", ...args) through
 // probe() there, one expression per Runtime.evaluate.
 (name, ...args) => {
+  // Loop 4 W3: true only in the copy of this script lib/page.mjs hands to a website run (session.json
+  // `site`). It is baked into the source Node evaluates, so nothing the page sets can turn it on.
+  const SITE = /*SITE*/ false
   // The ⚠ guard (D10, S14), shared by controls() and focusContext() so a click and a key on the same
   // control are judged alike (R-11):
   // - strong write verbs are flagged always, whatever the popup attributes;
@@ -324,10 +329,98 @@
     const name = (d.getAttribute('aria-label') || '') + ' ' + (d.getAttribute('aria-labelledby') || '').split(/\s+/).map((x) => (x && document.getElementById(x)?.textContent) || '').join(' ')
     return !writeWord(one(name)) && !writeWord(dialogText(d)) // U15b P2-3: not a dialog about a write
   }
+  // Loop 4 W3 (R-09), periodToggle: in a website run only (SITE), one control of a two-option group whose two
+  // option labels are both billing periods ("Monthly" / "Yearly", "Billed annually"…, with at most a "save 20%"
+  // badge): the pricing toggle, which only changes the prices shown. The group is:
+  // - role=radio in a role=radiogroup, or role=tab in a role=tablist, holding exactly those two options;
+  // - two buttons with aria-pressed, the only controls of their parent;
+  // - two <input type=radio> of one name, the only controls of their nearest common container;
+  // - one role=switch whose container holds no other control and exactly two texts beside it.
+  // Never a link, nor inside a form that has a submit control, nor with a framework write attribute. Like
+  // U8's rules it only adds a pass: false leaves the verdict below unchanged (deny by default).
+  // Check round 1 (W3), stricter:
+  // - no option in a form at all (o.form, or a <form> ancestor of an option or of the group: a form's onchange,
+  //   phx-change or wire:submit can send it without a submit control);
+  // - no framework or script binding on an option or any ancestor up to <body> (PERIOD_BIND, SCRIPTED);
+  // - every text source of each option (aria-label, aria-labelledby's text, the shown text, title, an input's
+  //   <label>s) is empty or a billing period: aria-label "Yearly" on "Switch to yearly and charge now" fails;
+  // - the group's own text, less the texts that are billing periods, has no write word.
+  const PERIOD = /^(?:billed |pay |paid )?(?:monthly|yearly|annually|annual|quarterly|weekly|month|year|per month|per year)(?: billing| plan| pricing)?(?:\s*[(\-–·]?\s*(?:save|get)?\s*(?:up to )?\d{1,2}\s?%(?:\s*off)?\s*\)?)?$/i
+  const PERIOD_WRITE_ATTR = /^(data-method|data-turbo-method|data-remote|hx-(post|put|patch|delete)|formaction|form)$/i
+  const PERIOD_CONTROLS = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=slider], [contenteditable]:not([contenteditable=false])'
+  const SUBMIT = 'button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]'
+  const PERIOD_BIND = /^(hx-|phx-|wire:|x-on:|@|v-on:|ng-|data-(action|reflex|method|turbo|remote|confirm))/i
+  const periodBound = (e) => [...e.attributes].some((a) => PERIOD_BIND.test(a.name) || SCRIPTED.test(a.name) || PERIOD_WRITE_ATTR.test(a.name))
+  const periodSources = (o) => [
+    o.getAttribute('aria-label'),
+    (o.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' '),
+    texts(o).seen,
+    o.getAttribute('title'),
+    ...[...(o.labels || [])].map((l) => l.textContent),
+  ].map(one)
+  const periodToggle = (el) => {
+    if (!SITE || !el || el.hasAttribute('href')) return false
+    const role = el.getAttribute('role') || ''
+    const tag = el.tagName
+    /** @type {Element | null | undefined} */
+    let group = null
+    /** @type {Element[]} */
+    let opts = []
+    /** @type {string[]} */
+    let labels = []
+    if (role === 'radio' || role === 'tab') {
+      group = el.parentElement?.closest(role === 'radio' ? '[role=radiogroup]' : '[role=tablist]')
+      if (group) opts = [...group.querySelectorAll(`[role=${role}]`)]
+    } else if (tag === 'INPUT' && !role && /** @type {HTMLInputElement} */ (el).type === 'radio') {
+      const nm = /** @type {HTMLInputElement} */ (el).name
+      if (nm) opts = [...document.querySelectorAll('input[type=radio]')].filter((r) => /** @type {HTMLInputElement} */ (r).name === nm && /** @type {HTMLInputElement} */ (r).form === /** @type {HTMLInputElement} */ (el).form)
+      if (opts.length === 2) for (group = opts[0].parentElement; group && !group.contains(opts[1]); group = group.parentElement);
+    } else if (((tag === 'BUTTON' && !role) || role === 'button') && /^(true|false)$/.test(el.getAttribute('aria-pressed') || '')) {
+      group = el.parentElement
+      if (group) opts = [...group.children].filter((c) => /^(true|false)$/.test(c.getAttribute('aria-pressed') || ''))
+    } else if (role === 'switch') {
+      // the switch's own name, if any, must be a period too; the two options are the texts beside it
+      const own = one(shownLabel(el))
+      if (own && !PERIOD.test(own)) return false
+      for (let g = el.parentElement, i = 0; g && g !== document.body && i < 3 && !labels.length; g = g.parentElement, i++) {
+        const texts = []
+        const w = document.createTreeWalker(g, NodeFilter.SHOW_TEXT)
+        for (let t = w.nextNode(); t; t = w.nextNode()) if (!el.contains(t) && one(t.nodeValue) && t.parentElement && getComputedStyle(t.parentElement).display !== 'none') texts.push(one(t.nodeValue))
+        if (texts.length) { group = g; labels = texts }
+      }
+      opts = [el]
+    }
+    if (!group || !openLayer(group) || opaque(group)) return false
+    if (role === 'switch' ? opts.length !== 1 || labels.length !== 2 : opts.length !== 2 || !opts.includes(el)) return false
+    // the options are the only controls of their group
+    const inGroup = [...group.querySelectorAll(PERIOD_CONTROLS)]
+    if (inGroup.length !== opts.length || inGroup.some((c) => !opts.includes(c))) return false
+    if (role !== 'switch') labels = opts.map((o) => one(shownLabel(o)))
+    if (!labels.every((l) => PERIOD.test(l)) || labels[0].toLowerCase() === labels[1].toLowerCase()) return false
+    for (const o of opts) if (o.hasAttribute('href') || [...o.attributes].some((a) => PERIOD_WRITE_ATTR.test(a.name))) return false
+    // check round 1 (W3): no form at all, no binding up to <body>, every text source a period, no write word
+    if (group.closest('form')) return false
+    for (const o of opts) {
+      if (/** @type {any} */ (o).form || o.closest('form')) return false
+      for (let e = o; e && e !== document.body && e !== document.documentElement; e = e.parentElement) if (periodBound(e)) return false
+      if (!periodSources(o).every((x) => !x || PERIOD.test(x))) return false
+    }
+    const rest = []
+    const tw = document.createTreeWalker(group, NodeFilter.SHOW_TEXT)
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) { const x = one(t.nodeValue); if (x && !PERIOD.test(x)) rest.push(x) }
+    if (rest.length && writeWord(rest.join(' '))) return false
+    // not in a form that has a submit control (a newsletter or checkout form): its toggle is part of what it sends
+    for (const o of [el, group]) {
+      const f = /** @type {HTMLInputElement} */ (o).form || o.closest('form')
+      if (f && (f.querySelector(SUBMIT) || [...f.elements].some((x) => x.matches(SUBMIT)))) return false
+    }
+    return true
+  }
   const viewWhy = (el, label, base = location.href) => {
     const tag = el.tagName.toLowerCase()
     const role = el.getAttribute('role') || ''
     if (structuralTab(el, label, base) || structuralNav(el, label, base) || linkMenu(el, label, base) || structuralClose(el, label)) return '' // U8
+    if (periodToggle(el)) return '' // loop 4 W3: website runs only
     // U8 (P6, found by its fixture): a link with a role (tab, menuitem) that a framework turns into a write
     // was judged by its role's label rule only, so a neutral label passed it; now it is refused as a plain link is
     if (tag === 'a' && el.hasAttribute('href') && role && [...el.attributes].some((a) => SCRIPTED.test(a.name))) return 'a link that a script handles (it may write)'
@@ -729,6 +822,46 @@
     return [...out]
   }
 
-  const probes = { loginState, controls, overlay, refInfo, focusContext, styleOf, sameSiteLinks, hitCheck, armClick, clickGuard, armType, typeGuard }
+  // Loop 4 F-01, W2: a bot challenge or an access-denied page, only detected, never answered. Signals:
+  // - an interstitial title ("Just a moment", "Attention Required", "Access denied", "Verify you are human"…);
+  // - a known challenge element (#challenge-form, #cf-challenge-running, #px-captcha…);
+  // - on a short page (under 2000 characters of text): a challenge frame (challenges.cloudflare.com,
+  //   hCaptcha, reCAPTCHA) or words asking to prove you are human (a form's captcha on a full page is not a wall);
+  // - the main document answered 403, 429 or 503 with a near-empty page (under 600 characters).
+  function challengeState() {
+    const title = one(document.title)
+    const text = document.body ? one(document.body.innerText) : ''
+    const short = text.length < 2000
+    const nav = /** @type {any} */ (performance.getEntriesByType('navigation')[0])
+    const status = nav && typeof nav.responseStatus === 'number' ? nav.responseStatus : 0
+    const ctitle = /^(just a moment|attention required|access denied|verify you are human|are you a robot|security check|checking your browser|one more step|pardon our interruption|request blocked|403 forbidden|access to this page has been denied)\b/i.test(title)
+    const cel = !!document.querySelector('#challenge-form, #challenge-running, #cf-challenge-running, #challenge-stage, #cf-wrapper #cf-error-details, #px-captcha, #sec-if-cpt-container')
+    const cframe = short && !!document.querySelector('iframe[src*="challenges.cloudflare.com"], iframe[src*="hcaptcha.com"], iframe[src*="recaptcha"], iframe[src*="captcha-delivery.com"]')
+    const ctext = short && /verify (that )?you are (a )?human|are you a robot|unusual traffic from your|enable javascript and cookies to continue|checking if the site connection is secure|access (to this page )?(has been )?denied|you have been blocked|press (&|and) hold/i.test(text)
+    const cstatus = [403, 429, 503].includes(status) && text.length < 600
+    const signals = [ctitle && 'challenge page title', cel && 'challenge element', cframe && 'challenge frame', ctext && 'asks to prove you are human or says access is denied', cstatus && `HTTP ${status} with a near-empty page`].filter(Boolean)
+    return { challenge: signals.length > 0, signals, status, url: location.href, title: title.slice(0, 100) }
+  }
+
+  // Loop 4 F-02: the site's own map when it has no sitemap: same-host http(s) links in the header, the
+  // navigation and the footer (landmark tags or roles), once each, without fragments. Text is capped at 60.
+  function siteLinks() {
+    const out = new Map()
+    const zones = 'header, nav, footer, [role=banner], [role=navigation], [role=contentinfo]'
+    for (const a of document.querySelectorAll('a[href]')) {
+      const z = a.closest(zones)
+      if (!z) continue
+      let u
+      try { u = new URL(a.getAttribute('href'), location.href) } catch { continue }
+      if (!/^https?:$/.test(u.protocol) || u.hostname.replace(/^www\./, '') !== location.hostname.replace(/^www\./, '') || a.hasAttribute('download')) continue
+      u.hash = ''
+      const where = z.closest('footer, [role=contentinfo]') ? 'footer' : 'nav'
+      if (!out.has(u.href)) out.set(u.href, { href: u.href.slice(0, 300), text: one(/** @type {HTMLElement} */ (a).innerText || a.getAttribute('aria-label') || '').slice(0, 60), where })
+      if (out.size >= 400) break
+    }
+    return [...out.values()]
+  }
+
+  const probes = { loginState, controls, overlay, refInfo, focusContext, styleOf, sameSiteLinks, hitCheck, armClick, clickGuard, armType, typeGuard, challengeState, siteLinks }
   return probes[name](...args)
 }

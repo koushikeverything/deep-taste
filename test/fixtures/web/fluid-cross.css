@@ -1,0 +1,8 @@
+/* loop 4 U4 (A-04, F-03): served from a second local port, so the page cannot read these rules in-page. */
+:root { --step-5: clamp(2rem, 1rem + 4vw, 5rem); --tight: -0.02em; --lead: var(--lead-base, 1.1); }
+h1 { font-size: var(--step-5); line-height: var(--lead); letter-spacing: var(--tight); }
+h2 { font-size: 2rem; line-height: 1.2; }
+@media (min-width: 768px) { h2 { font-size: 2.5rem; } }
+@media (min-width: 1024px) { h2 { font-size: 3rem; } }
+@media (max-width: 767.98px) { .wide-only { display: none; } }
+p { font-size: max(1rem, min(1.2vw, 1.25rem)); }

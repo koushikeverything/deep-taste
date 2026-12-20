@@ -1,0 +1,197 @@
+<!doctype html>
+<!-- A SaaS-like home page with every marketing section type, for page/sections.js (loop 4 U2, A-03).
+     data-expect names the hand label of each section; the probe never reads it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture home</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Helvetica, Arial, sans-serif; color: #111827; background: #ffffff; font-size: 16px; line-height: 1.5; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+  .announce { background: #4f46e5; color: #fff; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .nav { height: 64px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e5e7eb; }
+  .nav ul { display: flex; gap: 28px; list-style: none; margin: 0; padding: 0; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: 8px; font-weight: 600; font-size: 15px; line-height: 20px; }
+  .btn-primary { background: #4f46e5; color: #fff; }
+  .btn-ghost { border: 1px solid #d1d5db; color: #111827; }
+  section { padding: 96px 0; }
+  .hero { padding: 120px 0 96px; }
+  .hero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+  .hero h1 { font-size: 64px; line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 24px; max-width: 14ch; }
+  .hero p { font-size: 20px; color: #4b5563; margin: 0 0 32px; max-width: 36ch; }
+  .hero .ctas { display: flex; gap: 12px; }
+  .hero img { width: 100%; height: 420px; object-fit: cover; border-radius: 16px; display: block; }
+  .logos { padding: 48px 0; }
+  .logos .row { display: flex; justify-content: space-between; align-items: center; }
+  .logos img { height: 32px; width: 120px; filter: grayscale(1); opacity: .6; }
+  .intro { text-align: center; max-width: 720px; margin: 0 auto 56px; }
+  h2 { font-size: 40px; line-height: 1.15; margin: 0 0 16px; letter-spacing: -0.01em; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 28px; }
+  .card h3 { font-size: 20px; margin: 16px 0 8px; }
+  .icon { width: 40px; height: 40px; border-radius: 8px; background: #eef2ff; }
+  .bento { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 220px; gap: 16px; }
+  .bento > div { background: #f3f4f6; border-radius: 20px; padding: 24px; }
+  .bento .wide { grid-column: span 2; }
+  .bento .tall { grid-row: span 2; }
+  .showcase { background: #0b0d12; color: #f9fafb; }
+  .split { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: center; }
+  .split img { width: 100%; height: 460px; object-fit: cover; border-radius: 12px; display: block; }
+  .quotes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  blockquote { margin: 0; font-size: 18px; }
+  .who { display: flex; gap: 12px; align-items: center; margin-top: 20px; }
+  .who img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+  .stats { background: #f9fafb; }
+  .stats .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; text-align: center; }
+  .stat b { display: block; font-size: 48px; line-height: 1.1; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .plan { border: 1px solid #e5e7eb; border-radius: 16px; padding: 32px; }
+  .plan.hl { border: 2px solid #4f46e5; }
+  .price { font-size: 44px; font-weight: 700; }
+  details { border-bottom: 1px solid #e5e7eb; padding: 20px 0; }
+  summary { font-size: 18px; font-weight: 600; cursor: pointer; }
+  .faq { max-width: 760px; margin: 0 auto; }
+  .posts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .post img { width: 100%; height: 200px; object-fit: cover; border-radius: 8px; display: block; }
+  .post time { font-size: 14px; color: #6b7280; }
+  .news { background: #eef2ff; padding: 64px 0; }
+  .news form { display: flex; gap: 8px; justify-content: center; }
+  .news input { padding: 12px; width: 320px; border: 1px solid #c7d2fe; border-radius: 8px; font-size: 15px; }
+  .ctaband { padding: 72px 0; }
+  .ctaband .box { background: #4f46e5; color: #fff; border-radius: 24px; padding: 64px; text-align: center; }
+  footer { background: #0b0d12; color: #d1d5db; padding: 64px 0 32px; font-size: 14px; }
+  .cols { display: grid; grid-template-columns: 2fr repeat(4, 1fr); gap: 32px; }
+  .cols ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .legal { border-top: 1px solid #1f2937; margin-top: 48px; padding-top: 24px; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<header data-expect-header>
+  <div class="announce">New: release notes for the spring update are out. <a href="/news">Read more</a></div>
+  <div class="wrap nav">
+    <a href="/"><svg width="28" height="28"><rect width="28" height="28" rx="6" fill="#4f46e5"/></svg></a>
+    <nav aria-label="Main"><ul><li><a href="/product">Product</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/customers">Customers</a></li><li><a href="/blog">Blog</a></li><li><a href="/docs">Docs</a></li></ul></nav>
+    <div><a href="/login">Log in</a> &nbsp; <a class="btn btn-primary" href="/signup">Start free</a></div>
+  </div>
+</header>
+<main>
+  <section class="hero" data-expect="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <h1>Plan the work and ship it faster than before</h1>
+        <p>A calm tool for teams that build software, with issues, cycles and roadmaps in one place.</p>
+        <div class="ctas"><a class="btn btn-primary" href="/signup">Get started</a><a class="btn btn-ghost" href="/demo">Book a demo</a></div>
+      </div>
+      <img src="img/photo.png" alt="">
+    </div>
+  </section>
+  <section class="logos" data-expect="logo-wall">
+    <div class="wrap row">
+      <img src="img/logo-1.svg" alt="One"><img src="img/logo-2.svg" alt="Two"><img src="img/logo-3.svg" alt="Three"><img src="img/logo-4.svg" alt="Four"><img src="img/logo-5.svg" alt="Five"><img src="img/logo-6.svg" alt="Six">
+    </div>
+  </section>
+  <section data-expect="feature-grid">
+    <div class="wrap">
+      <div class="intro"><h2>Everything a team needs</h2><p>Small tools that fit together well.</p></div>
+      <div class="grid3">
+        <div class="card"><div class="icon"></div><h3>Issues</h3><p>Track bugs and tasks with keyboard speed.</p></div>
+        <div class="card"><div class="icon"></div><h3>Cycles</h3><p>Plan two weeks at a time and keep momentum.</p></div>
+        <div class="card"><div class="icon"></div><h3>Roadmaps</h3><p>See the quarter at a glance across teams.</p></div>
+        <div class="card"><div class="icon"></div><h3>Insights</h3><p>Charts that answer the questions you ask.</p></div>
+        <div class="card"><div class="icon"></div><h3>Triage</h3><p>A shared inbox for everything coming in.</p></div>
+        <div class="card"><div class="icon"></div><h3>Integrations</h3><p>Connect the tools your team already uses.</p></div>
+      </div>
+    </div>
+  </section>
+  <section data-expect="bento">
+    <div class="wrap">
+      <div class="intro"><h2>Built for speed</h2></div>
+      <div class="bento">
+        <div class="wide tall"><h3>Command menu</h3></div>
+        <div><h3>Offline</h3></div>
+        <div><h3>Sync</h3></div>
+        <div class="wide"><h3>Shortcuts</h3></div>
+        <div><h3>Themes</h3></div>
+        <div><h3>API</h3></div>
+      </div>
+    </div>
+  </section>
+  <section class="showcase" data-expect="showcase">
+    <div class="wrap split">
+      <div><h2>Views that adapt to how you work</h2><p>Switch between lists, boards and timelines without losing your place in the project.</p></div>
+      <img src="img/photo.png" alt="">
+    </div>
+  </section>
+  <section data-expect="testimonials">
+    <div class="wrap">
+      <div class="intro"><h2>Loved by builders</h2></div>
+      <div class="quotes">
+        <figure class="card"><blockquote>It changed how our whole team plans the week.</blockquote><div class="who"><img src="img/photo.png" alt=""><span>Ana, Lead</span></div></figure>
+        <figure class="card"><blockquote>The fastest tool we have ever adopted.</blockquote><div class="who"><img src="img/photo.png" alt=""><span>Raj, CTO</span></div></figure>
+        <figure class="card"><blockquote>Our standups got shorter and calmer.</blockquote><div class="who"><img src="img/photo.png" alt=""><span>Lee, PM</span></div></figure>
+      </div>
+    </div>
+  </section>
+  <section class="stats" data-expect="stats">
+    <div class="wrap row">
+      <div class="stat"><b>10k+</b>teams</div>
+      <div class="stat"><b>99.9%</b>uptime</div>
+      <div class="stat"><b>4x</b>faster triage</div>
+      <div class="stat"><b>120</b>countries</div>
+    </div>
+  </section>
+  <section data-expect="pricing">
+    <div class="wrap">
+      <div class="intro"><h2>Simple pricing</h2></div>
+      <div class="plans">
+        <div class="plan"><h3>Free</h3><div class="price">$0</div><p>For small teams.</p><a class="btn btn-ghost" href="/signup">Start</a></div>
+        <div class="plan hl"><h3>Standard</h3><div class="price">$8</div><p>per user / month</p><a class="btn btn-primary" href="/signup">Start trial</a></div>
+        <div class="plan"><h3>Plus</h3><div class="price">$14</div><p>per user / month</p><a class="btn btn-ghost" href="/sales">Contact sales</a></div>
+      </div>
+    </div>
+  </section>
+  <section data-expect="faq">
+    <div class="wrap faq">
+      <h2>Questions</h2>
+      <details><summary>Can I change plans later?</summary><p>Yes, at any time.</p></details>
+      <details><summary>Is there a free trial?</summary><p>Yes, fourteen days.</p></details>
+      <details><summary>Do you offer discounts for nonprofits?</summary><p>Yes, write to us.</p></details>
+      <details><summary>Where is data stored?</summary><p>In the region you choose.</p></details>
+    </div>
+  </section>
+  <section data-expect="blog-list">
+    <div class="wrap">
+      <div class="intro"><h2>From the blog</h2></div>
+      <div class="posts">
+        <article class="post"><img src="img/photo.png" alt=""><time datetime="2026-11-01">Nov 1, 2026</time><h3><a href="/blog/a">How we plan cycles</a></h3></article>
+        <article class="post"><img src="img/photo.png" alt=""><time datetime="2026-10-12">Oct 12, 2026</time><h3><a href="/blog/b">A faster triage inbox</a></h3></article>
+        <article class="post"><img src="img/photo.png" alt=""><time datetime="2026-09-30">Sep 30, 2026</time><h3><a href="/blog/c">Notes on keyboard design</a></h3></article>
+      </div>
+    </div>
+  </section>
+  <section class="news" data-expect="newsletter">
+    <div class="wrap" style="text-align:center">
+      <h2>Get the monthly notes</h2>
+      <form><input type="email" name="email" placeholder="you@example.com"><button class="btn btn-primary" type="submit">Subscribe</button></form>
+    </div>
+  </section>
+  <section class="ctaband" data-expect="cta-band">
+    <div class="wrap"><div class="box"><h2>Ready to move faster?</h2><a class="btn btn-ghost" style="background:#fff;color:#4f46e5" href="/signup">Start for free</a></div></div>
+  </section>
+</main>
+<footer data-expect="footer">
+  <div class="wrap">
+    <div class="cols">
+      <div><svg width="28" height="28"><rect width="28" height="28" rx="6" fill="#4f46e5"/></svg></div>
+      <ul><li><a href="/f1">Features</a></li><li><a href="/f2">Integrations</a></li><li><a href="/f3">Pricing</a></li><li><a href="/f4">Changelog</a></li></ul>
+      <ul><li><a href="/c1">About</a></li><li><a href="/c2">Careers</a></li><li><a href="/c3">Customers</a></li><li><a href="/c4">Brand</a></li></ul>
+      <ul><li><a href="/r1">Docs</a></li><li><a href="/r2">Guides</a></li><li><a href="/r3">Status</a></li><li><a href="/r4">API</a></li></ul>
+      <ul><li><a href="/s1">Contact</a></li><li><a href="/s2">Community</a></li><li><a href="/s3">Security</a></li></ul>
+    </div>
+    <div class="legal"><span>© 2026 Fixture Inc.</span><span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></span></div>
+  </div>
+</footer>
+</body>
+</html>
