@@ -35,8 +35,18 @@
 //   page stops the command with the site and the page named, and nothing is snapped. Never a retry, and
 //   never another user agent, flag or delay. A product run's `open` keeps its user-driven fallback window.
 // - W4: the consent banner is measured (R/consent.json) before the usual decline; never accepted.
+// Check round 1:
+// - W1: openSite closes the run (Chrome and its throwaway profile) if arriving throws; a session.json about to be
+//   replaced has its old throwaway profile deleted first; siteProfile() removes deep-taste-site-* folders older
+//   than 24 hours whose Chrome is gone (a run cut off before its close).
+// - W2: every challenge stop writes R/challenge.json ({ host, url, time }); open, go and snap refuse that host
+//   for the rest of the run (challengedRefusal; --ok does not change it).
+// - W3: the website copy of page/controls.js (periodToggle) only when session.json says site AND its profile
+//   is a throwaway one (safeSiteProfile): a product session with site: true written into it gets no toggle pass.
+// - W8: `open` on an existing run navigates under the same guard as the walk commands (lib/walk.mjs:walkTab):
+//   goCheck, and in a website run the start host (or its www. twin) at https only (lib/urlguard.mjs:siteNavOk).
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { evaluate, findChrome, sleep, timeout } from './chrome.mjs'
@@ -44,8 +54,9 @@ import { CLASSIFY, decide } from './classify.mjs'
 import { sameSite } from './hosts.mjs'
 import { DATA_NOTE, clean, kind, quote } from './digest-format.mjs'
 import { consent as consentProbe, probe, setSiteMode } from './page.mjs'
-import { goCheck, readRefs, writeVerb } from './urlguard.mjs'
-import { consume, refusal } from './approve.mjs'
+import { goCheck, readRefs, siteNavOk, writeVerb } from './urlguard.mjs'
+import { consume, pageKey, refusal } from './approve.mjs'
+import { scrub } from './scrub.mjs'
 
 /** @typedef {import('./chrome.mjs').Send} Send */
 /**
@@ -119,9 +130,48 @@ export const safeSiteProfile = (p) => {
   if (saved.some((x) => r === x || r.startsWith(x + sep))) return false // never under the saved profiles
   return [resolve(tmpdir()), real(tmpdir())].some((t) => parent === t || real(parent) === t)
 }
+/** W1: how old a left-behind throwaway profile must be before siteProfile() removes it. */
+export const STALE_MS = 24 * 60 * 60 * 1000
+/**
+ * W1: the pid of the Chrome holding a profile, from its SingletonLock (a symlink to "<host>-<pid>"), or 0.
+ * @param {string} profile
+ */
+const lockPid = (profile) => {
+  try {
+    return +(readlinkSync(join(profile, 'SingletonLock')).match(/-(\d+)$/)?.[1] ?? 0)
+  } catch {
+    return 0
+  }
+}
+/**
+ * W1: removes website runs' throwaway profiles left behind (a run cut off before its close): only folders
+ * safeSiteProfile accepts, last changed more than STALE_MS ago, whose Chrome is gone. Returns what it removed.
+ */
+export function sweepStaleSiteProfiles(now = Date.now()) {
+  /** @type {string[]} */
+  const gone = []
+  let names = []
+  try {
+    names = readdirSync(tmpdir()).filter((d) => SITE_DIR.test(d))
+  } catch {
+    return gone
+  }
+  for (const d of names) {
+    const p = join(tmpdir(), d)
+    try {
+      if (!safeSiteProfile(p) || now - statSync(p).mtimeMs < STALE_MS) continue
+      const pid = lockPid(p)
+      if (pid && alive(pid)) continue
+      rmSync(p, { recursive: true, force: true })
+      gone.push(p)
+    } catch {}
+  }
+  return gone
+}
 /** A new throwaway profile for a website run (W1), or a thrown refusal. */
 export function siteProfile() {
   if (PROFILES_REFUSED) throw new Error(PROFILES_REFUSED)
+  sweepStaleSiteProfiles()
   const p = mkdtempSync(join(tmpdir(), SITE_PREFIX))
   if (!safeSiteProfile(p)) {
     rmSync(p, { recursive: true, force: true })
@@ -157,7 +207,7 @@ export async function browserWs(s) {
   const ws = new WebSocket(`ws://127.0.0.1:${s.port}${s.wsPath}`)
   await new Promise((ok, fail) => {
     ws.onopen = ok
-    ws.onerror = () => fail(new Error('The Chrome window for this run is closed. Run `open` again: the sign-in is kept in its profile.'))
+    ws.onerror = () => fail(new Error(s.site ? 'The Chrome of this website run is closed. Run `close <run>`, then `open <url> <run> --site` again: a website run keeps nothing between Chromes (its profile is a throwaway one).' : 'The Chrome window for this run is closed. Run `open` again: the sign-in is kept in its profile.'))
   })
   const pending = new Map()
   const waiters = new Map()
@@ -217,7 +267,7 @@ export const pageTargets = async (raw) =>
 export async function withTab(run, fn, { pin = true, nav = undefined } = {}) {
   const s = readSession(run)
   const b = await browserWs(s)
-  setSiteMode(!!s.site) // loop 4 W3: the page script with periodToggle, for a website run's command only
+  setSiteMode(!!s.site && safeSiteProfile(s.profile)) // loop 4 W3: periodToggle for a website run's command only, and only with its throwaway profile
   try {
     let list = await pageTargets(b.raw)
     if (!list.length) {
@@ -281,6 +331,22 @@ async function guardNav(b, sessionId, targetId, nav) {
 }
 /** How a blocked navigation fails: Aborted leaves the page where it was (BlockedByClient would commit an error page). */
 const NAV_BLOCK = 'Aborted'
+
+/**
+ * W8: why a website run's navigation was blocked: it left the start host (or its www. twin), or https. No
+ * approval passes it.
+ * @param {string} startUrl @param {string[]} urls
+ */
+export function siteNavRefusal(startUrl, urls) {
+  let host = ''
+  let scheme = 'https'
+  try {
+    const u = new URL(startUrl)
+    host = u.host
+    if (u.protocol === 'http:') scheme = 'http(s)'
+  } catch {}
+  return `Blocked navigation to ${urls.map((u) => quote(u, 200)).join(', ')}: a website run stays on ${clean(host, 100)} (and its www. twin), at ${scheme} (W8). Nothing was requested, and no approval code passes this. To study another site, close this run and open that site in a run of its own.`
+}
 
 /** After an action: wait until the DOM stops growing (SPAs fire no load event). @param {Tab} c */
 export async function settle(c, max = 8000) {
@@ -352,19 +418,68 @@ export async function pageState(c) {
  * @param {{ challenge?: boolean, signals?: string[], url?: string, title?: string } | null | undefined} c challengeState()
  * @param {string} what what was stopped ("open", "go", "snap")
  */
-export function challengeMessage(c, what) {
+export function challengeMessage(c, what, site = false) {
   if (!c?.challenge) return ''
-  let site = ''
+  let host = ''
   try {
-    site = new URL(String(c.url)).host
+    host = new URL(String(c.url)).host
   } catch {}
-  return `${DATA_NOTE}\nBOT CHALLENGE on ${clean(site || '(unknown site)', 100)}, page ${clean(c.url, 300)} (${(c.signals || []).map((x) => clean(x, 60)).join(', ')}; title ${quote(c.title || '', 100)}). ${what} stopped here and nothing was snapped. deep-taste never retries a challenge and never changes its user agent, flags or delays to get past one (F-01). Tell the user which site and page; pick another site, or ask them how to go on.`
+  return `${DATA_NOTE}\nBOT CHALLENGE on ${clean(host || '(unknown site)', 100)}, page ${clean(c.url, 300)} (${(c.signals || []).map((x) => clean(x, 60)).join(', ')}; title ${quote(c.title || '', 100)}). ${what} stopped here and nothing was snapped. deep-taste never retries a challenge and never changes its user agent, flags or delays to get past one (F-01). Tell the user which site and page; pick another site, or ask them how to go on.${site ? ' Run `close <run>` now; pages already snapped can still be merged — list this page as skipped (F-01).' : ''}`
 }
 
-/** Loop 4 W2: reads the page for a challenge; returns challengeMessage's text. @param {Tab} c @param {string} what */
-export async function challengeWall(c, what) {
+/**
+ * Loop 4 W2: reads the page for a challenge. text: challengeMessage's text ('' when none); url: the page's.
+ * record: write R/challenge.json when there is one (every stop does; arrive leaves it to its caller, since a
+ * product run's open answers a challenge with the user's own window instead of stopping).
+ * @param {Tab} c @param {string} what @param {boolean} [record]
+ */
+export async function challengeWall(c, what, record = true) {
   const st = await evaluate(c.send, probe('challengeState')).catch(() => null)
-  return challengeMessage(st, what)
+  const text = challengeMessage(st, what, !!c.s.site)
+  if (text && record) recordChallenge(c.run, String(st?.url ?? ''))
+  return { text, url: text ? String(st?.url ?? '') : '' }
+}
+
+/** W2: the run's challenge record. @param {string} run */
+export const challengeFile = (run) => join(run, 'challenge.json')
+/** W2: a URL's host as challenges are kept: lower case, port kept, no www. @param {string} url */
+const challengeHost = (url) => {
+  try {
+    return new URL(url).host.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+/**
+ * W2: a challenge stopped the run on url: R/challenge.json is { host, url, time } of the latest one, plus
+ * hosts, every host stopped on in this run.
+ * @param {string} run @param {string} url
+ */
+export function recordChallenge(run, url) {
+  const host = challengeHost(url)
+  if (!host || !existsSync(run)) return
+  let hosts = []
+  try {
+    hosts = JSON.parse(readFileSync(challengeFile(run), 'utf8')).hosts ?? []
+  } catch {}
+  writeFileSync(challengeFile(run), JSON.stringify({ host, url: clean(url, 300), time: new Date().toISOString(), hosts: [...new Set([...hosts, host])] }, null, 2))
+}
+/**
+ * W2: open, go and snap refuse a host a challenge stopped this run on, for the rest of the run. No approval
+ * code passes it. Returns the refusal, or ''.
+ * @param {string} run @param {string} url where the command would go (or is) @param {string} what the command
+ */
+export function challengedRefusal(run, url, what) {
+  /** @type {any} */
+  let c = null
+  try {
+    c = JSON.parse(readFileSync(challengeFile(run), 'utf8'))
+  } catch {
+    return ''
+  }
+  const h = challengeHost(url)
+  if (!h || !new Set([c?.host, ...(Array.isArray(c?.hosts) ? c.hosts : [])]).has(h)) return ''
+  return `Refused: ${clean(h, 100)} showed a bot challenge earlier in this run (${clean(c.url, 300)}, ${clean(c.time, 40)}; challenge.json in the run folder). deep-taste never retries a challenge (F-01, W2): ${what} stays refused on this host for the rest of the run, and --ok does not change that. Nothing was requested. Run \`close <run>\` now; pages already snapped can still be merged — list this page as skipped (F-01).`
 }
 
 /** @param {number} pid */
@@ -472,19 +587,19 @@ const arrive = (run, hideOnly) =>
     run,
     async (c) => {
       await settle(c, 15_000)
-      // F-01: a challenge page is read as it is: no banner is touched on it
-      const wall = await challengeWall(c, 'open')
-      if (wall) return { ...(await pageState(c)), consent: '', wall }
+      // F-01: a challenge page is read as it is: no banner is touched on it (W2: the caller records a stop)
+      const ch = await challengeWall(c, 'open', false)
+      if (ch.text) return { ...(await pageState(c)), consent: '', wall: ch.text, wallUrl: ch.url }
       // a consent banner covers every screen: decline a real cookie banner, else hide it with CSS;
       // never accept (T8), and never click anything on a signed-in session (P2-5). W4: a website run
       // measures the banner first and keeps its style in R/consent.json
       if (c.s.site) {
         const m = await evaluate(c.send, consentProbe(false, true)).catch(() => null)
-        if (m?.banner) writeFileSync(join(run, 'consent.json'), JSON.stringify({ result: clean(m.result, 80), banner: m.banner }, null, 2))
-        return { ...(await pageState(c)), consent: typeof m?.result === 'string' ? m.result : '', wall: '' }
+        if (m?.banner) writeFileSync(join(run, 'consent.json'), JSON.stringify({ result: clean(m.result, 80), banner: scrub(m.banner) }, null, 2)) // W6: scrubbed in Node
+        return { ...(await pageState(c)), consent: typeof m?.result === 'string' ? m.result : '', wall: '', wallUrl: '' }
       }
       const consent = await evaluate(c.send, consentProbe(hideOnly)).catch(() => '')
-      return { ...(await pageState(c)), consent, wall: '' }
+      return { ...(await pageState(c)), consent, wall: '', wallUrl: '' }
     },
     { pin: readSession(run).mode !== 'visible-signin' },
   )
@@ -545,31 +660,70 @@ const toProduct = (run, url) =>
 export async function open(url, run, fresh, { show = false, ok = undefined, site = false } = {}) {
   mkdirSync(run, { recursive: true })
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url
-  // P2-2, S17: open is a go too: never a ⚠ control's link (the run's latest look) or a write path
-  // without the user's code for this URL (S18), live session or fresh launch, checked before anything is requested
-  const g = goCheck(url, Object.values(readRefs(run)))
-  if (g.refuse === 'scheme') throw new Error(g.why)
-  const action = { cmd: 'open', label: '', sel: '', url }
-  if (g.refuse && !consume(run, ok, action)) throw refusal(run, action, `${g.why} Never open the link of a control look flagged ⚠ to get around the guard.`, ok)
-  const host = new URL(url).hostname.replace(/^www\./, '')
+  /** @type {Session | null} */
+  let held = null
   if (existsSync(sessionFile(run))) {
-    let held = null
     try {
       held = readSession(run)
     } catch {}
     // W1: a website run and a product run never share a run folder (nor a profile)
     if (held && !!held.site !== !!site) throw new Error(`Refused: ${run} holds a ${held.site ? 'website run (--site)' : 'product run'}. Run \`close ${run}\` first, or use another run folder. Nothing was opened.`)
+  }
+  // W2: never a host a challenge stopped this run on (no code passes it)
+  const stopped = challengedRefusal(run, url, 'open')
+  if (stopped) throw new Error(stopped)
+  // W8: a website run stays on its start host (or its www. twin), at https
+  if (held?.site && !siteNavOk(held.startUrl, url)) throw new Error(siteNavRefusal(held.startUrl, [url]))
+  // P2-2, S17: open is a go too: never a ⚠ control's link (the run's latest look) or a write path
+  // without the user's code for this URL (S18), live session or fresh launch, checked before anything is requested
+  const g = goCheck(url, Object.values(readRefs(run)))
+  if (g.refuse === 'scheme') throw new Error(g.why)
+  const action = { cmd: 'open', label: '', sel: '', url }
+  const approved = g.refuse ? consume(run, ok, action) : null
+  if (g.refuse && !approved) throw refusal(run, action, `${g.why} Never open the link of a control look flagged ⚠ to get around the guard.`, ok)
+  const host = new URL(url).hostname.replace(/^www\./, '')
+  if (held) {
+    // W8: the walk's navigation guard on every hop, redirects included (lib/walk.mjs:walkTab): goCheck, or this
+    // command's code for this URL only; in a website run, siteNavOk too; never in the sign-in window
+    const start = held.startUrl
+    const isSite = !!held.site
+    /** @type {NavGuard} */
+    const nav = { blocked: [], allow: (u) => (!isSite || siteNavOk(start, u)) && !challengedRefusal(run, u, 'open') && ((!!approved && pageKey(u) === pageKey(url)) || !goCheck(u, Object.values(readRefs(run))).refuse) }
+    /** @type {any} */
+    let seen = null
+    /** @type {Session | null} */
+    let s = null
     try {
-      const s = readSession(run)
+      s = readSession(run)
       if (show && s.mode !== 'visible') {
         const { st, login } = await relaunch(run, { ...s, show: true }, 'visible', url)
         return console.log(`Reopened as a visible window (--show), same profile. ${FOCUS_ONCE}\n` + describe(st, login, 'visible', !!s.site))
       }
-      const seen = await withTab(run, async (c) => {
-        await navigate(c, url)
-        return { ...(await pageState(c)), wall: await challengeWall(c, 'open') }
-      })
+      seen = await withTab(
+        run,
+        async (c) => {
+          const went = await navigate(c, url).then(
+            () => true,
+            (e) => {
+              if (!nav.blocked.length) throw e
+              return false
+            },
+          )
+          if (!went) return null
+          const ch = await challengeWall(c, 'open', false)
+          return { ...(await pageState(c)), wall: ch.text, wallUrl: ch.url }
+        },
+        s.mode !== 'visible-signin' ? { nav } : {},
+      )
+    } catch {}
+    if (nav.blocked.length) {
+      process.exitCode = 1
+      const urls = [...new Set(nav.blocked)]
+      return console.log(isSite && urls.some((u) => !siteNavOk(start, u)) ? siteNavRefusal(start, urls) : `Blocked navigation to ${urls.map((u) => quote(u, 200)).join(', ')}: ${challengedRefusal(run, urls[0], 'open') || goCheck(urls[0], Object.values(readRefs(run))).why || 'its address is not one the walk may open.'} Nothing was requested. Tell the user what tried to open.`)
+    }
+    if (seen && s) {
       if (seen.wall && (s.site || !seen.login.challenge.length)) {
+        recordChallenge(run, seen.wallUrl) // W2: a stop
         process.exitCode = 1
         return console.log(seen.wall)
       }
@@ -579,7 +733,7 @@ export async function open(url, run, fresh, { show = false, ok = undefined, site
         return console.log(`${SIGNIN_NOTE}\n` + describe(st, login, 'visible-signin'))
       }
       return console.log(`Reusing the open Chrome window${s.mode === 'headless' ? ' (hidden)' : ''}.\n` + describe(seen.st, seen.login, s.mode, !!s.site))
-    } catch {}
+    }
   }
   if (site) return openSite(url, run, host, show)
   const profile = profileFor(host) // S7: before anything is made or deleted
@@ -587,10 +741,11 @@ export async function open(url, run, fresh, { show = false, ok = undefined, site
   const saved = hasSavedSession(profile)
   const mode = show ? 'visible' : 'headless'
   await launch(run, { url, profile, host, startUrl: url, mode, show })
-  let { st, login, consent, wall } = await arrive(run, saved) // P2-5: a profile with a saved session hides banners only
+  let { st, login, consent, wall, wallUrl } = await arrive(run, saved) // P2-5: a profile with a saved session hides banners only
   // F-01: a challenge loginState does not call one (an access-denied page) stops a product run's open too;
   // one it does call keeps the product path's user-driven window (F-03), never an automatic retry
   if (wall && !login.challenge.length) {
+    recordChallenge(run, wallUrl) // W2: a stop
     process.exitCode = 1
     return console.log(`Chrome is open at ${clean(url, 300)} (profile: ${profile}, mode: ${mode}).\n${wall}`)
   }
@@ -628,6 +783,19 @@ const consentLine = (consent, saved, measured = false) =>
  * @param {string} url @param {string} run @param {string} host @param {boolean} show
  */
 async function openSite(url, run, host, show) {
+  // W1: the session.json about to be replaced (its Chrome gone, or open would have reused it): its Chrome is
+  // ended and its throwaway profile deleted first, so no profile outlives the record of it
+  if (existsSync(sessionFile(run))) {
+    /** @type {Session | null} */
+    let old = null
+    try {
+      old = readSession(run)
+    } catch {}
+    if (old?.site && old.profile && safeSiteProfile(old.profile)) {
+      await shutdown(old).catch(() => {})
+      rmSync(resolve(old.profile), { recursive: true, force: true })
+    }
+  }
   const profile = siteProfile()
   const mode = show ? 'visible' : 'headless'
   try {
@@ -636,8 +804,17 @@ async function openSite(url, run, host, show) {
     rmSync(profile, { recursive: true, force: true })
     throw e
   }
-  const { st, login, consent, wall } = await arrive(run, false)
+  // W1: whatever arriving throws, the run is closed: Chrome ended, the throwaway profile deleted
+  /** @type {Awaited<ReturnType<typeof arrive>> | null} */
+  let got = null
+  try {
+    got = await arrive(run, false)
+  } finally {
+    if (!got) await close(run, false, true)
+  }
+  const { st, login, consent, wall, wallUrl } = got
   if (wall) {
+    recordChallenge(run, wallUrl) // W2: a stop
     await close(run, false, true)
     process.exitCode = 1
     return console.log(wall)
@@ -709,10 +886,11 @@ export async function status(run) {
   const mode = s.mode ?? 'visible'
   try {
     const l = await withTab(run, (c) => evaluate(c.send, probe('loginState')), { pin: false })
+    if (s.site) return console.log(`mode: ${mode}${mode === 'headless' ? ' (hidden: nothing on screen)' : ''}\nwebsite run: no sign-in (a throwaway profile, deleted at close)${l.wall ? ` · a sign-in wall here (${l.signals.join(', ')}): list this page as skipped (F-06)` : ''}\n${quote(l.title, 100)}\n${clean(l.url, 300)}\nprofile: ${s.profile}`)
     const signedIn = !l.wall && /^https?:/i.test(l.url)
     console.log(`mode: ${mode}${mode === 'headless' ? ' (hidden: nothing on screen)' : ''}\nsigned in: ${signedIn ? 'yes' : 'no'}${l.wall ? ` (login wall: ${l.signals.join(', ')})` : ''}\n${quote(l.title, 100)}\n${clean(l.url, 300)}\nprofile: ${s.profile}`)
   } catch {
-    console.log(`mode: ${mode} (Chrome is closed: run open again; the sign-in is kept in ${s.profile})\nsigned in: no`)
+    console.log(s.site ? `mode: ${mode} (Chrome is closed: run close, then open <url> <run> --site again; a website run keeps nothing)` : `mode: ${mode} (Chrome is closed: run open again; the sign-in is kept in ${s.profile})\nsigned in: no`)
     process.exitCode = 1
   }
 }

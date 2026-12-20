@@ -15,15 +15,25 @@
 //   expression of each role through DevTools, the @media breakpoints, and a clamp fit over the six sizes.
 // - The original viewport is put back at the end, whatever happened (and the page reloaded once more when
 //   the phone width reloaded it).
-// Every page string kept here was already cleaned and capped by its page script or by lib/fluid.mjs.
+// Check round 1:
+// - W6: every page-script result (and lib/fluid.mjs's authored CSS) goes through lib/scrub.mjs here, in Node,
+//   before it is kept: a page can patch the prototypes its own in-page caps use.
+// - W2: after the phone reload the page is read for a bot challenge before anything is measured or shot at
+//   375. On one, the sweep throws (err.challenge holds the page's challengeState), the restoring reload is
+//   skipped (the site is not asked again) and no 375 measure or shot exists.
+// - W7: rich.copyGrams, salted hashes of every 8-word run of the page's text blocks (page/copy.js), so
+//   lib/audit.mjs:copiedPhrases can find the site's body copy in a canvas without the words being kept.
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluate, sleep, timeout } from './chrome.mjs'
 import { breakpoints } from './breakpoints.mjs'
 import { authored, fit, mediaQueries } from './fluid.mjs'
-import { COMPONENTS, COPY, EFFECTS, MEDIA, QUALITY, REGIONS, SECTIONS, SETTLE, TYPE } from './page.mjs'
+import { COMPONENTS, COPY, EFFECTS, MEDIA, QUALITY, REGIONS, SECTIONS, SETTLE, TYPE, probe } from './page.mjs'
 import { quality } from './quality.mjs'
+import { scrub } from './scrub.mjs'
 import { classifyAll } from './sections.mjs'
+import { challengeMessage } from './session.mjs'
 import { voice } from './voice.mjs'
 
 /** @typedef {import('./chrome.mjs').Send} Send */
@@ -74,6 +84,27 @@ const ROLE_SIZES = (sel) => `(() => {
   }
   return out
 })()`
+
+/** W7: the shape lib/audit.mjs reads: { v: 1, n: 8, salt, grams }. */
+export const GRAM_WORDS = 8
+export const GRAM_CAP = 20000
+/**
+ * W7: the salted hashes of every run of GRAM_WORDS consecutive words of each text block: the first 16 hex
+ * characters of sha256(salt + ' ' + the words, lowercased, one space apart). Words are /[\p{L}\p{N}']+/gu.
+ * Unique, at most GRAM_CAP. The words themselves are never returned.
+ * @param {{ text?: unknown }[]} blocks @param {string} [salt] 16 hex characters (a new one per sweep by default)
+ */
+export function copyGrams(blocks, salt = randomBytes(8).toString('hex')) {
+  /** @type {Set<string>} */
+  const grams = new Set()
+  for (const b of blocks ?? []) {
+    const words = String(b?.text ?? '').toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []
+    for (let i = 0; i + GRAM_WORDS <= words.length && grams.size < GRAM_CAP; i++)
+      grams.add(createHash('sha256').update(salt + ' ' + words.slice(i, i + GRAM_WORDS).join(' ')).digest('hex').slice(0, 16))
+    if (grams.size >= GRAM_CAP) break
+  }
+  return { v: 1, n: GRAM_WORDS, salt, grams: [...grams] }
+}
 
 /** After a resize or reload: wait until the DOM stops growing (a single-page app fires no load event). @param {Send} send */
 async function settleDom(send, max = 5000) {
@@ -127,12 +158,15 @@ const slim = (a) => (a ? Object.fromEntries(Object.entries(a).map(([p, v]) => [p
  * settled at its original viewport.
  * @param {Send} send the page's DevTools send
  * @param {{ events: (method: string) => Promise<any>, dir?: string, widths?: readonly number[],
- *   userAgent?: (phone: boolean) => Promise<unknown>, original?: { width: number, height: number, deviceScaleFactor: number, mobile: boolean } }} opts
+ *   userAgent?: (phone: boolean) => Promise<unknown>, original?: { width: number, height: number, deviceScaleFactor: number, mobile: boolean }, site?: boolean }} opts
  *   events: the tab's event waiter (for the phone reload); dir: the folder for widths/<w>.png; userAgent: the
  *   caller's phone user agent on (true) or the original back (false), S10; original: the viewport to put back
- *   (default: read from the page)
+ *   (default: read from the page); site: a website run (the challenge message says what to do next)
  */
 export async function sweep(send, opts) {
+  // W6: every page-script result is scrubbed in Node (one line, capped, bounded) before it is kept
+  /** @param {string} expr @param {{ str?: number, depth?: number, items?: number }} [o] */
+  const read = async (expr, o) => scrub(await evaluate(send, expr), o)
   const widths = [...(opts.widths ?? WIDTHS)].sort((a, b) => a - b)
   const original = opts.original ?? { ...(await evaluate(send, '({ width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio })')), mobile: false }
   const shots = opts.dir ? join(opts.dir, 'widths') : null
@@ -156,10 +190,14 @@ export async function sweep(send, opts) {
   /** @param {number} w @param {boolean} phone */
   const measure = async (w, phone) => {
     await evaluate(send, 'scrollTo(0, 0)')
-    const sec = await evaluate(send, SECTIONS)
+    const sec = await read(SECTIONS)
     const typed = classifyAll(sec)
-    const rg = await evaluate(send, REGIONS)
-    const ty = await evaluate(send, TYPE)
+    const rg = await read(REGIONS)
+    const tyRaw = await evaluate(send, TYPE)
+    const ty = scrub(tyRaw)
+    // a role's selector is followed at every width, so it is kept whole (one line, at most 400, as page/type.js caps it)
+    const wide = scrub(tyRaw, { str: 400 })
+    for (const [k, r] of Object.entries(ty?.roles ?? {})) if (r && wide?.roles?.[k]?.selector) r.selector = wide.roles[k].selector
     const isRich = w === RICH
     if (isRich) followed = Object.fromEntries(Object.entries(ty.roles ?? {}).filter(([, r]) => r?.selector).map(([k, r]) => [k, r.selector]))
     const row = {
@@ -173,9 +211,9 @@ export async function sweep(send, opts) {
       regions: (rg.regions ?? []).map(regionOf),
       container: rg.container ?? null,
       type: sizesOf(ty.roles),
-      followed: Object.keys(followed).length ? await evaluate(send, ROLE_SIZES(followed)) : {},
-      nav: await evaluate(send, NAV),
-      pictures: await evaluate(send, PICTURES),
+      followed: Object.keys(followed).length ? await read(ROLE_SIZES(followed)) : {},
+      nav: await read(NAV),
+      pictures: await read(PICTURES),
       shot: null,
     }
     if (shots) {
@@ -197,26 +235,32 @@ export async function sweep(send, opts) {
         return null
       }
     }
+    // W6, W7: the page's text blocks stay in memory here: voice() counts them, copyGrams() hashes them, and
+    // both keep no words; the blocks are dropped at the end of this function
+    const copy = await tryRead('copy', async () => scrub(await evaluate(send, COPY), { str: 2000, items: 400, depth: 3 }))
+    const blocks = Array.isArray(copy?.blocks) ? copy.blocks : []
     rich = {
       width: w,
       roles: ty.roles ?? {},
       prose: ty.prose ?? null,
       textEffects: ty.effects ?? null,
-      effects: await tryRead('effects', () => evaluate(send, EFFECTS)),
-      media: await tryRead('media', () => evaluate(send, MEDIA)),
-      components: await tryRead('components', () => evaluate(send, COMPONENTS)),
-      quality: await tryRead('quality', async () => quality(await evaluate(send, QUALITY))),
-      // W6, W7: the page's text is counted inside voice() and dropped here; only its patterns are kept
-      voice: await tryRead('voice', async () => voice((await evaluate(send, COPY))?.blocks ?? [])),
+      effects: await tryRead('effects', () => read(EFFECTS)),
+      media: await tryRead('media', () => read(MEDIA)),
+      components: await tryRead('components', () => read(COMPONENTS)),
+      quality: await tryRead('quality', async () => scrub(quality(await read(QUALITY)))),
+      voice: copy ? await tryRead('voice', async () => scrub(voice(blocks))) : null,
+      copyGrams: copy ? copyGrams(blocks) : null,
     }
-    const mq = await tryRead('mediaQueries (F-03: the DevTools route failed; breakpoints come from what changed alone)', () => mediaQueries(send))
+    const mq = scrub(await tryRead('mediaQueries (F-03: the DevTools route failed; breakpoints come from what changed alone)', () => mediaQueries(send)), { items: 400 })
     /** @type {Record<string, any>} */
     const roles = {}
-    for (const [k, sel] of Object.entries(followed)) roles[k] = { selector: sel, authored: slim(await tryRead(`authored ${k}`, () => authored(send, sel))) }
+    for (const [k, sel] of Object.entries(followed)) roles[k] = { selector: sel, authored: scrub(slim(await tryRead(`authored ${k}`, () => authored(send, sel)))) }
     fluid = { breakpoints: mq?.breakpoints ?? [], queryCount: mq?.queries.length ?? 0, queries: (mq?.queries ?? []).slice(0, 120), roles }
   }
 
   let reloaded = false
+  /** W2: the phone reload met a challenge: no restoring reload (the site is not asked again) */
+  let challenged = false
   try {
     // the rich width first (the page is there already), then down, then up, then the phone
     const order = [...widths.filter((w) => w === RICH), ...widths.filter((w) => w < RICH && w !== PHONE_W).reverse(), ...widths.filter((w) => w > RICH), ...widths.filter((w) => w === PHONE_W)]
@@ -229,6 +273,14 @@ export async function sweep(send, opts) {
         await send('Emulation.setTouchEmulationEnabled', { enabled: true })
         reloaded = true
         await reloadAndSettle()
+        // W2: the reload is a new request: a challenge stops the sweep before anything at 375 is read or shot
+        const ch = scrub(await evaluate(send, probe('challengeState')).catch(() => null), { str: 300 })
+        if (ch?.challenge) {
+          challenged = true
+          const err = new Error(challengeMessage(ch, 'snap --widths', !!opts.site))
+          Object.assign(err, { challenge: ch })
+          throw err
+        }
         await evaluate(send, SETTLE) // F-04: capped at 20000px; lazy parts load as at 1440
       } else {
         await send('Emulation.setDeviceMetricsOverride', { width: w, height: heightAt(w), deviceScaleFactor: 1, mobile: false })
@@ -242,7 +294,7 @@ export async function sweep(send, opts) {
     if (reloaded) {
       await send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {})
       await opts.userAgent?.(false)
-      await reloadAndSettle().catch(() => {})
+      if (!challenged) await reloadAndSettle().catch(() => {})
     } else await settleDom(send, 3000).catch(() => {})
   }
   at.sort((a, b) => a.width - b.width)

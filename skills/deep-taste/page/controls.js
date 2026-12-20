@@ -338,10 +338,26 @@
   // - one role=switch whose container holds no other control and exactly two texts beside it.
   // Never a link, nor inside a form that has a submit control, nor with a framework write attribute. Like
   // U8's rules it only adds a pass: false leaves the verdict below unchanged (deny by default).
+  // Check round 1 (W3), stricter:
+  // - no option in a form at all (o.form, or a <form> ancestor of an option or of the group: a form's onchange,
+  //   phx-change or wire:submit can send it without a submit control);
+  // - no framework or script binding on an option or any ancestor up to <body> (PERIOD_BIND, SCRIPTED);
+  // - every text source of each option (aria-label, aria-labelledby's text, the shown text, title, an input's
+  //   <label>s) is empty or a billing period: aria-label "Yearly" on "Switch to yearly and charge now" fails;
+  // - the group's own text, less the texts that are billing periods, has no write word.
   const PERIOD = /^(?:billed |pay |paid )?(?:monthly|yearly|annually|annual|quarterly|weekly|month|year|per month|per year)(?: billing| plan| pricing)?(?:\s*[(\-–·]?\s*(?:save|get)?\s*(?:up to )?\d{1,2}\s?%(?:\s*off)?\s*\)?)?$/i
   const PERIOD_WRITE_ATTR = /^(data-method|data-turbo-method|data-remote|hx-(post|put|patch|delete)|formaction|form)$/i
   const PERIOD_CONTROLS = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=slider], [contenteditable]:not([contenteditable=false])'
   const SUBMIT = 'button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]'
+  const PERIOD_BIND = /^(hx-|phx-|wire:|x-on:|@|v-on:|ng-|data-(action|reflex|method|turbo|remote|confirm))/i
+  const periodBound = (e) => [...e.attributes].some((a) => PERIOD_BIND.test(a.name) || SCRIPTED.test(a.name) || PERIOD_WRITE_ATTR.test(a.name))
+  const periodSources = (o) => [
+    o.getAttribute('aria-label'),
+    (o.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || '').join(' '),
+    texts(o).seen,
+    o.getAttribute('title'),
+    ...[...(o.labels || [])].map((l) => l.textContent),
+  ].map(one)
   const periodToggle = (el) => {
     if (!SITE || !el || el.hasAttribute('href')) return false
     const role = el.getAttribute('role') || ''
@@ -382,6 +398,17 @@
     if (role !== 'switch') labels = opts.map((o) => one(shownLabel(o)))
     if (!labels.every((l) => PERIOD.test(l)) || labels[0].toLowerCase() === labels[1].toLowerCase()) return false
     for (const o of opts) if (o.hasAttribute('href') || [...o.attributes].some((a) => PERIOD_WRITE_ATTR.test(a.name))) return false
+    // check round 1 (W3): no form at all, no binding up to <body>, every text source a period, no write word
+    if (group.closest('form')) return false
+    for (const o of opts) {
+      if (/** @type {any} */ (o).form || o.closest('form')) return false
+      for (let e = o; e && e !== document.body && e !== document.documentElement; e = e.parentElement) if (periodBound(e)) return false
+      if (!periodSources(o).every((x) => !x || PERIOD.test(x))) return false
+    }
+    const rest = []
+    const tw = document.createTreeWalker(group, NodeFilter.SHOW_TEXT)
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) { const x = one(t.nodeValue); if (x && !PERIOD.test(x)) rest.push(x) }
+    if (rest.length && writeWord(rest.join(' '))) return false
     // not in a form that has a submit control (a newsletter or checkout form): its toggle is part of what it sends
     for (const o of [el, group]) {
       const f = /** @type {HTMLInputElement} */ (o).form || o.closest('form')

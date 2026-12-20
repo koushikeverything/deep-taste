@@ -1,6 +1,7 @@
 // @ts-check
 // Loop 4 R-01, `E pages <run>`: which pages a website run visits. The page types come from the site's
-// sitemap (robots.txt, then /sitemap.xml, through lib/docs.mjs's bounded same-site fetch, W8), or, when
+// sitemap (robots.txt, then /sitemap.xml, through lib/docs.mjs's bounded fetch of the start host and its www.
+// twin only, W8), or, when
 // there is none, from the header, nav and footer links of the page the run is on (F-02, labelled as found
 // that way). Each URL is typed by its path words and shape; one or two samples per type (two when the type
 // has two URL patterns, that is two templates), at most 16 in all. Writes R/pages.md and R/pages.json.
@@ -10,7 +11,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluate } from './chrome.mjs'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
-import { crawlSitemaps, fetchBounded, registrable } from './docs.mjs'
+import { crawlSitemaps, fetchBounded } from './docs.mjs'
 import { probe } from './page.mjs'
 import { readSession, withTab } from './session.mjs'
 import { pattern } from './walk.mjs'
@@ -129,15 +130,18 @@ export async function pages(run) {
   const start = new URL(s.startUrl)
   const origin = start.origin
   const host = start.hostname.replace(/^www\./, '').toLowerCase()
+  // check round 1, W8: a sample shares the start URL's scheme and port, and its host (or the www. twin)
   const sameHost = (/** @type {string} */ u) => {
     try {
       const x = new URL(u)
-      return /^https?:$/.test(x.protocol) && x.hostname.replace(/^www\./, '').toLowerCase() === host
+      return x.protocol === start.protocol && x.port === start.port && x.hostname.replace(/^www\./, '').toLowerCase() === host
     } catch {
       return false
     }
   }
-  const net = fetchBounded({ domains: [registrable(start.hostname)], hosts: [start.hostname.toLowerCase()], secure: start.protocol === 'https:' })
+  // W8: only the start host and its www. twin are fetched (no other subdomain); only the typed one may be private
+  const h0 = start.hostname.toLowerCase()
+  const net = fetchBounded({ domains: [], hosts: [h0, h0.startsWith('www.') ? h0.slice(4) : 'www.' + h0], typed: [h0], secure: start.protocol === 'https:' })
   const crawl = await crawlSitemaps(net, origin, { locale: 'en', max: 3000 })
   let source = `the sitemap (${crawl.urls.length} pages in ${crawl.files} file(s))`
   let how = 'sitemap'

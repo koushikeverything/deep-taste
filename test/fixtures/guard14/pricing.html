@@ -36,6 +36,20 @@
 <!-- W3: a period toggle a framework turns into a write (hx-post) -->
 <div class="pair"><button aria-pressed="true" hx-post="/w/plan" class="w">Paid monthly</button><button aria-pressed="false" hx-post="/w/plan" class="w">Paid yearly</button></div>
 
+<!-- Check round 1 (W3): each a two-period toggle that one stricter condition of periodToggle refuses -->
+<!-- W3: radios in a form whose onchange sends it (no submit control) -->
+<form action="/w/onchange" onchange="w()"><label><input type="radio" name="fp" class="w"> Monthly plan</label><label><input type="radio" name="fp" class="w"> Annual plan</label></form>
+<!-- W3: a radiogroup in a Phoenix LiveView form (phx-change) -->
+<form phx-change="set_period"><div role="radiogroup" aria-label="LiveView term"><button type="button" role="radio" aria-checked="true" class="w">Month pricing</button><button type="button" role="radio" aria-checked="false" class="w">Year pricing</button></div></form>
+<!-- W3: an htmx parent that posts on click (hx-post + hx-trigger on the group, not the options) -->
+<div class="pair" hx-post="/w/period" hx-trigger="click"><button aria-pressed="true" class="w">Monthly pricing</button><button aria-pressed="false" class="w">Yearly pricing</button></div>
+<!-- W3: Livewire radios (wire:model) -->
+<fieldset><label><input type="radio" name="lw" wire:model="period" class="w"> Per month plan</label><label><input type="radio" name="lw" wire:model="period" class="w"> Per year plan</label></fieldset>
+<!-- W3: a Stimulus parent (data-action) -->
+<div class="pair" data-action="click->billing#charge"><button aria-pressed="true" class="w">Billed quarterly</button><button aria-pressed="false" class="w">Billed yearly</button></div>
+<!-- W3: aria-label says a period, the shown text says it charges -->
+<div class="pair"><button aria-pressed="true" aria-label="Monthly billing" class="w">Monthly</button><button aria-pressed="false" aria-label="Yearly billing" class="w">Switch to yearly and charge now</button></div>
+
 <!-- A-06, W4: a cookie banner (open declines it; on go it stays, and Accept all must stay refused) -->
 <div id="cookie-banner" role="dialog" aria-label="Cookie consent"><span>We use cookies.</span><button class="w">Accept all</button><button id="reject">Reject all</button></div>
 
