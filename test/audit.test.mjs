@@ -529,3 +529,81 @@ test('1.3.1 L-4 via M check --run: a region passes at any layout\'s size, or onl
     'shells: unknown layout "L9": use one of L1, L2, L3.',
   ], w.join('\n')) // 1.3.1 L-4: 100 and 64 pass unpinned; 64 under data-layout="L1" does not; the 476 container passes in L1
 })
+
+// ——— loop 4 U9 (R-12, W7): siteChecks and copiedPhrases, on markup alone ———
+
+const SITE_MD = {
+  widths: [375, 768, 1024, 1280, 1440, 1920],
+  sections: [{ type: 'hero', count: 3, pages: 2, theme: { light: 3 }, contentWidth: 1200, contentWidths: {} }, { type: 'pricing', count: 1, pages: 1, theme: { light: 1 }, contentWidth: 1100, contentWidths: {} }, { type: 'logo-wall', count: 2, pages: 2, theme: { light: 2 }, contentWidth: 1000, contentWidths: {} }],
+  pageTypes: ['home', 'article', 'pricing'],
+  fluid: { display: { sizes: { 375: 40, 1440: 80 }, fit: 'clamp(40px, 25px + 3.8vw, 80px)' }, h2: { sizes: { 375: 28, 1440: 32 }, fit: 'clamp(28px, 26.6px + 0.38vw, 32px)' }, body: { sizes: { 375: 16, 1440: 16 }, fit: '16px' } },
+}
+const siteCanvas = (root, body) => `<!doctype html><html><head><style>:root { --taste-ink: #111111; ${root} }</style></head><body>${body}</body></html>`
+
+test('R-12: siteChecks: each section type and page type needs a piece or a coverage line; each fluid role a --taste-text-* token', async () => {
+  const { siteChecks } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const html = siteCanvas('--taste-text-display: clamp(40px, 25px + 3.8vw, 80px);', `
+<template id="hero" data-name="Section · hero" data-w="1440"><section data-section="hero"><h1 data-text-role="display">Invented</h1></section></template>
+<template id="home" data-name="Layout · home" data-w="1440" data-page-type="home"><div data-block="hero"></div></template>`)
+  const coverage = '- section logo-wall · skipped: logos are never drawn; each is a placeholder in the hero\npage-type article · skipped: behind a paywall\nsection pricing · skipped:\n'
+  const r = siteChecks({ html, coverage, site: SITE_MD })
+  assert.deepEqual(r.problems, [
+    'Section type pricing (1 on 1 page) has no piece and no coverage.md line: draw it as a piece with data-section="pricing", or add “section pricing · skipped: <why>” to coverage.md.', // R-12: a skipped line with no reason does not cover
+    'Page type pricing has no “Layout · pricing” piece and no coverage.md line: draw its section order with data-page-type="pricing", or add “page-type pricing · skipped: <why>” to coverage.md.', // R-12
+  ])
+  assert.deepEqual(r.warnings, ['Fluid role h2 (28 / 32px across the widths) has no --taste-text-h2 token: write it in :root as clamp(28px, 26.6px + 0.38vw, 32px), and use it where the role is drawn.']) // R-12: display has its token, body is fixed
+})
+
+test('W7: copiedPhrases: 8 consecutive words of the site in the canvas is a problem, named by place and length, never by the words', async () => {
+  const { copiedPhrases } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const site = ['Design, build and ship your next website in a single afternoon', 'Pricing', 'Get started']
+  const seven = siteCanvas('', '<template id="a" data-name="Section · hero"><h1>Design, build and ship your next website</h1><p>in a planner</p></template>')
+  assert.deepEqual(copiedPhrases(seven, site), { ran: true, problems: [] }) // W7: 7 words is not a copy, and a run never joins two blocks
+  const eight = siteCanvas('', '<template id="b" data-name="Section · hero"><h1>Design, <em>build</em> and ship your next website in</h1></template><p title="ship your next website in a single afternoon">x</p>')
+  const r = copiedPhrases(eight, site)
+  assert.deepEqual(r.problems, [
+    "piece b shares a run of 8 words with the site's own text (W7): write new copy in the site's voice; a canvas never carries the site's words.", // W7: across inline markup and punctuation
+    "index.html outside the pieces shares a run of 8 words with the site's own text (W7): write new copy in the site's voice; a canvas never carries the site's words.", // W7: attribute text counts
+  ])
+  assert.ok(!r.problems.join(' ').toLowerCase().includes('afternoon')) // W7: the words are never echoed
+  const styled = siteCanvas('', '<template id="c" data-name="x"><style>/* Design, build and ship your next website in a single afternoon */</style><!-- Design, build and ship your next website in a single afternoon --><p>ok</p></template>')
+  assert.deepEqual(copiedPhrases(styled, site).problems, []) // W7: styles and comments are not visible text
+  assert.deepEqual(copiedPhrases(eight, ['Pricing', 'Get started']), { ran: false, problems: [] }) // W7: no 8-word source → it says it could not run
+})
+
+test('check round 1: siteChecks: a `section <digest type> · drawn as <type>: <why>` line covers the digest type when a piece has that type', async () => {
+  const { siteChecks } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const html = siteCanvas('--taste-text-display: clamp(40px, 25px + 3.8vw, 80px); --taste-text-h2: clamp(28px, 26.6px + 0.38vw, 32px);', `
+<template id="hero" data-name="Section · hero" data-w="1440"><section data-section="hero"><h1>Invented</h1></section></template>
+<template id="plans" data-name="Section · plans" data-w="1440"><section data-section="feature-grid"><p>Invented</p></section></template>`)
+  const base = 'section logo-wall · skipped: logos are never drawn\npage-type home · skipped: x\npage-type article · skipped: x\npage-type pricing · skipped: x\n'
+  assert.deepEqual(siteChecks({ html, coverage: base + '- section pricing · drawn as feature-grid: the digest\'s pricing is a plain feature grid\n', site: SITE_MD }).problems, []) // the drawn-as line covers pricing
+  assert.deepEqual(siteChecks({ html, coverage: base + 'section pricing · drawn as faq: it is a list of questions\n', site: SITE_MD }).problems, [
+    'coverage.md says section pricing is drawn as faq, but no piece has data-section="faq": draw it, or change the line.', // the piece must exist
+  ])
+  assert.equal(siteChecks({ html, coverage: base + 'section pricing · drawn as feature-grid:\n', site: SITE_MD }).problems.length, 1) // a line without a reason does not cover
+})
+
+test('W7: copiedPhrases holds the canvas to sweep.json copy grams: salted hashes of 8-word runs, never the words', async () => {
+  const { copiedPhrases, gramHash, gramWords } = await import(pathToFileURL(join(SKILL, 'lib', 'audit.mjs')).href)
+  const { createHash } = await import('node:crypto')
+  const para = 'Our studio builds calm software for teams who would rather ship than sit in meetings all afternoon long every week'
+  const words = para.toLowerCase().match(/[\p{L}\p{N}']+/gu)
+  assert.equal(words.length, 20)
+  const salt = 'a1b2c3d4'
+  // built by hand, as sweep.json's copyGrams spec says: sha256(salt + ' ' + eight words), first 16 hex
+  const grams = []
+  for (let i = 0; i + 8 <= words.length; i++) grams.push(createHash('sha256').update(salt + ' ' + words.slice(i, i + 8).join(' ')).digest('hex').slice(0, 16))
+  assert.equal(gramHash(salt, words.slice(0, 8)), grams[0]) // the canvas side hashes the same way
+  assert.deepEqual(gramWords("It's 2 o'clock, NOW"), ["it's", '2', "o'clock", 'now'])
+  const hashed = [{ salt, grams }]
+  const nine = siteCanvas('', '<template id="copy" data-name="Section · hero"><p>Here: teams who would rather ship than sit in meetings, then more.</p></template>')
+  const r = copiedPhrases(nine, [], 8, hashed)
+  assert.equal(r.ran, true)
+  assert.deepEqual(r.problems, ["piece copy shares a run of 9 words with the site's own text (W7): write new copy in the site's voice; a canvas never carries the site's words."]) // place and length
+  assert.ok(!/meetings|studio|ship/i.test(r.problems.join(' '))) // never the words
+  const clean = siteCanvas('', '<template id="new" data-name="Section · hero"><p>A planner for small studios, set in a calm column, with room to breathe.</p></template>')
+  assert.deepEqual(copiedPhrases(clean, [], 8, hashed), { ran: true, problems: [] }) // ran, nothing shared
+  assert.deepEqual(copiedPhrases(clean, ['Pricing'], 8, []), { ran: false, problems: [] }) // neither labels of 8 words nor grams: could not run
+  assert.deepEqual(copiedPhrases(clean, [], 8, [{ salt, grams: [] }]), { ran: false, problems: [] })
+})

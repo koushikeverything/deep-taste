@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { before, test } from 'node:test'
-import { FIX, ROOT, SKILL, json, m, tmp } from './helpers.mjs'
+import { FIX, ROOT, SKILL, json, m, tmp, track } from './helpers.mjs'
 
 let dir, run
 before(() => {
@@ -72,7 +72,7 @@ test('A-05: a Tailwind v4 build using tailwind.theme.css succeeds and its utilit
   const cli = join(ROOT, 'node_modules', '.bin', 'tailwindcss')
   if (!existsSync(cli)) return assert.fail('Tailwind is a dev dependency: run npm install first')
   mkdirSync(join(ROOT, '.tmp'), { recursive: true })
-  const w = mkdtempSync(join(ROOT, '.tmp', 'tw-'))
+  const w = track(mkdtempSync(join(ROOT, '.tmp', 'tw-')))
   copyFileSync(join(dir, 'tailwind.theme.css'), join(w, 'tailwind.theme.css'))
   writeFileSync(join(w, 'page.html'), '<div class="bg-ground text-ink rounded-taste font-sans ease-taste font-strong border-line"></div>')
   writeFileSync(join(w, 'in.css'), '@import "tailwindcss";\n@import "./tailwind.theme.css";\n@source "./page.html";\n')
@@ -220,11 +220,48 @@ test('A-05: Tailwind gets --shadow-<name> in @theme inline, and a v4 build makes
   const cli = join(ROOT, 'node_modules', '.bin', 'tailwindcss')
   if (!existsSync(cli)) return assert.fail('Tailwind is a dev dependency: run npm install first')
   mkdirSync(join(ROOT, '.tmp'), { recursive: true })
-  const w = mkdtempSync(join(ROOT, '.tmp', 'tw-'))
+  const w = track(mkdtempSync(join(ROOT, '.tmp', 'tw-')))
   copyFileSync(join(d, 'tailwind.theme.css'), join(w, 'tailwind.theme.css'))
   writeFileSync(join(w, 'page.html'), '<div class="shadow-card"></div>')
   writeFileSync(join(w, 'in.css'), '@import "tailwindcss";\n@import "./tailwind.theme.css";\n@source "./page.html";\n')
   const b = spawnSync(cli, ['-i', join(w, 'in.css'), '-o', join(w, 'out.css')], { cwd: w, encoding: 'utf8' })
   assert.equal(b.status, 0, b.stderr)
   assert.match(readFileSync(join(w, 'out.css'), 'utf8'), /\.shadow-card \{[^}]*var\(--taste-shadow-card\)/) // A-05: the utility follows the canvas variable
+})
+
+// loop 4 U9 (R-05, R-12): fluid type sizes. A website canvas writes --taste-text-<role>: clamp(…) from the
+// digest's fit; tokens.json keeps the expression as a string dimension marked fluid under $extensions, and
+// Tailwind gets it as is, in its font-size namespace (--text-<role>).
+let fl
+const fluid = () => {
+  if (fl) return fl
+  const d = canvas(':root { --taste-ink: #111111; --taste-text-display: clamp(40px, 1.2rem + 4.5vw, 96px); --taste-text-h2: min(4vw, 48px); --taste-text-body: 17px; --taste-text-lead: calc(1rem + 0.5vw); --taste-text-bad: clamp(1px, url(x.png), 2px) }')
+  const r = m(['tokens', join(d, 'index.html')])
+  assert.equal(r.code, 0, r.err)
+  return (fl = { d, r, t: json(join(d, 'tokens.json')).taste, css: readFileSync(join(d, 'tailwind.theme.css'), 'utf8') })
+}
+
+test('R-05 R-12: a clamp(), min() or calc() --taste-text-* is a string dimension marked fluid', () => {
+  const { t } = fluid()
+  assert.deepEqual(t['text-display'], { $type: 'dimension', $value: 'clamp(40px, 1.2rem + 4.5vw, 96px)', $extensions: { 'dev.deep-taste': { fluid: true } } }) // R-05: kept as written
+  assert.equal(t['text-h2'].$value, 'min(4vw, 48px)') // R-05: min() too
+  assert.equal(t['text-lead'].$value, 'calc(1rem + 0.5vw)') // R-05: calc() too
+  assert.deepEqual(t['text-body'], { $type: 'dimension', $value: { value: 17, unit: 'px' } }) // R-12: a fixed size stays a plain dimension, no extension
+  assert.ok(!('text-bad' in t)) // S4: url() inside a clamp is refused before typing
+})
+
+test('R-12: Tailwind gets the fluid sizes as written, under --text-<role>, and a v4 build makes text-display from it', () => {
+  const { d, css } = fluid()
+  assert.match(css, /^ {2}--taste-text-display: clamp\(40px, 1\.2rem \+ 4\.5vw, 96px\);$/m) // R-12: passed through
+  for (const l of ['--text-display: var(--taste-text-display);', '--text-h2: var(--taste-text-h2);', '--text-body: var(--taste-text-body);']) assert.ok(css.includes(l), l) // R-12
+  const cli = join(ROOT, 'node_modules', '.bin', 'tailwindcss')
+  if (!existsSync(cli)) return assert.fail('Tailwind is a dev dependency: run npm install first')
+  mkdirSync(join(ROOT, '.tmp'), { recursive: true })
+  const w = track(mkdtempSync(join(ROOT, '.tmp', 'tw-')))
+  copyFileSync(join(d, 'tailwind.theme.css'), join(w, 'tailwind.theme.css'))
+  writeFileSync(join(w, 'page.html'), '<h1 class="text-display"></h1>')
+  writeFileSync(join(w, 'in.css'), '@import "tailwindcss";\n@import "./tailwind.theme.css";\n@source "./page.html";\n')
+  const b = spawnSync(cli, ['-i', join(w, 'in.css'), '-o', join(w, 'out.css')], { cwd: w, encoding: 'utf8' })
+  assert.equal(b.status, 0, b.stderr)
+  assert.match(readFileSync(join(w, 'out.css'), 'utf8'), /\.text-display \{[^}]*font-size: var\(--taste-text-display\)/) // R-12: the utility follows the fluid variable
 })

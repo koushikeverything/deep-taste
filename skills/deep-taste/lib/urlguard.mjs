@@ -48,6 +48,27 @@ export function goCheck(url, refs) {
   if (verb) return { refuse: 'verb', why: `${clean(u.pathname + u.search, 300)} says "${verb}": opening it may change real data.` }
   return { refuse: null, why: '' }
 }
+/**
+ * Loop 4 check round 1, W8: may a website run's browser go to url? Its host is the start URL's host or that
+ * host's www. twin, at https (http too only when the start URL was http, as the local fixtures are), and the
+ * port is the start URL's when the scheme is the same. Pure.
+ * @param {string} startUrl @param {string} url
+ */
+export function siteNavOk(startUrl, url) {
+  let s, u
+  try {
+    s = new URL(startUrl)
+    u = new URL(url)
+  } catch {
+    return false
+  }
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && s.protocol === 'http:')) return false
+  const sh = s.hostname.toLowerCase()
+  const uh = u.hostname.toLowerCase()
+  const twin = sh.startsWith('www.') ? sh.slice(4) : 'www.' + sh
+  if (uh !== sh && uh !== twin) return false
+  return u.protocol === s.protocol ? u.port === s.port : u.port === ''
+}
 /** @param {string} s */
 const decodeURIComponentSafe = (s) => {
   try {

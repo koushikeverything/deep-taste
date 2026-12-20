@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- An article page with long-form prose roles, for page/sections.js and page/type.js (loop 4 U2, U4; A-03).
+     data-expect is the hand label. The paragraphs are seeded filler. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture article</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Georgia, serif; color: #1f2937; background: #fff; }
+  a { color: inherit; }
+  header { height: 64px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; gap: 24px; padding: 0 32px; font-family: Helvetica, sans-serif; }
+  header nav { display: flex; gap: 20px; }
+  article { max-width: 720px; margin: 0 auto; padding: 72px 24px 96px; font-size: 19px; line-height: 1.7; }
+  .eyebrow { font: 600 13px/1 Helvetica, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #6366f1; }
+  article h1 { font-size: 48px; line-height: 1.1; margin: 16px 0 16px; text-wrap: balance; }
+  article h2 { font-size: 28px; margin: 48px 0 12px; }
+  article h3 { font-size: 22px; margin: 32px 0 8px; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 20px; border-radius: 8px; font: 14px/1.6 Menlo, monospace; overflow: auto; }
+  blockquote { border-left: 3px solid #6366f1; margin: 32px 0; padding-left: 20px; font-style: italic; }
+  figure { margin: 32px 0; }
+  figure img { width: 100%; height: 360px; object-fit: cover; display: block; border-radius: 6px; }
+  figcaption { font: 14px/1.4 Helvetica, sans-serif; color: #6b7280; margin-top: 8px; }
+  .related { background: #f9fafb; padding: 72px 0; font-family: Helvetica, sans-serif; }
+  .related .w { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .cards img { width: 100%; height: 180px; object-fit: cover; display: block; }
+  footer { padding: 40px 32px; font: 14px Helvetica, sans-serif; border-top: 1px solid #e5e7eb; }
+  footer ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  footer .cols { display: flex; gap: 64px; }
+</style>
+</head>
+<body>
+<header data-expect-header><a href="/"><b>Journal</b></a><nav><a href="/topics">Topics</a><a href="/authors">Authors</a><a href="/about">About</a></nav></header>
+<main>
+<article data-expect="article-body">
+  <div class="eyebrow">Planning</div>
+  <h1>How we plan a quarter without losing the week</h1>
+  <p><time datetime="2026-12-01">December 1, 2026</time> · 8 min read</p>
+  <p>Is focused that small trust in calm and that that a found changes outcomes. Small difference changes the outcomes that plan how large care care and that plan and. That large found the work quarter on is trust how plan while the can in. Plan care make calm in the small plan that with a so trust outcomes keeping than and than. While difference can difference changes plan while people so each rather quarter ship small.</p>
+  <p>That on planned each is so on found small the. Keeping each week ship so and than small changes a output small that while plan rather quarter and. Team than week planned with how so that a quarter work difference focused focused. Changes planned rather focused the a work outcomes the a on week and large is changes. Is large large the so and can over quarter the is.</p>
+  <h2>Start from outcomes</h2>
+  <p>Trust calm with plan keeping work that with that than the focused focused focused focused. Output care focused that make small a rather planned how. Ship that in the plan is trust in calm with team small a with. Is care over week ship calm output how how so than output output while changes. In each over output planned people team a people calm is.</p>
+  <ul><li>Write the outcome first.</li><li>Name one owner.</li><li>Agree what done looks like.</li></ul>
+  <p>Team people while changes over people calm planned week large trust trust that each care large with. Difference focused large make people so week team team a output over. Ship week rather week calm changes large in large output make each. Output with with the output week changes how and make output can. Care each changes focused than focused changes planned planned work team is and than is.</p>
+  <pre><code>plan.cycle({ weeks: 2, focus: "outcomes" })</code></pre>
+  <h3>Keep the week calm</h3>
+  <p>Ship output week is the the work team the in people work outcomes make a team over a. That difference and keeping over trust on work that week than and people. That work trust is people that team rather can ship the is can is output. How the that keeping people people the output in the that difference make a found in that rather. Team small rather keeping with that ship that make a rather that trust output that difference people.</p>
+  <blockquote><p>Plans are useful when people trust them enough to change them.</p></blockquote>
+  <p>The make rather work on how focused rather keeping small difference outcomes small. While how is calm is over work than large in focused so. Large planned outcomes that focused each on make week keeping changes. Team each the than rather team and each people with quarter that small how. In changes over a found can a work outcomes over focused is.</p>
+  <figure><img src="img/photo.png" alt=""><figcaption>A planning board at the end of a cycle.</figcaption></figure>
+  <p>That plan so keeping changes a that can outcomes small a team care changes over changes ship. Small over how than the each the on a with work found. Difference how planned over that can make while care while people a quarter rather that can a. Team over found the team that the make that output difference rather in outcomes. Trust focused that while a large each make care work focused week that work the small.</p>
+</article>
+<section class="related" data-expect="blog-list"><div class="w"><h2>Related</h2>
+  <div class="cards">
+    <article><img src="img/photo.png" alt=""><time datetime="2026-11-02">Nov 2</time><h3><a href="/a">Cycles in practice</a></h3></article>
+    <article><img src="img/photo.png" alt=""><time datetime="2026-10-20">Oct 20</time><h3><a href="/b">Triage as a habit</a></h3></article>
+    <article><img src="img/photo.png" alt=""><time datetime="2026-10-01">Oct 1</time><h3><a href="/c">Roadmaps people read</a></h3></article>
+  </div></div></section>
+</main>
+<footer data-expect="footer"><div class="cols"><ul><li><a href="/t1">Topics</a></li><li><a href="/t2">Archive</a></li><li><a href="/t3">RSS</a></li></ul><ul><li><a href="/a1">About</a></li><li><a href="/a2">Contact</a></li><li><a href="/a3">Write for us</a></li></ul></div><p>© 2026 Fixture Journal · <a href="/privacy">Privacy</a></p></footer>
+</body>
+</html>

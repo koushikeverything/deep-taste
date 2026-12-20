@@ -7,6 +7,7 @@ import { digestMarkdown, quote } from './digest-format.mjs'
 import { regionsSection } from './merge.mjs'
 import { CONSENT, DIGEST, REGIONS, ROOTVARS, SETTLE } from './page.mjs'
 import { hoverShots, stateShots } from './states.mjs'
+import { sweep, sweepSummary } from './sweep.mjs'
 import { diffMarkdown, digestsDiffer } from './themes.mjs'
 
 /** @param {import('./chrome.mjs').Send} send @param {'light' | 'dark'} theme */
@@ -15,9 +16,10 @@ const scheme = (send, theme) => send('Emulation.setEmulatedMedia', { features: [
 /**
  * @param {string} url
  * @param {string} out folder
- * @param {{ themes?: string[], states?: number }} [opts] themes: ['light'] or ['light', 'dark'] (default); states: how many actions to shoot (default 4)
+ * @param {{ themes?: string[], states?: number, widths?: boolean }} [opts] themes: ['light'] or ['light', 'dark'] (default); states: how many actions to shoot (default 4);
+ *   widths: loop 4 U3 (R-02), also measure the page at six widths (sweep.json and widths/<w>.png)
  */
-export async function site(url, out, { themes = ['light', 'dark'], states = 4 } = {}) {
+export async function site(url, out, { themes = ['light', 'dark'], states = 4, widths = false } = {}) {
   mkdirSync(out, { recursive: true })
   await withPage(async (send, events) => {
     await viewport(send, 1440, 900)
@@ -48,6 +50,13 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     writeFileSync(join(out, 'digest.md'), md)
     // focus, press, a field and disabled controls: after the digest, so they cannot change it
     const more = await stateShots(send, out)
+    // loop 4 U3 (R-02): six widths, light only; 375 reloads as a phone, then the desktop comes back
+    let sweepLines = []
+    if (widths) {
+      const sw = await sweep(send, { events, dir: out, original: { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, userAgent: (on) => (on ? viewport(send, 375, 812, true, 2) : viewport(send, 1440, 900)) })
+      writeFileSync(join(out, 'sweep.json'), JSON.stringify(sw, null, 2))
+      sweepLines = sweepSummary(sw)
+    }
 
     await viewport(send, 390, 844, true, 2)
     await go(send, events, url)
@@ -62,6 +71,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4 } 
     if (consent) console.log(consent.startsWith('declined: ') ? `\nDeclined a consent banner (clicked ${quote(consent.slice(10), 40)}) before capturing.` : '\nHid a consent banner with CSS before capturing (no decline button on a recognised cookie banner; nothing was clicked or accepted).')
     if (hovers.length) console.log('\nHover, before and after (element · its transition):\n' + hovers.join('\n'))
     console.log('\nFocus, press, fields and disabled controls:\n' + more.join('\n'))
+    if (sweepLines.length) console.log('\n' + sweepLines.join('\n') + `\nSweep: ${join(out, 'sweep.json')}`)
     console.log(`\nScreens (${height}px desktop page; ${slices} slices of 900px${height > slices * 900 ? ', rest not captured' : ''}):\n` + files.join('\n'))
     console.log(`Digest: ${join(out, 'digest.json')}`)
 
