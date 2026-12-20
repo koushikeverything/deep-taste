@@ -170,4 +170,7 @@ if (main) {
     console.error(e.message)
     process.exitCode = 1
   }
+  // The command's work is done (login, too, has finished waiting). A leftover handle, such as a socket
+  // Chrome never closes, must not keep it alive: it ends within 5 s (it once lingered 15 minutes)
+  setTimeout(() => process.exit(), 5000).unref()
 }

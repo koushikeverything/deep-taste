@@ -201,6 +201,11 @@ export function readSession(run) {
 /** @param {string} run @param {Session} s */
 export const saveSession = (run, s) => writeFileSync(sessionFile(run), JSON.stringify(s, null, 2))
 
+/** One DevTools call's longest wait (DEEP_TASTE_CALL_MS overrides it, for tests). */
+const CALL_MS = Number(process.env.DEEP_TASTE_CALL_MS) || 90_000
+/** DEEP_TASTE_TRACE=1 prints every DevTools call, answer and event to stderr (for debugging a stuck command). */
+const TRACE = !!process.env.DEEP_TASTE_TRACE
+
 /** @param {Session} s */
 export async function browserWs(s) {
   if (typeof WebSocket === 'undefined') throw new Error('explore.mjs needs Node 22+ (it uses the built-in WebSocket).')
@@ -227,6 +232,7 @@ export async function browserWs(s) {
         w.forEach((f) => f(msg.params))
       }
     }
+    if (TRACE) process.stderr.write(`[cdp ${Date.now() % 100000}] ← ${msg.id ?? msg.method}${msg.error ? ' ERR ' + msg.error.message : ''}\n`)
     const p = msg.id === undefined ? undefined : pending.get(msg.id)
     if (!p) return
     pending.delete(msg.id)
@@ -238,10 +244,18 @@ export async function browserWs(s) {
     pending.clear()
   }
   /** @type {Raw} */
+  // No DevTools call waits forever: a call Chrome never answers fails, naming its method, after CALL_MS
+  // (a hidden tab's screenshot or a page's promise used to hang a command for 15 minutes)
   const raw = (method, params = {}, sessionId) =>
     new Promise((ok, fail) => {
-      pending.set(++id, { ok, fail })
-      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
+      const n = ++id
+      const t = setTimeout(() => {
+        if (!pending.delete(n)) return
+        fail(new Error(`Chrome did not answer ${method} within ${Math.round(CALL_MS / 1000)} s. Run the command again; if it keeps stopping here, close the run and open it again.`))
+      }, CALL_MS)
+      pending.set(n, { ok: (v) => (clearTimeout(t), ok(v)), fail: (e) => (clearTimeout(t), fail(e)) })
+      if (TRACE) process.stderr.write(`[cdp ${Date.now() % 100000}] → ${n} ${method}\n`)
+      ws.send(JSON.stringify({ id: n, method, params, ...(sessionId ? { sessionId } : {}) }))
     })
   /** @param {string} method */
   const events = (method) => new Promise((ok) => waiters.set(method, [...(waiters.get(method) ?? []), ok]))
