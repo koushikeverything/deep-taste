@@ -42,11 +42,16 @@ describe('W5: the DevTools allow-list (no Chrome)', () => {
     assert.equal(called, 1, 'an allowed method reaches send')
   })
 
-  test('W5: CSS_ALLOW is exactly the method list in SPEC.md\'s permissions row', () => {
-    const line = readFileSync(join(ROOT, 'SPEC.md'), 'utf8').split('\n').find((l) => l.includes('CSS_ALLOW'))
+  test('W5: CSS_ALLOW is exactly the eight read-only methods, and SPEC.md\'s permissions row where it exists', () => {
+    const READ_ONLY = ['CSS.enable', 'CSS.getMatchedStylesForNode', 'CSS.getMediaQueries', 'DOM.describeNode', 'DOM.enable', 'DOM.getDocument', 'DOM.querySelector', 'DOM.querySelectorAll']
+    assert.deepEqual([...CSS_ALLOW].sort(), READ_ONLY)
+    // SPEC.md lives in the private working copy only; the public release has no SPEC to compare
+    const specPath = join(ROOT, 'SPEC.md')
+    if (!existsSync(specPath)) return
+    const line = readFileSync(specPath, 'utf8').split('\n').find((l) => l.includes('CSS_ALLOW'))
     assert.ok(line, 'SPEC.md has a line naming CSS_ALLOW')
     const spec = [...line.matchAll(/`((?:CSS|DOM)\.[A-Za-z]+)`/g)].map((m) => m[1])
-    assert.deepEqual([...spec].sort(), [...CSS_ALLOW].sort())
+    assert.deepEqual([...spec].sort(), READ_ONLY)
   })
 })
 
