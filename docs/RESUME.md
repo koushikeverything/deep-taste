@@ -10,42 +10,32 @@
 
 ## Where things stand
 
-- **Live on GitHub:** 1.2.1. **Loop 3 = 1.3.0 is shipped for review** as
-  [PR #3](https://github.com/koushikeverything/deep-taste/pull/3) from `release-1.3.0` (`dd036d7`). Merging it is the user's act.
-- **Project state:** `compounded` (`.koushik-jr/config.yaml`). The work branch is `loop3`; everything is committed.
-- **Loop 3 records:**
-  - `SPEC.md`;
-  - `docs/design/2026-12-18-loop3.md`;
-  - `docs/checks/2026-12-18-loop3.md`;
-  - `docs/ship/2026-12-19-loop3.md`;
-  - bench `A10-v130.md`.
-- **User decisions, 2026-12-19:**
-  - A-04 accepted at 1 of 4 controls;
-  - the jsdelivr row amended to add the two catalogue files;
-  - triggering evals "ship on review, run later": headless `claude -p` is refused with a 403 (`oauth_not_allowed_for_organization`).
-- **A-10 first run (1.3.0 as first shipped): not met.** Overall: deep-taste 6.50, ibelick raw 6.83, refined 6.33. It lost on icons and layout (6.0 each): regions were medians across layouts, there was no container width, dark panels were painted where the source has none, and live "Files changed" was refused.
-- **User: "do the fix".** All four are fixed on `loop3` (layouts by signature, container, `panel` flag, the nav overflow rule). A security lens found a P2 in the nav rule, which is fixed. Suite: 424 tests, 423 pass. PR #3 is updated (release-1.3.0 at 63648ea).
-- **A-10 re-run (bench `A10-v130b.md`): deep-taste first.** Overall 7.67, against raw 7.00 and refined 6.67. Layout is 8.00, palette 8.00, measured 97. A-10 is still not met, on iconography alone: 7.00, below 8.0 and 0.67 under raw. The causes are the neutral logo and avatar stand-ins (policy) and icons on screens the walk never snapped.
-- **User decision, 2026-12-19: "Keep policy, merge".** The neutral logo and avatar policy stays. A-10's iconography line is accepted as short because of that policy. The user merges PR #3 themself.
-- **Open:**
-  - whether a 1.3.1 should fetch icons named in briefs.
-  - Rule worth a fix: Layout piece order counts dark and phone variants, so the dashboard got no piece.
+- **Live on GitHub:** 1.3.0 (PR #3, merged). **Loop 4 = 1.4.0 (websites) is shipped for review** as
+  [PR #4](https://github.com/koushikeverything/deep-taste/pull/4) from `release-1.4.0` (`2641dff`). Merging it is the user's act.
+- **Project state:** `shipped` (`.koushik-jr/config.yaml`). The work branch is `loop4`; everything is committed.
+- **Loop 4 records:**
+  - `SPEC.md` (loop 3's is archived in `docs/specs/`);
+  - `docs/leverage/2026-12-19-manifest.md`;
+  - `docs/design/2026-12-19-loop4.md` (U1–U10, W1–W9, "Check round 1 changes");
+  - `docs/checks/2026-12-20-loop4.md`;
+  - `docs/ship/2026-12-20-loop4.md`.
+- **Check, 2026-12-20:** four lenses, no P0. One P1 (clone-it collision) fixed by a new description (1022 characters).
+  Every P2 fixed with a test through the entrypoint. Suite: 552 tests, 551 pass, 0 fail.
+- **User decisions this loop:**
+  - bench sites: Linear, Allbirds, The Verge, basement.studio (2026-12-19);
+  - delete 18 GB of leftover `dt-*` test folders; the tests now clean up at exit (2026-12-20).
+- **Not run:** triggering evals (org access: "Your organization has disabled Claude subscription access for Claude Code"). Standing decision: ship on review, run later.
+- **Learned:** a 15-minute "hang" in the suite was the Mac sleeping (`pmset -g log`), not a bug. Long runs stretch while it sleeps.
 
 ## What's next (pick one)
 
-1. **Decide on PR #3:** merge 1.3.0 as is, or hold it for a short **1.3.1** through `/koushik-jr:evolve`:
-   - regions per layout (screen kind), not medians;
-   - a measured page container width;
-   - surfaces as panels only where the source draws one;
-   - "Files changed" on live GitHub: record the signed-in nav and allow known non-interactive custom elements;
-   - the logo-slot policy (the user's call: the trademark rule versus the judge's penalty).
-2. **Run the 43 triggering cases** once headless access works (an API key or an admin setting): `node test/triggering/run.mjs --reps 2`. It now refuses a hollow run.
-3. **Loop 4: websites** (`/koushik-jr:define`).
-4. **Housekeeping (the user's call):** delete the remote `release-1.2.0` and `release-1.2.1` branches, update local `main`, and remove the `deep-taste-release` worktree after the merge.
-5. **Deferred from the loop 3 check:**
-   - move the whole-product canvas detail into a reference (SKILL.md is about 7.1k tokens);
-   - clone-it's side of the layout boundary;
-   - the description budget (1021 of 1024 characters).
+1. **Merge PR #4** (the user's act). Then reset `public` to `origin/main` and remove the local `release-1.4.0` branch.
+2. **A-09 bench:** four sites × two briefs (a rebuild and a new page), deep-taste vs ibelick (extract + one refine) vs clone-it,
+   captures at 1440 and 375, blind three-way judge, key kept outside the bench. Pass: every dimension at least 8.0.
+3. **Compound** loop 4: candidates are at the end of the check report.
+4. **Loop 5: motion** (planned in SPEC).
+5. **Deferred:** a marker file for the throwaway profile; move product-only text out of SKILL.md;
+   clone-it's own side of the boundary (the user's skill); update the agent-skill pack's verified date.
 
 ## Branches (local)
 
