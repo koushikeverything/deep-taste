@@ -45,12 +45,20 @@
     <div class="st done">3<b>Designed</b></div>
     <div class="st done">4<b>Built</b></div>
     <div class="st done">5<b>Checked</b></div>
-    <div class="st done now">6<b>Shipped</b></div>
-    <div class="st">7<b>Published</b></div>
-    <div class="st">8<b>Learned</b></div>
+    <div class="st done">6<b>Shipped</b></div>
+    <div class="st done">7<b>Published</b></div>
+    <div class="st done now">8<b>Learned</b></div>
   </div>
 
   <h2>What happened so far</h2>
+  <div class="card">
+    <h3>🚀 1.4.1 ready for your review (2026-12-22)</h3>
+    <p>Everything the benchmark found first is fixed, each with a test. PR_LINK Merging is yours to do.</p>
+  </div>
+  <div class="card">
+    <h3>📊 Benchmark rerun: level with clone-it, two of three conditions met (2026-12-22)</h3>
+    <p>Four sites (Quanta Magazine replaced The Verge). deep-taste 8.59, clone-it 8.28, ibelick 6.91. Not met: every dimension at least 8.0, missed on Linear and Quanta. The lead over clone-it is smaller than the difference between two judges, and clone-it is ahead on Quanta, the one new site.</p>
+  </div>
   <div class="card">
     <h3>📊 Website benchmark: bar not met (2026-12-22)</h3>
     <p>Blind judges scored three sites, a rebuild and a new page each. Overall: clone-it 8.62, ibelick 7.38, deep-taste 7.00. deep-taste was last in 9 of 12 comparisons. The main cause is confirmed: it measures the space between page sections, then leaves it out of the digest. The Verge was dropped because its robots.txt bars Claude, so editorial sites are untested.</p>
@@ -179,20 +187,21 @@
   </table>
 
   <h2>Decisions waiting on you</h2>
-  <div class="card"><p><b>Fix the benchmark losses next?</b> Suggested: section spacing and phone type sizes first, then rerun the same three sites. <b>Also open:</b> which editorial site replaces The Verge, if any (suggested: Quanta Magazine). Settled: all kinds of site; loop 4 = structure and still frames, loop 5 = motion; the four benchmark sites; describe the style, never copy words, pictures or logos.</p></div>
+  <div class="card"><p><b>Merge 1.4.1?</b> PR_LINK <b>What comes next?</b> Suggested: a small 1.4.2 for the things agents still fixed by hand (Inter's optical sizes, page types, icon meanings, section widths), then loop 5 (motion).</p></div>
 
   <h2>What the system learned</h2>
   <div class="card">
     <p>🧠 Loop 1: routing tests must isolate the skill, allow enough steps, and block real tools. Enforced by <code>test/triggering/guard.mjs</code>.</p>
     <p>🧠 Loop 2: the public repo takes only a release branch, never the working one. Enforced by a pre-push check that refuses any push carrying the private notes or names (proven on the exact push that slipped). Note: docs/solutions/ship/public-repo-curated-release.md.</p>
     <p>🧠 Loop 2: a safety guard that decides from words gets beaten by words. After two failed rounds, switch to allow-only with approvals tied to one action, and check navigation where it happens. Enforced by <code>test/allowlist.test.mjs</code> (71 hostile cases through the real command line).</p>
+    <p>🧠 Loop 4: a measured value that an agent has to retype gets lost, so the tool writes it out itself. Enforced by <code>blueprint.md</code>, <code>check</code> and <code>test/blueprint.test.mjs</code>. Note: docs/solutions/bench/measured-values-are-generated.md.</p>
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>Build loop 4 (<code>/koushik-jr:build</code>), ten units, starting with the website run.</p></div>
+  <div class="card"><p>Review and merge the 1.4.1 pull request.</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>Loop 4: 3 of 8 stages. 1.3.0 is merged and live at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
+  <div class="card"><p>Loop 4 is closed: 1.4.0 is live at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>; 1.4.1 waits for your merge.</p></div>
 
   <h2>Command guide</h2>
   <table>

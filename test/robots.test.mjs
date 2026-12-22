@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { SKILL, closeRun, e as explore, needsChrome, tmp } from './helpers.mjs'
+import { SKILL, closeRun, e as explore, m, needsChrome, tmp } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const { barredFor, parseRobots, pathMatches, runBar } = await import(join(SKILL, 'lib', 'robots.mjs'))
@@ -76,7 +76,7 @@ describe('a website run held to robots.txt', { skip: needsChrome }, () => {
   let once = 0
   let robots = 'User-agent: *\nDisallow: /private/\n'
   before(async () => {
-    server = await serve({ root: 'web', routes: { '/robots.txt': () => ({ type: 'text/plain', body: robots }), '/': page('Home'), '/open': page('Open'), '/post/ai-agents': page('Story'), '/private/a': page('Private'), '/private/c': page('Mine'), '/hop': () => ({ status: 302, body: '', headers: { location: '/private/a' } }), '/slow': async () => { await new Promise((r) => setTimeout(r, 3500)); return { body: '<!doctype html><title>Slow</title><h1>Slow</h1><p>Plain words</p>' } }, '/slow-wall': async () => { await new Promise((r) => setTimeout(r, 3500)); return { status: 403, body: '<!doctype html><title>Just a moment...</title><h1>Checking your browser before accessing the site.</h1><script src="/cdn-cgi/challenge-platform/x.js"></script>' } }, '/once': () => ({ body: once++ ? '<!doctype html><title>Just a moment...</title><h1>Checking your browser before accessing the site.</h1><script src="/cdn-cgi/challenge-platform/x.js"></script>' : '<!doctype html><title>Home</title><h1>Home</h1><p>Plain words</p>' }) } })
+    server = await serve({ root: 'web', routes: { '/robots.txt': () => ({ type: 'text/plain', body: robots }), '/': page('Home'), '/open': page('Open'), '/post/ai-agents': page('Story'), '/private/a': page('Private'), '/private/c': page('Mine'), '/hop': () => ({ status: 302, body: '', headers: { location: '/private/a' } }), '/slow': async () => { await new Promise((r) => setTimeout(r, 3500)); return { body: '<!doctype html><title>Slow</title><h1>Slow</h1><p>Plain words</p>' } }, '/slow-wall': async () => { await new Promise((r) => setTimeout(r, 3500)); return { status: 403, body: '<!doctype html><title>Just a moment...</title><h1>Checking your browser before accessing the site.</h1><script src="/cdn-cgi/challenge-platform/x.js"></script>' } }, '/bar': () => ({ body: '<!doctype html><title>Bar</title><style>body{margin:0;height:3000px}header{position:fixed;inset:0 0 auto;height:80px;background:#f00}</style><header></header><h1 style="padding-top:200px">Bar</h1><script>addEventListener("scroll",()=>document.querySelector("header").remove(),{once:true})</script>' }), '/once': () => ({ body: once++ ? '<!doctype html><title>Just a moment...</title><h1>Checking your browser before accessing the site.</h1><script src="/cdn-cgi/challenge-platform/x.js"></script>' : '<!doctype html><title>Home</title><h1>Home</h1><p>Plain words</p>' }) } })
   })
   after(async () => { await closeRun(run, env); await server.close() })
   const e = (...a) => explore(a, env)
@@ -150,6 +150,16 @@ describe('a website run held to robots.txt', { skip: needsChrome }, () => {
       assert.equal(w.code, 1, w.out)
       assert.match(w.out, /BOT CHALLENGE/)
     } finally { await closeRun(c, env); await closeRun(d, env) }
+  })
+
+  test('A-09: a header that hides on scroll is in the first slice: it is taken before the scroll', async () => {
+    const c = join(tmp('dt-robots-'), 'run')
+    try {
+      assert.equal((await e('open', server.url + '/bar', c, '--site')).code, 0)
+      const s = await e('snap', c, 'home')
+      assert.equal(s.code, 0, s.err)
+      assert.match(m(['pick', join(c, 'snaps', '01-home', 'desktop-1.png'), '700,20']).out, /#ff0000/i)
+    } finally { await closeRun(c, env) }
   })
 
   test('W2: a challenge on the dark reload stops the snap and is recorded', async () => {
