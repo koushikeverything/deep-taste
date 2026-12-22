@@ -16,7 +16,7 @@
 //   only a local #id. No script, style, foreignObject, on* attribute, url() or external href survives.
 // R-01 (loop 3): each icon also gets `meaning` (lookup words from its symbol id, data-icon, <title>,
 // aria-label or control label; P5: [a-z] words only), `container` ({ fill, radius, box } of the tile it
-// sits in, or null) and `key` (set:name, else the meaning, else size:WxH). R-02: the result's `logo`
+// sits in, or null) and `drawn` (1.4.2: a simple figure read off its shapes) and `key` (set:name, else drawn, else the meaning, else size:WxH). R-02: the result's `logo`
 // is { kind: svg|img|css, slot: { box, color }, logoSvg? (sanitised as above), src? (a reference,
 // F-03: never fetched here) } or null.
 // Plain JS, no Node APIs. Loaded by lib/walk.mjs and passed to Runtime.evaluate as one expression.
@@ -82,8 +82,18 @@
     const a = el.closest('a[href]')
     if (a) { try { const u = new URL(a.getAttribute('href'), location.href); if (u.origin === location.origin && (u.pathname === '/' || u.pathname === '')) return true } catch {} }
     const named = [el.getAttribute('aria-label'), el.querySelector('title')?.textContent, a?.getAttribute('aria-label')].filter(Boolean).join(' ').toLowerCase()
-    if (site && site.length > 2 && named.includes(site)) return true
-    return !!el.closest('[class*="logo" i], [class*="brand" i], [id*="logo" i], [aria-label*="logo" i], [data-testid*="logo" i]')
+    if (site && site.length > 2 && named.includes(site) && named.length <= site.length + 12) return true // not "news about <site>"
+    // 1.4.2: the element that says logo or brand is the mark's own small box, and says so by name: a wrapper around
+    // the page, or a colour utility (text-brand-500), is no logo
+    const NAMED = /(?:^|[-_])(?:logo|brand|logotype|wordmark)(?:[-_]|$)/i
+    const UTILITY = /:|^(?:text|bg|border|fill|stroke|ring|from|via|to|shadow|outline|decoration|accent|caret|divide)-/
+    for (let e = el, i = 0; e && e !== document.body && i < 8; e = e.parentElement, i++) {
+      const b = e.getBoundingClientRect()
+      if (i && (b.width > 400 || b.height > 160)) return false
+      const parts = String(e.getAttribute('class') || '').split(/\s+/).flatMap((c) => (UTILITY.test(c) ? [] : [c.replace(/([a-z])([A-Z])/g, '$1-$2')]))
+      if ([...parts, e.id || '', e.getAttribute('data-testid') || ''].some((x) => NAMED.test(x)) || /\blogo\b/i.test(e.getAttribute('aria-label') || '')) return true
+    }
+    return false
   }
   const hiddenUp = (el) => {
     for (let e = el; e && e !== document.body; e = e.parentElement) {
@@ -270,16 +280,117 @@
     }
     return null
   }
+  /**
+   * 1.4.2 (A-09): what a simple icon draws, read off its shapes: a chevron, an arrow, a cross, a plus, a tick… or
+   * null. The words around an icon say what its control does ("quick add shoe", "previous"), often not what it shows.
+   * The shapes are painted on a canvas that is never put in the page, and held to each figure's centre lines.
+   */
+  const G = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const N = 72
+  /** the shapes of an <svg> (a <use> as its target), each with its transform inside the svg or symbol @param {Element} svg */
+  const partsOf = (svg) => {
+    const out = []
+    const add = (s, root, paint) => {
+      let m = new DOMMatrix()
+      for (let e = s; e && e !== root; e = e.parentElement) { const l = e.transform?.baseVal?.consolidate?.()?.matrix; if (l) m = new DOMMatrix([l.a, l.b, l.c, l.d, l.e, l.f]).multiply(m) }
+      const v = (k) => { try { return s[k].baseVal.value } catch { return 0 } }
+      const p = new Path2D(), tag = s.localName
+      if (tag === 'path') p.addPath(new Path2D(s.getAttribute('d') || ''))
+      else if (tag === 'line') { p.moveTo(v('x1'), v('y1')); p.lineTo(v('x2'), v('y2')) }
+      else if (tag === 'rect') p.rect(v('x'), v('y'), v('width'), v('height'))
+      else if (tag === 'circle') p.arc(v('cx'), v('cy'), v('r'), 0, 7)
+      else if (tag === 'ellipse') p.ellipse(v('cx'), v('cy'), v('rx'), v('ry'), 0, 0, 7)
+      else { const pts = [...(s.points || [])]; pts.forEach((q, i) => (i ? p.lineTo(q.x, q.y) : p.moveTo(q.x, q.y))); if (tag === 'polygon') p.closePath() }
+      const cs = getComputedStyle(s), o = paint ? getComputedStyle(paint) : cs
+      const has = (k) => s.getAttribute(k) !== null || s.style?.[k]
+      const fill = (has('fill') ? cs : o).fill, stroke = (has('stroke') ? cs : o).stroke
+      out.push({ p, m, fill: fill !== 'none' && colorOf(fill), stroke: stroke !== 'none' && colorOf(stroke), w: parseFloat((has('stroke-width') ? cs : o).strokeWidth) || 1, even: cs.fillRule === 'evenodd' })
+    }
+    for (const s of [...svg.querySelectorAll(SHAPE_SEL + ', use')].slice(0, 13)) {
+      if (s.closest('defs, clipPath, mask, symbol')) continue
+      if (s.localName !== 'use') { add(s, svg, null); continue }
+      const ref = s.getAttribute('href') || s.getAttribute('xlink:href') || ''
+      const target = /^#[\w:.-]+$/.test(ref) ? document.getElementById(ref.slice(1)) : null
+      if (!target) return []
+      for (const k of target.matches(SHAPE_SEL) ? [target] : [...target.querySelectorAll(SHAPE_SEL)].slice(0, 13)) add(k, target, s)
+    }
+    return out.length > 12 ? [] : out
+  }
+  /** @param {Element} svg @returns {string | null} */
+  const drawnShape = (svg) => {
+    if (!G) return null
+    try {
+      const parts = partsOf(svg)
+      if (!parts.length) return null
+      G.canvas.width = G.canvas.height = N
+      const paint = (/** @type {DOMMatrix} */ view) => {
+        G.setTransform(1, 0, 0, 1, 0, 0)
+        G.clearRect(0, 0, N, N)
+        for (const s of parts) {
+          G.setTransform(view.multiply(s.m))
+          if (s.fill) G.fill(s.p, s.even ? 'evenodd' : 'nonzero')
+          if (s.stroke) { G.lineWidth = s.w; G.stroke(s.p) }
+        }
+        const d = G.getImageData(0, 0, N, N).data, ink = []
+        for (let i = 0; i < N * N; i++) if (d[i * 4 + 3] > 127) ink.push([i % N, Math.floor(i / N)])
+        return ink
+      }
+      const boxOf = (ink) => { const xs = ink.map((p) => p[0]), ys = ink.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1] }
+      // find the ink in the viewBox, then paint again with the ink filling the canvas
+      const vb = /** @type {SVGSVGElement} */ (svg).viewBox?.baseVal, r0 = svg.getBoundingClientRect()
+      const [vx, vy, vw, vh] = vb && vb.width && vb.height ? [vb.x, vb.y, vb.width, vb.height] : [0, 0, r0.width, r0.height]
+      const k0 = N / Math.max(vw, vh)
+      let ink = paint(new DOMMatrix().scale(k0).translate(-vx, -vy))
+      if (ink.length < 12) return null
+      const [a, b, c, d] = boxOf(ink)
+      const k1 = (N - 8) / Math.max(c - a, d - b)
+      ink = paint(new DOMMatrix().translate(4, 4).scale(k1).translate(-a, -b).scale(k0).translate(-vx, -vy))
+      if (ink.length < 40) return null
+      const [L, T, R, B] = boxOf(ink), w = R - L, h = B - T
+      const lines = { 'chevron-right': [[0, 0, 1, 0.5], [1, 0.5, 0, 1]], 'chevron-left': [[1, 0, 0, 0.5], [0, 0.5, 1, 1]], 'chevron-down': [[0, 0, 0.5, 1], [0.5, 1, 1, 0]], 'chevron-up': [[0, 1, 0.5, 0], [0.5, 0, 1, 1]], x: [[0, 0, 1, 1], [1, 0, 0, 1]], plus: [[0.5, 0, 0.5, 1], [0, 0.5, 1, 0.5]], menu: [[0, 0, 1, 0], [0, 0.5, 1, 0.5], [0, 1, 1, 1]] }
+      /** @type {[string, number[][]][]} */
+      const figures = Object.entries(lines)
+      for (const k of [0.3, 0.36, 0.42]) figures.push(['check', [[0, 0.5, k, 1], [k, 1, 1, 0]]], ['check', [[0, 0.62, k, 1], [k, 1, 1, 0]]])
+      for (const k of [0.3, 0.4, 0.5, 0.6]) {
+        figures.push(['arrow-right', [[0, 0.5, 1, 0.5], [1 - k, 0, 1, 0.5], [1, 0.5, 1 - k, 1]]], ['arrow-left', [[0, 0.5, 1, 0.5], [k, 0, 0, 0.5], [0, 0.5, k, 1]]], ['arrow-down', [[0.5, 0, 0.5, 1], [0, 1 - k, 0.5, 1], [0.5, 1, 1, 1 - k]]], ['arrow-up', [[0.5, 0, 0.5, 1], [0, k, 0.5, 0], [0.5, 0, 1, k]]])
+      }
+      for (const k of [0, 0.15, 0.3, 0.45]) figures.push(['arrow-up-right', [[0, 1, 1, 0], [k, 0, 1, 0], [1, 0, 1, 1 - k]]], ['arrow-down-right', [[0, 0, 1, 1], [k, 1, 1, 1], [1, 1, 1, k]]])
+      if (h < w * 0.3) return ink.length > w * h * 0.85 ? 'minus' : null
+      if (w < h * 0.3) return null
+      const few = ink.filter((_, i) => i % Math.ceil(ink.length / 300) === 0)
+      const set = new Set(ink.map(([x, y]) => y * N + x))
+      let best = null, least = 0.055 * N // the largest mean slack that still counts
+      for (const [name, segs] of figures) {
+        // the centre lines sit half a stroke inside the ink's box; the stroke is the ink's area over their length
+        let t = 0, at = segs
+        for (let i = 0; i < 3; i++) {
+          at = segs.map(([x1, y1, x2, y2]) => [L + t / 2 + x1 * (w - t), T + t / 2 + y1 * (h - t), L + t / 2 + x2 * (w - t), T + t / 2 + y2 * (h - t)])
+          t = ink.length / at.reduce((s, [x1, y1, x2, y2]) => s + Math.hypot(x2 - x1, y2 - y1), 0)
+        }
+        if (t > N * 0.19) continue // too heavy to be a line: a solid shape
+        const far = ([x, y]) => Math.min(...at.map(([x1, y1, x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, u = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - x1 - u * dx, y - y1 - u * dy) }))
+        let miss = 0, all = 0
+        for (const [x1, y1, x2, y2] of at) for (let i = 0; i <= 24; i++) { all++; if (!set.has(Math.floor(y1 + ((y2 - y1) * i) / 24) * N + Math.floor(x1 + ((x2 - x1) * i) / 24))) miss++ }
+        if (miss / all > 0.06) continue
+        const off = few.map((p) => Math.max(0, far([p[0] + 0.5, p[1] + 0.5]) - t / 2)).sort((x, y) => x - y)
+        const slack = off[Math.floor(off.length * 0.97)]
+        if (slack < least) { least = slack; best = name }
+      }
+      return best
+    } catch {
+      return null
+    }
+  }
   /** R-01: set:name, else the meaning, else the size. @param {{ set: string | null, name: string | null }} id @param {string | null} meaning @param {DOMRect} r */
-  const keyOf = (id, meaning, r) => (id.set && id.set !== 'ambiguous' && id.name ? `${id.set}:${id.name}` : meaning || `size:${Math.round(r.width)}x${Math.round(r.height)}`)
-  const extra = (el, id, r) => {
+  const keyOf = (id, meaning, r, drawn = null) => (id.set && id.set !== 'ambiguous' && id.name ? `${id.set}:${id.name}` : drawn || meaning || `size:${Math.round(r.width)}x${Math.round(r.height)}`)
+  const extra = (el, id, r, drawn = null) => {
     const meaning = meaningOf(el, id)
-    return { meaning, container: containerOf(el, r), key: keyOf(id, meaning, r) }
+    return { meaning, ...(drawn ? { drawn } : {}), container: containerOf(el, r), key: keyOf(id, meaning, r, drawn) }
   }
 
   const icons = []
   const svgs = []
-  const seen = new Map()
+  const seen = new Map(), shapes = new Map()
   /** @type {any} R-02: the logo's slot, its sanitised markup when inline SVG, else its src as a reference (F-03) */
   let logoFound = null
   const SHAPES = 'path, circle, rect, line, polyline, polygon, ellipse, use'
@@ -327,7 +438,7 @@
       ...id, vendorable, ...(logo ? { logo: true } : {}),
       style: `${Math.round(Math.max(r.width, r.height))}px ${paint}${stroked ? ' ' + stroke : ''} ${color}`,
       svg: ref ?? null,
-      ...extra(svg, id, r),
+      ...extra(svg, id, r, logo ? null : (shapes.has(markup) ? shapes : shapes.set(markup, shapes.size < 80 ? drawnShape(svg) : null)).get(markup)),
     })
   }
   // F-03: a logo drawn by an <img> or a CSS background: the slot, and its src as a reference only.

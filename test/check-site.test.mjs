@@ -202,3 +202,14 @@ describe('R-12: siteWidthChecks on measures (no browser)', () => {
     assert.equal(loadSite(join(r, 'app-digest.json')), null) // R-14
   })
 })
+
+test('A-09: a section is held to one measured section of its type, not to a median of unlike pages', () => {
+  const run = tmp('dt-rows-')
+  const rows = [{ widths: { 768: 736, 1440: 1200 }, count: 2, pages: ['home'] }, { widths: { 768: 768, 1440: 1440 }, count: 1, pages: ['work'] }]
+  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ site: { widths: [768, 1440], sections: [{ type: 'logos', count: 3, pages: 2, theme: { light: 3 }, contentWidth: 1200, contentWidths: { 768: 736, 1440: 1200 }, widthRows: rows }], pageTypes: [], fluid: {} } }))
+  const site = loadSite(join(run, 'app-digest.json'))
+  const draw = (a, b) => siteWidthChecks([[768, a], [1440, b]].map(([width, contentWidth]) => ({ width, pieces: [{ id: 'p', sections: [{ type: 'logos', contentWidth, marked: true, theme: 'light' }], roles: [], pages: [] }] })), site).problems
+  assert.deepEqual(draw(736, 1200), [])
+  assert.deepEqual(draw(768, 1440), [])
+  assert.match(draw(736, 1440)[0], /measured/) // a mix of two sections is a page the site does not have
+})

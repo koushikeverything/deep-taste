@@ -847,7 +847,8 @@
   // navigation and the footer (landmark tags or roles), once each, without fragments. Text is capped at 60.
   function siteLinks() {
     const out = new Map()
-    const zones = 'header, nav, footer, [role=banner], [role=navigation], [role=contentinfo]'
+    // 1.4.2: a menu drawn as a dialog or a plain block outside the header counts too, open or closed
+    const zones = 'header, nav, footer, [role=banner], [role=navigation], [role=contentinfo], [role=menu], [role=menubar], dialog, [role=dialog], [id*="menu" i], [class*="menu" i], [class*="navbar" i]'
     for (const a of document.querySelectorAll('a[href]')) {
       const z = a.closest(zones)
       if (!z) continue

@@ -27,6 +27,7 @@ import { shellPlaces } from './shellplace.mjs'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATA_NOTE, clean, cssShow, kind, quote } from './digest-format.mjs'
+import { DRAWN } from './glyphs.mjs'
 import { isSiteRun, siteMarkdown, siteOf } from './site-digest.mjs'
 
 export { siteOf }
@@ -188,7 +189,7 @@ function recurringOf(snaps) {
     for (const i of list) {
       if (!i || typeof i !== 'object' || i.logo) continue
       const key = iconKey(i)
-      const r = rows.get(key) ?? { key, set: null, name: null, meaning: null, on: new Set(), count: 0, styles: new Map(), shape: new Map(), containers: new Map(), contexts: new Map(), vendorable: false, copy: null, copyVendorable: false }
+      const r = rows.get(key) ?? { key, set: null, name: null, meaning: null, drawn: null, on: new Set(), count: 0, styles: new Map(), shape: new Map(), containers: new Map(), contexts: new Map(), vendorable: false, copy: null, copyVendorable: false }
       r.count++
       r.on.add(s.dir)
       const style = clean(i.style, 80)
@@ -206,6 +207,7 @@ function recurringOf(snaps) {
       r.set ??= typeof i.set === 'string' ? clean(i.set, 40) : null
       r.name ??= iconName(i.name) // check S-P2-2: [a-z0-9-]{1,60} or nothing
       r.meaning ??= typeof i.meaning === 'string' && MEANING.test(i.meaning) ? i.meaning : null // P5: lookup words only
+      r.drawn ??= DRAWN.has(i.drawn) ? i.drawn : null // 1.4.2: the figure its shapes draw
       r.vendorable ||= i.vendorable === true
       const svgs = Array.isArray(s.iconsJson.svgs) ? s.iconsJson.svgs : []
       if (Number.isInteger(i.svg) && i.svg >= 0 && i.svg < svgs.length && (!r.copy || (i.vendorable && !r.copyVendorable))) { r.copy = { snap: s.dir, svg: i.svg }; r.copyVendorable = i.vendorable === true }
@@ -220,7 +222,7 @@ function recurringOf(snaps) {
       const style = commonest(r.styles)
       const c = commonest(r.containers)
       const contexts = Object.fromEntries([...r.contexts].sort((a, b) => [...b[1].values()].reduce((x, y) => x + y, 0) - [...a[1].values()].reduce((x, y) => x + y, 0)).slice(0, 8).map(([k, m]) => [k, commonest(m)]))
-      return { key: r.key, set: r.set, name: r.name, meaning: r.meaning, screens: r.on.size, count: r.count, style, ...r.shape.get(style), contexts, container: c ? JSON.parse(c) : null, vendorable: r.vendorable, snap: r.copy?.snap ?? null, svg: r.copy?.svg ?? null }
+      return { key: r.key, set: r.set, name: r.name, meaning: r.meaning, drawn: r.drawn, screens: r.on.size, count: r.count, style, ...r.shape.get(style), contexts, container: c ? JSON.parse(c) : null, vendorable: r.vendorable, snap: r.copy?.snap ?? null, svg: r.copy?.svg ?? null }
     })
 }
 

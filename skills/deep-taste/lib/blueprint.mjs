@@ -24,7 +24,7 @@ const HEX = /^#[0-9a-f]{6}( @\d{1,3}%)?$/i
 const hex = (/** @type {unknown} */ c) => (HEX.test(String(c ?? '')) ? String(c) : null)
 
 // closed lists: a page can name its own elements (<acme-price>) and patch what it reports, so no word of its choosing is printed
-const KINDS = ['text', 'pill', 'button', 'card', 'media'], CASES = ['none', 'uppercase', 'lowercase', 'capitalize'], LINES = ['none', 'underline', 'line-through', 'overline']
+const KINDS = ['text', 'pill', 'button', 'card', 'media', 'rule', 'frame', 'icon'], CASES = ['none', 'uppercase', 'lowercase', 'capitalize'], LINES = ['none', 'underline', 'line-through', 'overline']
 const ALIGNS = ['start', 'left', 'center', 'right', 'end', 'justify']
 const TAGS = 'h1 h2 h3 h4 h5 h6 p a span div li label button strong em b i small sup sub time code pre blockquote cite q dt dd td th figcaption summary legend address mark img picture video canvas svg iframe object embed'.split(' ')
 const one = (/** @type {string[]} */ list, /** @type {unknown} */ v, /** @type {string} */ none) => (list.includes(String(v)) ? String(v) : none)
@@ -37,11 +37,12 @@ function itemOf(o) {
   return { kind: one(KINDS, o.kind, 'text'), tag: one(TAGS, o.tag, ''), box: o.box, n: num(o.n) ?? 1, size: num(o.size), lineHeight: num(o.lineHeight), weight: num(o.weight), tracking: num(o.tracking) ?? 0, colour: hex(o.colour), align: one(ALIGNS, o.align, ''), transform: one(CASES, o.transform, 'none'), line: one(LINES, o.line, 'none'), fill: hex(o.fill), border, radius: num(o.radius), columns: num(o.columns), gap: num(o.gap), step: num(o.step), font: /^[\w][\w-]*( [\w-]+){0,4}$/.test(String(o.font ?? '')) ? String(o.font) : null }
 }
 
-/** @typedef {{ type: string, at: number, before: number, height: number, repeat: number, surface: string | null, theme: string, contentWidth: number | null, grid: { columns: number, gap: number | null } | null, items: { key: string, item: Item }[] }} BpSection */
+/** @typedef {{ type: string, at: number, before: number, height: number, repeat: number, surface: string | null, cover: string | null, theme: string, contentWidth: number | null, grid: { columns: number, gap: number | null } | null, items: { key: string, item: Item }[] }} BpSection */
 /** @typedef {{ type: string, snap: string, header: { height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] } | null, desktop: BpSection[], phone: BpSection[] }} BpPage */
 
 /**
- * The pages of a run, one per page type (the first snapped sample), with keyed items.
+ * The pages of a run with keyed items: the first snapped sample of each page type, then (1.4.2) every other one
+ * whose sections run in another order, as <type>-2, <type>-3 (three unlike pages can all be typed "other").
  * @param {string} run @returns {BpPage[]}
  */
 export function blueprintPages(run) {
@@ -50,12 +51,19 @@ export function blueprintPages(run) {
   /** @type {BpPage[]} */
   const out = []
   const root = join(run, 'snaps')
+  /** @type {Map<string, string[]>} */
+  const seen = new Map()
   const have = new Set(existsSync(root) ? readdirSync(root) : [])
   for (const p of site.pageTypes ?? []) {
-    const type = /^[a-z0-9][a-z0-9-]{0,39}$/.test(String(p.type)) ? String(p.type) : 'other'
-    if (!p.snap || !have.has(p.snap) || out.some((x) => x.type === type)) continue
+    const kind = /^[a-z0-9][a-z0-9-]{0,39}$/.test(String(p.type)) ? String(p.type) : 'other'
+    if (!p.snap || !have.has(p.snap) || out.length >= 16) continue
     const sw = scrub(read(join(root, p.snap, 'sweep.json'))?.at ?? null, { depth: 10, items: 200 })
     if (!Array.isArray(sw)) continue
+    const order = (sw.find((/** @type {any} */ a) => a?.width === RICH)?.sections ?? []).map((/** @type {any} */ s) => s?.type).join('|')
+    const alikes = seen.get(kind) ?? []
+    if (alikes.includes(order)) continue
+    seen.set(kind, [...alikes, order])
+    const type = alikes.length ? `${kind}-${alikes.length + 1}` : kind
     const at = (/** @type {number} */ w) => sw.find((/** @type {any} */ a) => a?.width === w && Array.isArray(a.sections))
     const sectionsAt = (/** @type {number} */ w, /** @type {string} */ mark) => {
       const a = at(w)
@@ -70,7 +78,7 @@ export function blueprintPages(run) {
         const alike = (/** @type {Item} */ a, /** @type {Item} */ b) => a.kind === b.kind && a.size === b.size && a.weight === b.weight && a.colour === b.colour && a.fill === b.fill && a.border?.colour === b.border?.colour && (Math.abs(a.box[0] - b.box[0]) <= 6 || /^(right|center|end)$/.test(a.align))
         if (last && last.type === s.type && Math.abs(last.height - height) <= 4 && before <= 1 && last.surface === hex(s.surface) && items.length === last.items.length && items.every((/** @type {Item} */ x, /** @type {number} */ k) => alike(last.items[k].item, x))) { last.repeat++; return }
         list.push({
-          type: one([...SECTION_TYPES], s.type, 'other'), at: i + 1, before, height, repeat: 1, surface: hex(s.surface), theme: s.theme === 'dark' ? 'dark' : 'light', contentWidth: num(s.contentWidth),
+          type: one([...SECTION_TYPES], s.type, 'other'), at: i + 1, before, height, repeat: 1, surface: hex(s.surface), cover: s.background?.image === true ? 'a picture' : one(['video', 'canvas', 'svg'], s.background?.media, '') || (one(['mesh', 'radial', 'conic', 'linear'], s.background?.gradient, '') && 'a gradient') || null, theme: s.theme === 'dark' ? 'dark' : 'light', contentWidth: num(s.contentWidth),
           grid: s.grid && num(s.grid.columns) ? { columns: s.grid.columns, gap: num(s.grid.gap?.[1]) } : null,
           items: items.map((/** @type {Item} */ item, /** @type {number} */ k) => ({ key: `${type}${mark}.${i + 1}.${k + 1}`, item })),
         })
@@ -99,6 +107,8 @@ function line(key, i, fonts) {
   if (i.line !== 'none') bits.push(i.line)
   if (i.align === 'center' || i.align === 'right' || i.align === 'end') bits.push(i.align)
   if (i.kind === 'button' || i.kind === 'pill' || i.kind === 'card') bits.push(i.fill ? `fill ${i.fill}` : 'no fill', i.border ? `border ${i.border.w}px ${i.border.colour}${i.border.all ? '' : ' (rule, not all sides)'}` : 'no border')
+  if (i.kind === 'rule' || i.kind === 'frame' || i.kind === 'icon') bits.push(i.fill ?? 'colour not read')
+  if (i.kind === 'frame' && i.border) bits.push(`${i.border.w}px line on all four sides`)
   if (i.radius) bits.push(i.radius >= 999 ? 'fully round' : `radius ${i.radius}`)
   if (i.kind === 'card' && i.columns) bits.push(`${i.columns} in a row${i.gap !== null ? `, ${i.gap}px apart` : ''}`)
   return `- \`${key}\` ${i.kind}${i.tag && i.kind !== 'card' ? ` ${i.tag}` : ''}${i.n > 1 ? ` ×${i.n}${i.step ? ` every ${i.step}` : ''}` : ''}: ${bits.join(' · ')}`
@@ -117,6 +127,8 @@ export function blueprintMarkdown(pages, origin) {
     '- **x** is from the page\'s left edge, **y** from the section\'s top. Items that share an x share a column line: put new content on the same lines.',
     `- Desktop is ${RICH} wide, phone ${PHONE_W}. Sizes on the phone are measured, not scaled.`,
     '- ×n: how many items have that look; the box is the first one\'s, and "every N" the step down to the next. A text\'s x and width are its words\' own, not its column\'s. No fill, or no border, means exactly that.',
+    '- **rule** is a dividing line, **frame** a line drawn over a box\'s edge, **icon** a small drawn sign: draw them, a page without its lines reads as another site.',
+    '- `other-2`, `other-3`: further pages whose type the address does not tell; each has a layout of its own.',
     '- For a page the site does not have, take the nearest section here, and keep its space above, column lines, sizes, fills and borders.',
   ]
   const uses = new Map()
@@ -125,12 +137,13 @@ export function blueprintMarkdown(pages, origin) {
   if (fonts.length) out.push(`- Fonts, as the site names them (use the canvas's Fonts piece and Swaps for the file to load): ${fonts.map((f, i) => `F${i + 1} ${quote(f, 40)}`).join(' · ')}`)
   const list = (/** @type {BpSection[]} */ secs) => {
     secs.forEach((s, i) => {
-      out.push('', `**${s.at}${s.repeat > 1 ? `–${s.at + s.repeat - 1}` : ''}. ${s.type}${s.repeat > 1 ? ` ×${s.repeat} alike` : ''}** · space above ${s.before}${!i && s.before > 200 ? ' (a drawn scene or a picture outside the sections fills it: see the shot)' : ''} · height ${s.height} · ${s.theme}${s.surface ? ` ground ${s.surface}` : ''}${s.contentWidth ? ` · content ${s.contentWidth} wide` : ''}${s.grid ? ` · ${s.grid.columns} columns${s.grid.gap !== null && s.grid.gap >= 0 ? `, gap ${s.grid.gap}` : ''}` : ''}`)
+      out.push('', `**${s.at}${s.repeat > 1 ? `–${s.at + s.repeat - 1}` : ''}. ${s.type}${s.repeat > 1 ? ` ×${s.repeat} alike` : ''}** · space above ${s.before}${!i && s.before > 200 ? ' (a drawn scene or a picture outside the sections fills it: see the shot)' : ''} · height ${s.height} · ${s.theme}${s.cover ? ` · ${s.cover} covers the ground: read its colour from the shot${s.surface ? `; ${s.surface} is beneath` : ''}` : s.surface ? ` ground ${s.surface}` : ''}${s.contentWidth ? ` · content ${s.contentWidth} wide` : ''}${s.grid ? ` · ${s.grid.columns} columns${s.grid.gap !== null && s.grid.gap >= 0 ? `, gap ${s.grid.gap}` : ''}` : ''}`)
       out.push(...s.items.map((x) => line(x.key, x.item, fonts)))
     })
   }
   for (const p of pages) {
-    out.push('', `## ${p.type} · desktop ${RICH}`)
+    const no = p.snap.match(/^0*(\d{1,3})-/)?.[1]
+    out.push('', `## ${p.type} · desktop ${RICH}${no ? ` (snap ${no} of the walk)` : ''}`)
     if (p.header) out.push('', `**Header** · ${p.header.height} tall${p.header.surface ? ` · on ${p.header.surface}${p.header.transparent ? ' (no fill of its own)' : ''}` : ''}`, ...p.header.items.map((x) => line(x.key, x.item, fonts)))
     list(p.desktop)
     if (p.phone.length) { out.push('', `## ${p.type} · phone ${PHONE_W}`); list(p.phone) }

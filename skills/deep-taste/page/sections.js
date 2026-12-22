@@ -629,8 +629,73 @@
       }
       put([item.kind, hd, item.font, size, item.weight, item.colour, item.transform, line, item.fill, item.border?.colour, shell ? 0 : Math.round((q.left + SX) / 200)].join('|'), item, size * size * Math.min(60, t.length))
     }
-    // the 18 that weigh most, in reading order
-    return [...found.values()].sort((a, b) => b.area - a.area).slice(0, 18).map((f) => f.item).sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
+    // 1.4.2 (A-09): the lines and frames between things, and the small icons: a band's rows read by its hairlines.
+    // They are kept apart from the 18 below, so neither pushes the other out
+    const fine = new Map()
+    const mark = (kind, q, colour, w) => {
+      if (!colour || q.right + SX <= 0 || q.left + SX >= W || q.bottom < r.top - 1 || q.top > r.bottom + 1) return
+      const key = [kind, colour, w, Math.round(q.width / 8), Math.round(q.height / 8)].join('|'), box = at(q), f = fine.get(key)
+      if (!f) return fine.set(key, { item: { kind, tag: '', box, n: 1, fill: colour, ...(kind === 'frame' ? { border: { w, colour, all: true } } : {}) }, area: Math.max(q.width, q.height) })
+      if (Math.abs(f.item.box[0] - box[0]) < 3 && Math.abs(f.item.box[1] - box[1]) < 3) return // one line, drawn by two neighbours
+      f.item.n++
+      f.area += Math.max(q.width, q.height)
+      const d = box[1] - f.item.box[1]
+      if (!f.item.step && d > 4 && Math.abs(box[0] - f.item.box[0]) < 8) f.item.step = d
+    }
+    const box4 = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height })
+    const thin = (q) => (q.height <= 3 && q.height > 0 && q.width >= 40) || (q.width <= 3 && q.width > 0 && q.height >= 24)
+    /** the sides of a box that carry a border, when not all four do (a full border is the item's own) */
+    const sides = (q, s, o, whole) => {
+      const e = edge(s, o)
+      if (!e) return
+      if (e.all) { if (whole && q.width >= 40 && q.height >= 24) mark('frame', q, e.colour, e.w); return }
+      for (const k of ['Top', 'Right', 'Bottom', 'Left']) {
+        const w = px(s['border' + k + 'Width']), c = w > 0 && w <= 3 && s['border' + k + 'Style'] !== 'none' ? hexA(s['border' + k + 'Color'], o) : null
+        if (!c) continue
+        const b = k === 'Top' ? box4(q.left, q.top, q.width, w) : k === 'Bottom' ? box4(q.left, q.bottom - w, q.width, w) : k === 'Left' ? box4(q.left, q.top, w, q.height) : box4(q.right - w, q.top, w, q.height)
+        if (thin(b)) mark('rule', b, c, w)
+      }
+    }
+    let looked = 0
+    for (const d of els.flatMap((e) => [e, ...desc(e)])) {
+      if (SKIP.test(d.tagName) || ++looked > 1500) continue
+      const inSvg = d.parentElement?.closest('svg')
+      if (inSvg) {
+        // a hairline drawn as SVG
+        if (!/^(line|path|rect)$/i.test(d.tagName)) continue
+        const q = d.getBoundingClientRect(), s = cs(d)
+        const lineish = (q.height <= 3 && q.width >= 40) || (q.width <= 3 && q.height >= 24)
+        const c = lineish && +seenAt(d) > 0.02 ? hexA(s.stroke !== 'none' ? s.stroke : s.fill, seenAt(d)) : null
+        if (c) mark('rule', box4(q.left, q.top, Math.max(1, q.width), Math.max(1, q.height)), c, Math.round(Math.min(q.width, q.height)) || 1)
+        continue
+      }
+      const s = cs(d)
+      if (s.display === 'none' || s.visibility === 'hidden') continue
+      const q = rect(d), o = seenAt(d)
+      if (o < 0.02 || q.width <= 0) continue
+      if (d.tagName.toLowerCase() === 'svg') {
+        if (q.width >= 8 && q.height >= 8 && q.width < 40 && q.height < 40 && !(cards.length >= 2 && cards.slice(1).some((c) => c.contains(d)))) {
+          const g = d.querySelector('path, line, circle, rect, polyline, polygon, ellipse, use'), gs = g ? cs(g) : s
+          mark('icon', q, hexA(gs.fill !== 'none' ? gs.fill : gs.stroke, o) || hexA(s.color, o), 0)
+        }
+        continue
+      }
+      if (thin(q)) mark('rule', q, hexA(s.backgroundColor, o) || (edge(s, o) || {}).colour || null, Math.round(Math.min(q.width, q.height)))
+      else if (px(s.borderTopLeftRadius) < 4) sides(q, s, o, false)
+      for (const p of ['::before', '::after']) {
+        const z = cs(d, p)
+        if (z.content === 'none' || z.content === 'normal' || z.display === 'none' || z.position !== 'absolute' || s.position === 'static') continue
+        const po = o * +z.opacity, w = parseFloat(z.width), h = parseFloat(z.height), left = parseFloat(z.left), top = parseFloat(z.top)
+        if (po < 0.02 || ![w, h, left, top].every(Number.isFinite)) continue
+        const bw = z.boxSizing === 'border-box' ? [0, 0] : [px(z.borderLeftWidth) + px(z.borderRightWidth) + px(z.paddingLeft) + px(z.paddingRight), px(z.borderTopWidth) + px(z.borderBottomWidth) + px(z.paddingTop) + px(z.paddingBottom)]
+        const b = box4(q.left + px(s.borderLeftWidth) + left, q.top + px(s.borderTopWidth) + top, w + bw[0], h + bw[1])
+        if (thin(b)) mark('rule', b, hexA(z.backgroundColor, po) || (edge(z, po) || {}).colour || null, Math.round(Math.min(b.width, b.height)))
+        else sides(b, z, po, true)
+      }
+    }
+    const few = (kind, n) => [...fine.values()].filter((f) => f.item.kind === kind).sort((a, b) => b.area - a.area).slice(0, n)
+    // the 18 that weigh most, in reading order, with the lines, frames and icons among them
+    return [...[...found.values()].sort((a, b) => b.area - a.area).slice(0, 18), ...few('rule', 8), ...few('frame', 3), ...few('icon', 5)].map((f) => f.item).sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
   }
   const sections = []
   groups.forEach((els, i) => {

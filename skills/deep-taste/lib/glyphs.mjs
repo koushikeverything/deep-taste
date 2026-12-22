@@ -216,8 +216,16 @@ export function cleanSvg(markup, opts = {}) {
 /** P5: page text as lookup words: lowercase [a-z]{2,20}, at most 4, nothing else. @param {unknown} s */
 export const lookupWords = (s) => [...new Set(String(s ?? '').toLowerCase().split(/[^a-z]+/).filter((w) => /^[a-z]{2,20}$/.test(w)))].slice(0, 4)
 
+/** 1.4.2: the figures page/icons.js reads off an icon's shapes, each the Lucide name of the same figure. */
+export const DRAWN = new Set(['chevron-right', 'chevron-left', 'chevron-down', 'chevron-up', 'arrow-right', 'arrow-left', 'arrow-down', 'arrow-up', 'arrow-up-right', 'arrow-down-right', 'x', 'plus', 'minus', 'check', 'menu'])
+// 1.4.2 (A-09): a company's mark has no stand-in: a near word ("tube" for YouTube) or a fruit would be wrong
+const BRANDS = new Set('youtube tiktok facebook instagram twitter linkedin pinterest snapchat whatsapp telegram discord reddit threads bluesky mastodon tumblr medium vimeo twitch dribbble behance github gitlab bitbucket slack figma notion spotify soundcloud apple google microsoft amazon android paypal stripe visa mastercard amex klarna messenger wechat weibo'.split(' '))
+const isBrand = (/** @type {string[]} */ w) => w.some((x) => BRANDS.has(x)) || w.some((x, i) => BRANDS.has(x + (w[i + 1] ?? '')))
+// what a control's word is usually drawn as, where Lucide has no icon of that name
+const DRAWN_AS = /** @type {Record<string, string>} */ ({ close: 'x', dismiss: 'x', add: 'plus', previous: 'chevron-left', prev: 'chevron-left', next: 'chevron-right', cart: 'shopping-cart', basket: 'shopping-basket', login: 'log-in', signin: 'log-in', logout: 'log-out', signout: 'log-out', saved: 'bookmark', newsletter: 'mail', email: 'mail', account: 'user', profile: 'user', comment: 'message-circle', settings: 'settings', page: 'file', document: 'file-text', smartphone: 'smartphone' })
+
 // words that say what a control does, not what its icon shows: left out of the match when others remain
-const FILLER = new Set(['open', 'show', 'hide', 'toggle', 'view', 'go', 'see', 'the', 'to', 'of', 'and', 'for', 'your', 'my', 'button', 'link', 'click', 'navigate'])
+const FILLER = new Set(['open', 'show', 'hide', 'toggle', 'view', 'go', 'see', 'the', 'to', 'of', 'and', 'for', 'your', 'my', 'button', 'link', 'click', 'navigate', 'all', 'about', 'what', 'where', 'are', 'is', 'in', 'on', 'with', 'from', 'keyboard', 'shortcut', 'quick'])
 /** a word and its singular ("goals" → goal, "entries" → entry) @param {string} w */
 const forms = (w) => [w, ...(/ies$/.test(w) ? [w.slice(0, -3) + 'y'] : /[^s]s$/.test(w) ? [w.slice(0, -1)] : [])]
 
@@ -232,9 +240,13 @@ export function matchLucide(words, tags) {
   let w = words.filter((x) => /^[a-z]{2,20}$/.test(x))
   if (w.some((x) => !FILLER.has(x))) w = w.filter((x) => !FILLER.has(x))
   if (!w.length || !tags || typeof tags !== 'object') return null
+  if (isBrand(words)) return null
   const has = (n) => Object.hasOwn(tags, n) && /^[a-z0-9-]{1,60}$/.test(n)
   for (const last of forms(w[w.length - 1])) if (has([...w.slice(0, -1), last].join('-'))) return [...w.slice(0, -1), last].join('-')
-  for (const x of [...w].reverse()) for (const f of forms(x)) if (has(f)) return f
+  if (w.length > 1 && w[0] === 'save' && has('bookmark')) return 'bookmark' // "save article": kept for later, not a disk
+  for (const x of w) if (Object.hasOwn(DRAWN_AS, x) && has(DRAWN_AS[x])) return DRAWN_AS[x]
+  // one word of a long label says too little to choose by
+  if (w.length <= 2) for (const x of [...w].reverse()) for (const f of forms(x)) if (has(f)) return f
   let best = null, score = 0, pos = Infinity
   for (const [name, list] of Object.entries(tags)) {
     if (!/^[a-z0-9-]{1,60}$/.test(name)) continue
@@ -249,7 +261,7 @@ export function matchLucide(words, tags) {
     if (!sc) continue
     if (sc > score || (sc === score && (ps < pos || (ps === pos && best && (name.length < best.length || (name.length === best.length && name < best)))))) { best = name; score = sc; pos = ps }
   }
-  return best
+  return score * 2 >= w.length ? best : null
 }
 
 /**
@@ -415,15 +427,16 @@ export async function glyphs(target, opts = {}) {
     }
     // 3. a Lucide stand-in by meaning words (or the name's words)
     const words = lookupWords(typeof r.meaning === 'string' && r.meaning ? r.meaning : name ? name.replace(/[-_]/g, ' ') : '')
-    if (!got.svg && words.length && !offline) {
+    const drawn = DRAWN.has(r.drawn) ? String(r.drawn) : null // 1.4.2: the figure itself, before any word about it
+    if (!got.svg && (drawn || words.length) && !offline) {
       const tags = await lucide()
-      const pick = tags ? matchLucide(words, tags) : null
+      const pick = tags ? (drawn && Object.hasOwn(tags, drawn) ? drawn : matchLucide(words, tags)) : null
       const buf = pick ? await fetchPkg('lucide', `icons/${pick}.svg`, `lucide-${VERSIONS.lucide}-${pick}.svg`) : null
       const svg = buf ? cleanSvg(buf.toString('utf8'), { current: true, width: size[0], height: size[1] }) : null
-      if (pick && svg) got = { svg, source: 'lucide', licence: 'ISC', standInFor: set === 'lucide' && name === pick ? null : set && name ? `${set}:${name}` : words.join(' '), glyph: pick }
+      if (pick && svg) got = { svg, source: 'lucide', licence: 'ISC', standInFor: set === 'lucide' && name === pick ? null : set && name ? `${set}:${name}` : drawn ? `a drawn ${drawn}` : words.join(' '), glyph: pick }
     }
     // what it would have been with the sets reachable (F-02 counts these when offline)
-    const want = set === 'octicons' && name ? 'octicons' : words.length ? 'lucide' : null
+    const want = set === 'octicons' && name ? 'octicons' : drawn || words.length ? 'lucide' : null
     resolved.push({ r, key, size, set, got, want })
   }
   // F-02: offline or refused: every stand-in is none, so the canvas never mixes fetched and missing glyphs silently

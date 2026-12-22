@@ -254,7 +254,7 @@ test('P3 / P5: a hostile key, meaning or snap from the digest cannot leave the i
   server.routes = routes()
   server.hits.length = 0
   const f = fixture({ recurring: [
-    row({ key: '../../../evil', meaning: '../../etc/passwd bell', screens: 2 }),
+    row({ key: '../../../evil', meaning: '../../passwd bell', screens: 2 }),
     row({ key: 'octicons:x', set: 'octicons', name: '../../x', vendorable: true, snap: '../../..', svg: 0 }),
   ] })
   const r = await icons(f.taste, f.run)

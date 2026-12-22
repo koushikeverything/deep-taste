@@ -158,13 +158,23 @@ export function siteWidthChecks(passes, site, redrawn = new Map()) {
   const off = new Map()
   const note = (/** @type {string} */ key, /** @type {string} */ what) => off.set(key, [...(off.get(key) ?? []), what])
   const unknown = new Set(), themed = new Set()
+  /** @type {Map<string, any>} */
+  const rowOf = new Map()
   for (const p of passes) {
     const w = p.width
     for (const it of p.pieces) {
-      for (const sec of it.sections) {
+      for (const [at, sec] of it.sections.entries()) {
         const t = types.get(sec.type)
         if (!t) { unknown.add(`${it.id}: unknown data-section "${sec.type}": use one of the digest's section types (${list(site.sections.map((x) => x.type))}).`); continue }
-        const want = t.contentWidths[w] ?? (w === 1440 ? t.contentWidth : null)
+        // 1.4.2: held to one measured section of the type, the one it comes nearest to over all the widths
+        const key0 = `${it.id}|${at}|${sec.type}`
+        if (!rowOf.has(key0)) {
+          const drawn = passes.map((q) => [q.width, q.pieces.find((x) => x.id === it.id)?.sections[at]?.contentWidth])
+          const miss = (/** @type {Record<string, number>} */ r) => drawn.filter(([v, c]) => c !== undefined && r[/** @type {number} */ (v)] !== undefined && Math.abs(/** @type {number} */ (c) - r[/** @type {number} */ (v)]) > 2).length
+          rowOf.set(key0, (t.widthRows ?? []).reduce((/** @type {any} */ a, r) => (!a || miss(r) < miss(a) ? r : a), null))
+        }
+        const row = rowOf.get(key0)
+        const want = row ? row[w] : t.contentWidths[w] ?? (w === 1440 ? t.contentWidth : null)
         if (want !== null && want !== undefined && Math.abs(sec.contentWidth - want) > 2) note(`${it.id}|section|${sec.type}|${sec.marked}`, `${sec.contentWidth} at ${w}, measured ${want}`)
         const tally = Object.entries(t.theme).sort((a, b) => b[1] - a[1])
         const main = tally.length && (tally.length === 1 || tally[0][1] > tally[1][1]) ? tally[0][0] : null

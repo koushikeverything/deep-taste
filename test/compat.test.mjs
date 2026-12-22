@@ -63,7 +63,7 @@ test('R-06: frontmatter is portable-tier only, and name equals the folder', () =
   assert.ok(desc.length <= 1024, String(desc.length))
 })
 
-test("A-13: the description is the design doc's verbatim, version 1.4.1, and every reference link resolves inside the folder", () => {
+test("A-13: the description is the design doc's verbatim, version 1.4.2, and every reference link resolves inside the folder", () => {
   const fm = skillMd.match(/^---\n([\s\S]*?)\n---/)[1]
   const line = fm.match(/^description: '[\s\S]*?'$/m)[0]
   // A-13: triggering is designed, not edited in build. The design doc lives only in the private
