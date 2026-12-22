@@ -1,6 +1,6 @@
 # Resume here: deep-taste
 
-**Last updated:** 2026-12-23, 1.4.2 is an open PR (#6), waiting for the user's merge. This note is private: `docs/` never goes to GitHub.
+**Last updated:** 2026-12-23, 1.4.2 merged (PR #6); the A-09 bench is being rerun on it. This note is private: `docs/` never goes to GitHub.
 
 ## How to pick up
 
@@ -10,8 +10,8 @@
 
 ## Where things stand
 
-- **Waiting for the user:** [PR #6](https://github.com/koushikeverything/deep-taste/pull/6), 1.4.2: fonts, icons, page picking, section widths, a fuller blueprint. Record: `docs/ship/2026-12-23-fix142.md`; check: `docs/checks/2026-12-23-fix142.md`.
-- **Live on GitHub:** 1.4.1, [PR #5](https://github.com/koushikeverything/deep-taste/pull/5), merged by the user on 2026-12-22. Record: `docs/ship/2026-12-22-fix141.md`; check: `docs/checks/2026-12-22-fix141.md`.
+- **Live on GitHub:** 1.4.2, [PR #6](https://github.com/koushikeverything/deep-taste/pull/6), merged by the user on 2026-12-23: fonts, icons, page picking, section widths, a fuller blueprint. Record: `docs/ship/2026-12-23-fix142.md`; check: `docs/checks/2026-12-23-fix142.md`.
+- **Before it:** 1.4.1, [PR #5](https://github.com/koushikeverything/deep-taste/pull/5), merged by the user on 2026-12-22. Record: `docs/ship/2026-12-22-fix141.md`; check: `docs/checks/2026-12-22-fix141.md`.
 - **A-09 bench, second run, 2026-12-22 (Linear, Allbirds, basement, Quanta):** deep-taste 8.59, clone-it 8.28, ibelick 6.91 (first run: 7.00 / 8.62 / 7.38).
   Two of three parts met; "every dimension at least 8.0" is missed on Linear and Quanta. Treat it as level with clone-it: judges differ by about half a point,
   and clone-it leads on Quanta, the only site the fixes were not made against. Reports: `~/Documents/deep-taste-bench/A09b-web.md` and `A09-web.md`.
@@ -33,7 +33,7 @@
 
 ## What's next (pick one)
 
-1. **After PR #6 is merged:** optionally rerun the A-09 bench. 1.4.2 has not been scored, and nobody has built a full canvas with it.
+1. **A-09, third run, in progress:** `~/Documents/deep-taste-bench/web-a09c/` (PROTOCOL.md there). Four old sites plus whitney.org; the tool is frozen in `tools/deep-taste-1.4.2`. The rivals' files on the four old sites are the second run's.
 2. **Loop 5: motion** (planned in SPEC).
 3. **Deferred:** a marker file for the throwaway profile; move product-only text out of SKILL.md; the `www` twin judged by the start host's robots.txt;
    clone-it's own side of the boundary (the user's skill); the agent-skill pack's verified date.
@@ -43,7 +43,7 @@
 | branch | what it is |
 | --- | --- |
 | `fix-1.4.2` | **Latest private work.** Built on `fix-1.4.1`. |
-| `release-1.4.2` | The curated public tree for PR #6 (open); its worktree is `~/Documents/deep-taste-release`. |
+| `release-1.4.2` | The curated public tree for PR #6 (merged); its worktree is `~/Documents/deep-taste-release`. |
 | `fix-1.4.1` | Loop 4, the benchmark fixes and their records. |
 | `release-1.4.1` | The curated public tree for PR #5 (merged). |
 | `loop4` | Through Loop 4 (1.4.0) and the first A-09 result. |
@@ -52,7 +52,7 @@
 | `fix-1.2.1` | Loop 1, loop 2, compound, 1.2.1 and docs. |
 | `loop2` | Loop 2 plus its compound; `fix-1.2.1` is built on it. |
 | `main` | Old, at 2026-12-10. Not updated (the user's call). |
-| `public` | Copy of GitHub's `main` (1.4.1). |
+| `public` | Copy of GitHub's `main` (1.4.2). |
 | `loop1-*`, `loop2-a/b/c`, `loop2-fix` | Old working branches, merged into the above. |
 
 ## Folders
