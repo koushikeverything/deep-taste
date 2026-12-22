@@ -71,7 +71,7 @@ test("A-13: the description is the design doc's verbatim, version 1.4.2, and eve
   // loop 4 U10: the description comes from the loop 4 design (its length is held by the R-06 test above)
   const designPath = join(ROOT, 'docs', 'design', '2026-12-19-loop4.md')
   if (existsSync(designPath)) assert.ok(readFileSync(designPath, 'utf8').includes(line), 'description differs from docs/design/2026-12-19-loop4.md') // A-13
-  assert.match(fm, /version: "1\.4\.1"/) // A-13
+  assert.match(fm, /version: "1\.4\.2"/) // A-13
   for (const doc of ['SKILL.md', join('references', 'walk.md'), join('references', 'website.md')]) {
     const src = readFileSync(join(SKILL, doc), 'utf8')
     assert.doesNotMatch(src, /\]\(\.\.\//, doc) // A-07: nothing outside the folder

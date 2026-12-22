@@ -145,7 +145,7 @@
       if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && el.getBoundingClientRect().width > 0) pairs.add(parseFloat(cs.fontSize) + '|' + cs.fontWeight)
     }
     const hb = host.getBoundingClientRect()
-    const shrunk = hb.width / (host.offsetWidth || hb.width || 1) || 1 // a wide piece is shown scaled down: margins are its own px
+    const shrunk = hb.width / (/** @type {HTMLElement} */ (host).offsetWidth || hb.width || 1) || 1 // a wide piece is shown scaled down: margins are its own px
     // the text itself, not its box: a centred line in a full-width block is fine
     const edge = [...root.querySelectorAll('*')].find((el) => [...el.childNodes].some((n) => {
       if (n.nodeType !== 3 || !n.textContent.trim()) return false
