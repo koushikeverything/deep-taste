@@ -36,6 +36,8 @@ export const SECTIONS = load('sections')
 // loop 4 U4 (R-05): text roles (display, h1–h3, body, eyebrow, prose roles), display details and text effects, read-only
 export const TYPE = load('type')
 // loop 4 U5 (R-06, R-07): surface effects and background art; media kinds, treatment, video, drawn heroes, logo walls. Read-only, no pixels
+/** the shape of the web fonts in use (1.4.2) */
+export const FACES = load('faces')
 export const EFFECTS = load('effects')
 export const MEDIA = load('media')
 // loop 4 U7 (R-10, R-11): text blocks by role for lib/voice.mjs (untrusted page text: counted, never written), and quality inputs for lib/quality.mjs

@@ -205,6 +205,17 @@ export function siteOf(snaps, run) {
   const footSnap = swept.find((s) => rich(s)?.footer)
   const footer = footSnap ? { snap: footSnap.dir, ...rich(footSnap).footer } : null
 
+  // ---- faces (1.4.2): each web font's shape, from the page that sets the most in it; italic when any page uses it ----
+  /** @type {Map<string, any>} */
+  const byFace = new Map()
+  for (const f of swept.flatMap((s) => (Array.isArray(s.sweep.rich?.faces) ? s.sweep.rich.faces : []))) {
+    if (typeof f?.family !== 'string' || !f.m) continue
+    const k = f.family.toLowerCase(), have = byFace.get(k)
+    if (have) { have.italic ||= f.italic === true; have.pages++ }
+    else byFace.set(k, { family: clean(f.family, 80), weight: n(f.weight), italic: f.italic === true, opsz: f.opsz === true, pages: 1, m: { ...Object.fromEntries(['lower', 'upper', 'digits', 'x', 'cap', 'stem', 'thin', 'serif'].map((x) => [x, n(f.m[x])])), mono: f.m.mono === true } })
+  }
+  const faces = [...byFace.values()].sort((a, b) => b.pages - a.pages).slice(0, 12)
+
   // ---- surfaces and effects ----
   const effects = swept.map((s) => s.sweep.rich?.effects).filter(Boolean)
   const surfaces = {
@@ -286,6 +297,7 @@ export function siteOf(snaps, run) {
     sections,
     breakpoints,
     fluid,
+    faces,
     hero,
     header,
     footer,
