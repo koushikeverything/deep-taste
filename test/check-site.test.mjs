@@ -211,5 +211,7 @@ test('A-09: a section is held to one measured section of its type, not to a medi
   const draw = (a, b) => siteWidthChecks([[768, a], [1440, b]].map(([width, contentWidth]) => ({ width, pieces: [{ id: 'p', sections: [{ type: 'logos', contentWidth, marked: true, theme: 'light' }], roles: [], pages: [] }] })), site).problems
   assert.deepEqual(draw(736, 1200), [])
   assert.deepEqual(draw(768, 1440), [])
+  assert.match(draw(741, 1210)[0], /741 at 768, measured 736; 1210 at 1440, measured 1200/) // the nearest section, not the commonest or the one met once
+  assert.match(draw(763, 1430)[0], /763 at 768, measured 768; 1430 at 1440, measured 1440/)
   assert.match(draw(736, 1440)[0], /measured/) // a mix of two sections is a page the site does not have
 })

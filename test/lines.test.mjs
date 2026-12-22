@@ -8,9 +8,10 @@ import { SKILL, needsChrome, tmp } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const { withPage, evaluate, go, viewport } = await import(join(SKILL, 'lib', 'chrome.mjs'))
-const { FACES, SECTIONS } = await import(join(SKILL, 'lib', 'page.mjs'))
+const { FACES, SECTIONS, probe } = await import(join(SKILL, 'lib', 'page.mjs'))
 const { blueprintMarkdown, blueprintPages } = await import(join(SKILL, 'lib', 'blueprint.mjs'))
-const { pageType, pickSamples, skipped } = await import(join(SKILL, 'lib', 'pages.mjs'))
+const { widthRows } = await import(join(SKILL, 'lib', 'site-digest.mjs'))
+const { pageType, pickSamples, skipped, whole } = await import(join(SKILL, 'lib', 'pages.mjs'))
 
 const PIC = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="10" height="10"%3E%3Crect width="10" height="10" fill="%23222"/%3E%3C/svg%3E'
 const PAGE = `<!doctype html><title>Lines</title><style>
@@ -76,7 +77,13 @@ describe('what the blueprint keeps', { skip: needsChrome }, () => {
 test('A-09: addresses: a shop\'s /pages/, a portfolio, a podcast list; menu pages are sampled, feeds are not types', () => {
   const o = 'https://site.test'
   for (const [p, t] of Object.entries({ '/pages/our-story': 'about', '/pages/shoe-care': 'other', '/people': 'about', '/showcase': 'work', '/showcase/a-launch': 'case-study', '/services': 'feature', '/podcasts': 'blog-index', '/page/2': 'other', '/stories-categories/food': 'blog-index' })) assert.equal(pageType(o + p), t, p)
-  assert.deepEqual(['/feed/', '/a/rss', '/users/sign_in', '/login', '/cart', '/blog', '/accounting', '/logins-explained'].filter((p) => skipped(o + p)), ['/feed/', '/a/rss', '/users/sign_in', '/login', '/cart'])
+  assert.deepEqual(['/feed/', '/a/rss', '/users/sign_in', '/login', '/cart', '/blog', '/accounting', '/logins-explained', '/payments/checkout', '/features/login', '/docs/account/roles', '/en/login'].filter((p) => skipped(o + p)), ['/feed/', '/a/rss', '/users/sign_in', '/login', '/cart', '/en/login'])
+  for (const p of ['/logout.php', '/wp-login.php?action=logout', '/signoff', '/log%6Fut', '/logout;x=1', '/deals/?add-to-cart=12', '/newsletter/unsubscribe?all=1', '/a/b/log-out']) assert.ok(skipped(o + p), p)
+  // an address is kept whole or not at all: one cut short is no address, or another one
+  const long = `https://${'x'.repeat(320)}@site.test/p`
+  assert.deepEqual([whole(long), whole('https://'), whole(null), whole(o + '/a')], [null, null, null, o + '/a'])
+  assert.equal(skipped('https://'), true)
+  assert.equal(pickSamples(o, [{ url: 'https://' }, { url: o + '/blog' }]).samples.length, 2)
   const found = [...Array.from({ length: 30 }, (_, i) => ({ url: `${o}/x/entry-${i}` })), { url: o + '/materials', menu: true }, { url: o + '/lab', menu: true }, { url: o + '/quiet' }]
   const shop = pickSamples(o, ['/shop', '/product/issue-62', '/topic/a', '/topic/b', '/topic/c'].map((p) => ({ url: o + p, menu: true }))).samples
   assert.equal(shop.find((s) => s.url.endsWith('/issue-62')).type, 'product-detail') // a shop's product, not a feature page
@@ -84,4 +91,41 @@ test('A-09: addresses: a shop\'s /pages/, a portfolio, a podcast list; menu page
   assert.ok(shop.filter((s) => s.url.includes('/topic/')).length <= 2, 'pages of one parent share a layout')
   const urls = pickSamples(o, found).samples.map((s) => s.url)
   assert.ok(urls.includes(o + '/materials') && urls.includes(o + '/lab'), urls.join(' '))
+})
+
+describe('the menu, and the faces', { skip: needsChrome }, () => {
+  let server
+  before(async () => {
+    server = await serve({ routes: {
+      '/menu': () => ({ body: '<!doctype html><title>M</title><body class="has-mega-menu"><div id="menu-wrap"><div class="site-menu"><a href="/work">Work</a></div><main><h1>Hi</h1><a href="/random">Body link</a></main></div><footer><a href="/legal">Legal</a></footer>' + `<nav><a href="/${'y'.repeat(400)}">Long</a></nav>` }),
+      '/face': () => ({ body: '<!doctype html><title>F</title><style>@font-face{font-family:Own;font-weight:400;src:local("Georgia"),local("Times New Roman")}@font-face{font-family:Own;font-weight:700;src:url(/late.woff2)}body{font:400 16px Own,serif}</style><p>Some words here</p><b style="display:none">A much longer run of bold words that never is drawn at all</b>' }),
+      '/late.woff2': () => ({ status: 404, body: '' }),
+    } })
+  })
+  after(() => server.close())
+  test('A-09: links in a menu block are the menu; a page wrapper named after a menu makes none of its links one', async () => {
+    await withPage(async (send, events) => {
+      await go(send, events, server.url + '/menu')
+      const links = await evaluate(send, probe('siteLinks'))
+      assert.deepEqual(links.map((l) => [new URL(l.href).pathname, l.where]), [['/work', 'nav'], ['/legal', 'footer']])
+    })
+  })
+  test('A-09: only a face already loaded is measured: nothing is fetched for it', async () => {
+    await withPage(async (send, events) => {
+      await go(send, events, server.url + '/face')
+      await evaluate(send, 'document.fonts.ready.then(() => 1)')
+      const faces = await evaluate(send, FACES)
+      assert.deepEqual(faces.map((f) => [f.family, f.weight]), [['Own', 400]])
+      await new Promise((ok) => setTimeout(ok, 300))
+      assert.ok(!server.hits.some((h) => JSON.stringify(h).includes('late.woff2')))
+    })
+  })
+})
+
+test('A-09: width rows: a section seen at fewer widths counts with the one it agrees with, and is never dropped for being less whole', () => {
+  const row = (a, b, c, d, count, page) => [JSON.stringify([a, b, c, d]), { widths: { 375: a, 768: b, 1024: c, 1440: d }, count, pages: new Set([page]) }]
+  const rows = widthRows(new Map([row(343, 700, 900, 1200, 1, 'a'), row(343, null, 960, 1280, 3, 'b'), row(null, 700, 900, 1200, 1, 'c'), row(null, null, null, 640, 1, 'd')]))
+  assert.deepEqual(rows.map((r) => [Object.values(r.widths), r.count, r.pages]), [[[343, null, 960, 1280], 3, ['b']], [[343, 700, 900, 1200], 2, ['a', 'c']]])
+  assert.deepEqual(widthRows(new Map([row(null, null, null, 640, 1, 'd')])).length, 1)
+  assert.deepEqual(widthRows(new Map()), [])
 })

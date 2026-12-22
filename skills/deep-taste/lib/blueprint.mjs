@@ -42,7 +42,7 @@ function itemOf(o) {
 
 /**
  * The pages of a run with keyed items: the first snapped sample of each page type, then (1.4.2) every other one
- * whose sections run in another order, as <type>-2, <type>-3 (three unlike pages can all be typed "other").
+ * whose sections run in another order (or, untyped, are laid out another way), as <type>-2, <type>-3 (three unlike pages can all be typed "other").
  * @param {string} run @returns {BpPage[]}
  */
 export function blueprintPages(run) {
@@ -59,7 +59,7 @@ export function blueprintPages(run) {
     if (!p.snap || !have.has(p.snap) || out.length >= 16) continue
     const sw = scrub(read(join(root, p.snap, 'sweep.json'))?.at ?? null, { depth: 10, items: 200 })
     if (!Array.isArray(sw)) continue
-    const order = (sw.find((/** @type {any} */ a) => a?.width === RICH)?.sections ?? []).map((/** @type {any} */ s) => s?.type).join('|')
+    const order = (sw.find((/** @type {any} */ a) => a?.width === RICH)?.sections ?? []).map((/** @type {any} */ s) => (s?.type === 'other' ? `other ${num(s.contentWidth)} ${num(s.grid?.columns) ?? 1}` : s?.type)).join('|')
     const alikes = seen.get(kind) ?? []
     if (alikes.includes(order)) continue
     seen.set(kind, [...alikes, order])

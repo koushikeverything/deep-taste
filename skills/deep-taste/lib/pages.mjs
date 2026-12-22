@@ -7,6 +7,7 @@
 // has two URL patterns, that is two templates), at most 16 in all. Writes R/pages.md and R/pages.json.
 // Every URL and link text is page data: one line, capped, JSON-quoted in pages.md and under DATA_NOTE on
 // the console; nothing here opens a page in the browser.
+import { scrub } from './scrub.mjs'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluate } from './chrome.mjs'
@@ -36,13 +37,26 @@ const LISTING = W('collections|collection|shop|store|category|categories|catalog
 const BLOG = W('blog|news|journal|stories|articles|article|posts|post|insights|magazine|press|newsroom|resources|editorial|updates|features-blog|podcasts|podcast|topics|videos|events')
 const WORK = W('work|works|our-work|showcase|projects|project|portfolio|case-studies|case-study|cases|selected-work')
 // not pages: feeds, files and endpoints a nav or a sitemap can still name
-const SIGNIN = /\/(?:sign[-_]?(?:in|up|out)|log[-_]?(?:in|out)|register|account|my-account|cart|basket|checkout)(?:\/|$)/i // behind a sign-in, or a visitor's own
+// behind a sign-in, or a visitor's own: at the top or under /users, /auth… (/features/login and /payments/checkout tell of a product)
+const SIGNIN = /^(?:\/(?:[a-z]{2}(?:-[a-z]{2})?|users?|auth|accounts?|customers?|members?|identity|sessions?|app))*\/(?:wp-)?(?:sign[-_]?(?:in|up)|log[-_]?in|register|account|my-account|cart|basket|checkout)(?:[/.;]|$)/i
+// an address that does something when opened
+const ACTS = /\/(?:sign[-_]?(?:out|off)|log[-_]?(?:out|off)|unsubscribe)(?:[/.;?]|$)|[?&](?:add[-_]to[-_]cart|(?:action|do)=(?:log|sign)[-_]?(?:in|out|off)|log[-_]?out)\b/i
 const FILE = /\/(?:feed|rss|atom)\/?$|\.(?:xml|rss|atom|json|txt|pdf|zip|png|jpe?g|gif|webp|avif|svg|mp4|webm|mp3|ics)$/i
 const INDEXISH = W('page|category|categories|tag|tags|topic|topics|author|authors|archive|archives|section|sections')
 const FEATURE = W('services|service|features|feature|product|platform|solutions|solution|use-cases|use-case|integrations|integration|customers|customer-stories|enterprise|startups|teams|compare|vs|why|how-it-works|tour|overview|ai|mobile|download|apps')
 
 /** an address that is no page to sample: a feed or a file, a sign-in, a cart @param {string} u */
-export const skipped = (u) => { const p = new URL(u).pathname; return FILE.test(p) || SIGNIN.test(p) }
+export const skipped = (u) => {
+  let p, q
+  try { ({ pathname: p, search: q } = new URL(u)) } catch { return true }
+  try { p = decodeURIComponent(p); q = decodeURIComponent(q) } catch {}
+  return FILE.test(p) || SIGNIN.test(p) || ACTS.test(p + q)
+}
+
+/** an address as it is kept: whole or not at all, since one cut short is another address (or none) @param {unknown} u @returns {string | null} */
+export const whole = (u) => {
+  try { const h = new URL(String(u)).href; return h.length <= 300 && clean(h, 300) === h ? h : null } catch { return null }
+}
 
 /**
  * The page type of a URL, from its path words and shape. Pure.
@@ -94,6 +108,7 @@ export function pageType(url) {
  * @returns {{ samples: { type: string, url: string, pattern: string, text?: string, made?: boolean }[], types: Record<string, { count: number, patterns: number }> }}
  */
 export function pickSamples(origin, found, cap = CAP) {
+  found = found.filter((f) => whole(f.url))
   /** @type {Map<string, Map<string, { url: string, text?: string }[]>>} */
   const byType = new Map()
   // a shop beside /product/<name> sells it; elsewhere /product/<name> tells of a feature
@@ -176,7 +191,7 @@ export async function pages(run) {
   let source = `the sitemap (${crawl.urls.length} pages in ${crawl.files} file(s))`
   let how = 'sitemap'
   /** @type {{ url: string, text?: string }[]} */
-  let found = crawl.urls.filter(sameHost).map((url) => ({ url: clean(url, 300) }))
+  let found = crawl.urls.map(whole).filter((u) => u !== null && sameHost(u)).map((url) => ({ url: String(url) }))
   const leftOut = crawl.urls.length - found.length
   // A-09: pages the site's robots.txt bars are never sampled
   const bar = await runBar(run, s.startUrl)
@@ -184,7 +199,7 @@ export async function pages(run) {
   found = found.filter((f) => !skipped(f.url))
   // 1.4.2 (A-09): the page's own menu names the pages that matter; a sitemap alone buried them among hundreds
   const links = await withTab(run, async (c) => ({ url: await evaluate(c.send, 'location.href'), list: await evaluate(c.send, probe('siteLinks')) })).catch((/** @type {unknown} */ e) => { if (!found.length) throw e; return { url: '', list: [] } })
-  const linked = (links.list || []).filter((/** @type {any} */ l) => sameHost(l.href) && !skipped(l.href)).map((/** @type {any} */ l) => ({ url: clean(l.href, 300), text: clean(l.text, 60), ...(l.where === 'nav' ? { menu: true } : {}) }))
+  const linked = [scrub(links.list, { str: 400, depth: 3, items: 400 })].flat().map((/** @type {any} */ l) => ({ ...l, href: whole(l?.href) })).filter((/** @type {any} */ l) => l.href && sameHost(l.href) && !skipped(l.href)).map((/** @type {any} */ l) => ({ url: l.href, text: clean(l.text, 60), ...(l.where === 'nav' ? { menu: true } : {}) }))
   const before = found.length
   found = open(found)
   const barred = before - found.length

@@ -266,3 +266,51 @@ test('A-09: a site\'s own name for an open family ("interHeading") is that famil
   assert.match(r.out, /Inter Variable[^\n]*inter-latin-wght-normal/)
   server.routes = routes()
 })
+
+test('A-09: an italic at some weights only (or none to be had) never costs the family its upright; no file without its licence', async () => {
+  const meta = JSON.stringify({ id: 'caslon', family: 'Caslon', weights: [400, 700], styles: ['normal', 'italic'], variable: false, license: 'OFL-1.1', npmVersion: '5.0.0', source: 'https://github.com/google/fonts', variants: {} })
+  const at = (w, s) => `/fontsource/fonts/caslon@5.0.0/latin-${w}-${s}.woff2`
+  const make = () => { const d = canvas(), f = join(d, 'index.html'); writeFileSync(f, '<!doctype html><html><head><style>:root{--taste-a:1px}</style></head><body><template id="a"><style>p{font-family:Caslon,serif;font-weight:400}b{font-weight:700}</style><p><em>x</em><b>y</b></p></template></body></html>'); return d }
+  const base = { '/api/v1/fonts/caslon': () => ({ type: 'application/json', body: meta }), [at(400, 'normal')]: woff, [at(700, 'normal')]: woff }
+  server.routes = routes({ ...base, [at(400, 'italic')]: woff })
+  const a = make(), r = await fonts(a)
+  assert.equal(r.code, 0, r.out + r.err)
+  assert.deepEqual(woffs(a), ['caslon-latin-400-italic.woff2', 'caslon-latin-400-normal.woff2', 'caslon-latin-700-normal.woff2'])
+  server.routes = routes({ ...base, [at(400, 'italic')]: woff, [at(700, 'italic')]: () => ({ status: 500, body: '' }) })
+  const b = make(), q = await fonts(b)
+  assert.equal(q.code, 0, q.out + q.err)
+  assert.match(q.out, /Caslon: its italic could not be fetched/)
+  assert.deepEqual(woffs(b), ['caslon-latin-400-normal.woff2', 'caslon-latin-700-normal.woff2'])
+  assert.ok(existsSync(join(b, 'fonts', 'LICENSE-caslon.txt')))
+  // an upright that fails part-way leaves nothing behind
+  server.routes = routes({ ...base, [at(700, 'normal')]: () => ({ status: 500, body: '' }) })
+  const c = make(), z = await fonts(c)
+  assert.match(z.out, /download failed/)
+  assert.deepEqual(woffs(c), [])
+  server.routes = routes()
+})
+
+test('A-09: odd names from a page neither stop the run nor pass for one another', async () => {
+  const { candidates, families } = await import(join(SKILL, 'lib', 'fonts.mjs'))
+  assert.equal(candidates('____abcdef').length, 1)
+  assert.ok(families(['"____abcdef", serif']).ship.size)
+  server.routes = routes({ '/api/v1/fonts/avenir': () => ({ status: 404, body: '{}' }) })
+  const serif = { m: { ...faceRow('x').m, serif: 268, thin: 60, stem: 120, lower: 559, upper: 693, digits: 552, x: 555, cap: 743 } }
+  const dir = canvas(), f = join(dir, 'index.html')
+  writeFileSync(f, readFileSync(f, 'utf8').replace('</head>', '<style>.x{font-family:"华文",sans-serif}</style></head>'))
+  const r = await fonts(dir, {}, ['--run', runWith([faceRow('____abcdef'), faceRow(''), faceRow('ヒラギノ', serif)])])
+  assert.equal(r.code, 0, r.out + r.err)
+  assert.doesNotMatch(r.out, /华文: [^\n]*closest by its measured letters/)
+  server.routes = routes()
+})
+
+test('A-09: a closed family that drew the text of a skipped one is swapped, though no stack starts with it', async () => {
+  server.routes = routes({ '/api/v1/fonts/avenir': () => ({ status: 404, body: '{}' }) })
+  const run = tmp('dt-run-'), dir = canvas(), f = join(dir, 'index.html')
+  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: [{}], type: [{ value: 'Foo Sans · 16px', rendered: 'Avenir', webFont: true }] }))
+  writeFileSync(f, readFileSync(f, 'utf8').replace('</head>', '<style>.x{font-family:"Foo Sans", Avenir, sans-serif}</style></head>'))
+  const r = await fonts(dir, {}, ['--run', run])
+  assert.match(r.out, /Foo Sans: the app digest shows it never rendered/)
+  assert.match(r.out, /Avenir: not on Fontsource[^\n]*Open substitute/)
+  server.routes = routes()
+})

@@ -170,7 +170,11 @@ export function siteWidthChecks(passes, site, redrawn = new Map()) {
         const key0 = `${it.id}|${at}|${sec.type}`
         if (!rowOf.has(key0)) {
           const drawn = passes.map((q) => [q.width, q.pieces.find((x) => x.id === it.id)?.sections[at]?.contentWidth])
-          const miss = (/** @type {Record<string, number>} */ r) => drawn.filter(([v, c]) => c !== undefined && r[/** @type {number} */ (v)] !== undefined && Math.abs(/** @type {number} */ (c) - r[/** @type {number} */ (v)]) > 2).length
+          const miss = (/** @type {Record<string, number>} */ r) => {
+            // how far off it is, on average, where both are known: a row nearly met is nearer than one met once
+            const gaps = drawn.filter(([v, c]) => c !== undefined && r[/** @type {number} */ (v)] !== undefined).map(([v, c]) => { const d = Math.abs(/** @type {number} */ (c) - r[/** @type {number} */ (v)]); return d > 2 ? d : 0 })
+            return gaps.length ? gaps.reduce((x, y) => x + y, 0) / gaps.length : Infinity
+          }
           rowOf.set(key0, (t.widthRows ?? []).reduce((/** @type {any} */ a, r) => (!a || miss(r) < miss(a) ? r : a), null))
         }
         const row = rowOf.get(key0)
@@ -299,7 +303,7 @@ export async function check(file, out, opts = {}) {
       const bp = blueprintPages(runDir), items = blueprintItems(bp)
       if (items.size) {
         if (!existsSync(join(dir, 'blueprint.md'))) r.problems.push('No blueprint.md beside the canvas: run `node measure.mjs blueprint <taste/slug> --run <R>`; a builder needs the measured layout.')
-        else if (readFileSync(join(dir, 'blueprint.md'), 'utf8') !== blueprintMarkdown(bp, String(readJson(join(runDir, 'app-digest.json'))?.site?.origin ?? ''))) r.problems.push('blueprint.md is not what this run measured (edited, or from another run): write it again with `node measure.mjs blueprint <taste/slug> --run <R>`.')
+        else if (readFileSync(join(dir, 'blueprint.md'), 'utf8') !== blueprintMarkdown(bp, String(readJson(join(runDir, 'app-digest.json'))?.site?.origin ?? ''))) r.problems.push('blueprint.md is not what this run measured (edited, from another run, or written by another version of deep-taste): write it again with `node measure.mjs blueprint <taste/slug> --run <R>`.')
         else if (!/blueprint\.md/.test(html)) r.problems.push('The canvas header does not name blueprint.md, so a builder will miss it: add “Blueprint: blueprint.md · measured layout of each page type; build from it” under Source:.')
         const at = (/** @type {number} */ w) => passes.find((/** @type {any} */ p) => p.width === w)?.pieces ?? []
         const ec = elementChecks(at(1440), items, at(375))

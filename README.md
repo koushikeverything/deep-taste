@@ -131,7 +131,7 @@ The agent runs these. You can too.
   own shapes, not the words around it. A company's mark gets no stand-in, and icons are no longer taken
   for the logo.
 - **More of each site:** pages named in the site's own menu are sampled, more page types are recognised,
-  and the blueprint holds every differently laid out page.
+  and the blueprint adds the pages of a type whose sections run in another order.
 - **A fuller blueprint:** dividing lines, frames, small icons, and a note where a picture covers a band.
 - **Truer checks:** a section is held to one real section of its type, not an average of unlike pages, and
   false "text touches the frame edge" warnings on wide pieces are gone.

@@ -219,10 +219,18 @@ export const lookupWords = (s) => [...new Set(String(s ?? '').toLowerCase().spli
 /** 1.4.2: the figures page/icons.js reads off an icon's shapes, each the Lucide name of the same figure. */
 export const DRAWN = new Set(['chevron-right', 'chevron-left', 'chevron-down', 'chevron-up', 'arrow-right', 'arrow-left', 'arrow-down', 'arrow-up', 'arrow-up-right', 'arrow-down-right', 'x', 'plus', 'minus', 'check', 'menu'])
 // 1.4.2 (A-09): a company's mark has no stand-in: a near word ("tube" for YouTube) or a fruit would be wrong
-const BRANDS = new Set('youtube tiktok facebook instagram twitter linkedin pinterest snapchat whatsapp telegram discord reddit threads bluesky mastodon tumblr medium vimeo twitch dribbble behance github gitlab bitbucket slack figma notion spotify soundcloud apple google microsoft amazon android paypal stripe visa mastercard amex klarna messenger wechat weibo'.split(' '))
-const isBrand = (/** @type {string[]} */ w) => w.some((x) => BRANDS.has(x)) || w.some((x, i) => BRANDS.has(x + (w[i + 1] ?? '')))
-// what a control's word is usually drawn as, where Lucide has no icon of that name
-const DRAWN_AS = /** @type {Record<string, string>} */ ({ close: 'x', dismiss: 'x', add: 'plus', previous: 'chevron-left', prev: 'chevron-left', next: 'chevron-right', cart: 'shopping-cart', basket: 'shopping-basket', login: 'log-in', signin: 'log-in', logout: 'log-out', signout: 'log-out', saved: 'bookmark', newsletter: 'mail', email: 'mail', account: 'user', profile: 'user', comment: 'message-circle', settings: 'settings', page: 'file', document: 'file-text', smartphone: 'smartphone' })
+const BRANDS = new Set('youtube tiktok facebook instagram twitter linkedin pinterest snapchat whatsapp telegram discord reddit bluesky mastodon tumblr vimeo twitch dribbble behance github gitlab bitbucket figma spotify soundcloud google microsoft amazon android paypal mastercard amex klarna wechat weibo'.split(' '))
+// names that are words too: a mark only when nothing else is said ("Medium", "Follow us on Medium"), not "medium priority"
+const ALSO_WORDS = new Set('medium threads notion stripe slack apple visa messenger'.split(' '))
+const AROUND = new Set('follow share join continue sign log in on up us with login pay buy download from the our via at app store official page profile account com'.split(' '))
+const isBrand = (/** @type {string[]} */ w) => w.some((x) => BRANDS.has(x)) || w.some((x, i) => BRANDS.has(x + (w[i + 1] ?? ''))) || (w.some((x) => ALSO_WORDS.has(x)) && w.every((x) => ALSO_WORDS.has(x) || AROUND.has(x)))
+// what a control does decides its icon, whatever it does it to ("account settings", "search the site for products"):
+// the first of these found in the label, the Lucide names to try in turn
+const DOES = /** @type {[string, string[]][]} */ ([['close', ['x']], ['dismiss', ['x']], ['previous', ['chevron-left']], ['prev', ['chevron-left']], ['next', ['chevron-right']], ['login', ['log-in']], ['signin', ['log-in']], ['logout', ['log-out']], ['signout', ['log-out']], ['settings', ['settings']], ['search', ['search']], ['upload', ['upload']], ['download', ['download']], ['delete', ['trash-2', 'trash', 'delete']], ['share', ['share-2', 'share']], ['saved', ['bookmark']]])
+// what a control's noun is usually drawn as, where Lucide has no icon of that name
+const DRAWN_AS = /** @type {Record<string, string>} */ ({ cart: 'shopping-cart', basket: 'shopping-basket', newsletter: 'mail', email: 'mail', account: 'user', profile: 'user', comment: 'message-circle', page: 'file', document: 'file-text' })
+// things kept for later, not written to a disk
+const KEPT = new Set('article articles story stories post posts job jobs item product recipe listing link later favourites favorites'.split(' '))
 
 // words that say what a control does, not what its icon shows: left out of the match when others remain
 const FILLER = new Set(['open', 'show', 'hide', 'toggle', 'view', 'go', 'see', 'the', 'to', 'of', 'and', 'for', 'your', 'my', 'button', 'link', 'click', 'navigate', 'all', 'about', 'what', 'where', 'are', 'is', 'in', 'on', 'with', 'from', 'keyboard', 'shortcut', 'quick', 'select', 'choose', 'pick'])
@@ -243,10 +251,16 @@ export function matchLucide(words, tags) {
   if (isBrand(words)) return null
   const has = (n) => Object.hasOwn(tags, n) && /^[a-z0-9-]{1,60}$/.test(n)
   for (const last of forms(w[w.length - 1])) if (has([...w.slice(0, -1), last].join('-'))) return [...w.slice(0, -1), last].join('-')
-  if (w.length > 1 && w[0] === 'save' && has('bookmark')) return 'bookmark' // "save article": kept for later, not a disk
-  for (const x of w) if (Object.hasOwn(DRAWN_AS, x) && has(DRAWN_AS[x])) return DRAWN_AS[x]
-  // one word of a long label says too little to choose by
-  if (w.length <= 2) for (const x of [...w].reverse()) for (const f of forms(x)) if (has(f)) return f
+  for (const [word, names] of DOES) if (w.includes(word)) for (const n of names) if (has(n)) return n
+  if (w.includes('save') && w.length > 1) { const n = w.some((x) => KEPT.has(x)) ? 'bookmark' : 'save'; if (has(n)) return n }
+  const noun = (/** @type {string} */ x) => { for (const f of forms(x)) { if (Object.hasOwn(DRAWN_AS, f) && has(DRAWN_AS[f])) return DRAWN_AS[f] } return null }
+  if (w.includes('add')) {
+    for (const x of w) for (const n of [noun(x), ...forms(x)]) if (n && n !== 'add' && has(n + '-plus')) return n + '-plus'
+    if (has('plus')) return 'plus'
+  }
+  // the thing itself, the last word first; one word of a long label, unless it is the last, says too little to choose by
+  for (const x of [...w].reverse()) { const n = noun(x); if (n) return n }
+  for (const x of w.length <= 2 ? [...w].reverse() : w.slice(-1)) for (const f of forms(x)) if (has(f)) return f
   let best = null, score = 0, pos = Infinity
   for (const [name, list] of Object.entries(tags)) {
     if (!/^[a-z0-9-]{1,60}$/.test(name)) continue

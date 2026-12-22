@@ -851,7 +851,7 @@ export function loadSite(file) {
       theme: nums(t.theme),
       contentWidth: num(t.contentWidth),
       contentWidths: Object.fromEntries(Object.entries(t.contentWidths && typeof t.contentWidths === 'object' ? t.contentWidths : {}).map(([w, v]) => [w, num(v)])),
-      ...(Array.isArray(t.widthRows) && t.widthRows.length ? { widthRows: objs(t.widthRows).slice(0, 6).map((r) => nums(r.widths)) } : {}),
+      ...(Array.isArray(t.widthRows) && t.widthRows.length ? { widthRows: objs(t.widthRows).slice(0, 16).map((r) => nums(r.widths)) } : {}),
     })),
     pageTypes: [...new Set(objs(s.pageTypes).map((p) => String(p.type)).filter((x) => NAME.test(x)))],
     fluid: Object.fromEntries(Object.entries(s.fluid && typeof s.fluid === 'object' ? s.fluid : {}).filter(([k, v]) => NAME.test(k) && v && typeof v === 'object').map(([k, v]) => [k, { sizes: nums(v.sizes), fit: typeof v.fit?.value === 'string' ? v.fit.value : null }])),

@@ -81,11 +81,11 @@
   const isLogo = (el) => {
     const a = el.closest('a[href]')
     if (a) { try { const u = new URL(a.getAttribute('href'), location.href); if (u.origin === location.origin && (u.pathname === '/' || u.pathname === '')) return true } catch {} }
-    const named = [el.getAttribute('aria-label'), el.querySelector('title')?.textContent, a?.getAttribute('aria-label')].filter(Boolean).join(' ').toLowerCase()
-    if (site && site.length > 2 && named.includes(site) && named.length <= site.length + 12) return true // not "news about <site>"
+    const names = [el.getAttribute('aria-label'), el.querySelector('title')?.textContent, a?.getAttribute('aria-label')].map((x) => (x || '').trim().toLowerCase())
+    if (site && site.length > 2 && names.some((x) => x.includes(site) && x.length <= site.length + 12)) return true // not "news about <site>"
     // 1.4.2: the element that says logo or brand is the mark's own small box, and says so by name: a wrapper around
     // the page, or a colour utility (text-brand-500), is no logo
-    const NAMED = /(?:^|[-_])(?:logo|brand|logotype|wordmark)(?:[-_]|$)/i
+    const NAMED = /(?:^|[-_]|header|footer|site|nav|navbar|main|company|app)(?:logo|brand|logotype|wordmark)(?:[-_\d]|$)/i
     const UTILITY = /:|^(?:text|bg|border|fill|stroke|ring|from|via|to|shadow|outline|decoration|accent|caret|divide)-/
     for (let e = el, i = 0; e && e !== document.body && i < 8; e = e.parentElement, i++) {
       const b = e.getBoundingClientRect()
@@ -287,12 +287,20 @@
    */
   const G = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   const N = 72
+  let drawnSize = 0
   /** the shapes of an <svg> (a <use> as its target), each with its transform inside the svg or symbol @param {Element} svg */
   const partsOf = (svg) => {
     const out = []
     const add = (s, root, paint) => {
+      // no simple figure is this long, and a page must not make the run paint for minutes: a figure, then all of them
+      const size = (s.getAttribute('d') || s.getAttribute('points') || '').length
+      if (out.length >= 12 || size > 4000 || (drawnSize += size + 50) > 200000) throw new Error('no simple figure')
       let m = new DOMMatrix()
-      for (let e = s; e && e !== root; e = e.parentElement) { const l = e.transform?.baseVal?.consolidate?.()?.matrix; if (l) m = new DOMMatrix([l.a, l.b, l.c, l.d, l.e, l.f]).multiply(m) }
+      for (let e = s; e && e !== root; e = e.parentElement) {
+        // read one by one: consolidate() would rewrite the page's own transform attribute
+        const list = e.transform?.baseVal
+        for (let i = Math.min(list?.numberOfItems ?? 0, 20) - 1; i >= 0; i--) { const l = list.getItem(i).matrix; m = new DOMMatrix([l.a, l.b, l.c, l.d, l.e, l.f]).multiply(m) }
+      }
       const v = (k) => { try { return s[k].baseVal.value } catch { return 0 } }
       const p = new Path2D(), tag = s.localName
       if (tag === 'path') p.addPath(new Path2D(s.getAttribute('d') || ''))
@@ -314,7 +322,7 @@
       if (!target) return []
       for (const k of target.matches(SHAPE_SEL) ? [target] : [...target.querySelectorAll(SHAPE_SEL)].slice(0, 13)) add(k, target, s)
     }
-    return out.length > 12 ? [] : out
+    return out
   }
   /** @param {Element} svg @returns {string | null} */
   const drawnShape = (svg) => {

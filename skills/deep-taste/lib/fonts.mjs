@@ -70,7 +70,7 @@ export function candidates(family) {
   let n = spaced
   while (ROLE.test(n)) { n = n.replace(ROLE, ''); add(n) }
   if (spaced !== name && /\sSans$/.test(n)) add(n.replace(/\sSans$/, ''))
-  return out
+  return out.length ? out : [bare(family)] // never none: a page can name a font "____abcdef"
 }
 
 /** A Fontsource id: kebab-case ASCII ("Söhne" → "sohne"), or null. @param {string} name */
@@ -354,21 +354,24 @@ export async function fonts(target, opts = {}) {
   const b = bases()
   let html = readFileSync(file, 'utf8')
   // 1.4.2: the faces as the site draws them (a website run): which file of an open one, which stand-in for a closed one
-  const sameName = (/** @type {string} */ f) => candidates(f)[0].toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const sameName = (/** @type {string} */ f) => candidates(f)[0].normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
   /** @type {any[]} */
   let measured = []
   if (existsSync(digestFile)) try { const f = JSON.parse(readFileSync(digestFile, 'utf8'))?.site?.faces; measured = Array.isArray(f) ? f.filter((x) => typeof x?.family === 'string') : [] } catch {}
-  const faceFor = (/** @type {string[]} */ names) => names.map((x) => measured.find((f) => sameName(x) === sameName(f.family))).find(Boolean) ?? null // the name as used first, then the family's own
+  const faceFor = (/** @type {string[]} */ names) => names.map(sameName).map((x) => x && measured.find((f) => x === sameName(f.family))).find(Boolean) ?? null // the name as used first, then the family's own
   const slanted = canvasRules(html).some((r) => decls(r.body).some(([p, v]) => (p === 'font-style' || p === 'font') && /\b(italic|oblique)\b/.test(v))) || /<(?:em|i|cite|dfn)[\s>]|style\s*=\s*["'][^"']*italic/i.test([...html.matchAll(/<template\b[\s\S]*?<\/template>/gi)].map((x) => x[0]).join(''))
   const { ship, system } = families(usedStacks(html))
   const lines = [], faces = [], shippedNames = [], swaps = []
   let dir = null, failed = false
+  /** families the run says drew the text of a skipped one: seen, though no stack starts with them */
+  const drewIn = new Set()
   if (system.length) lines.push(`System faces (${system.join(', ')}): installed with the OS, nothing to ship.`)
   for (const [, { names, rest, first }] of ship) {
     const used = [...names]
     const label = used.join(' / ')
     const instead = faceFor([used[0]]) ? null : unrendered(used[0]) // a face the run measured was drawn, whatever its file calls itself
     if (instead) {
+      drewIn.add(sameName(instead))
       lines.push(`${label}: the app digest shows it never rendered (the text drew in ${instead}); skipped, nothing downloaded. Use the system stack for it.`)
       continue
     }
@@ -392,7 +395,7 @@ export async function fonts(target, opts = {}) {
     const licence = found ? openLicence(found.meta.license) : null
     if (!found || !licence) {
       // a closed family that only ever stands behind another is a fallback nobody sees: nothing to swap
-      if (!first) { lines.push(`${label}: not open, and only named as a fallback; nothing to ship or swap.`); continue }
+      if (!first && !used.some((x) => drewIn.has(sameName(x)))) { lines.push(`${label}: not open, and only named as a fallback; nothing to ship or swap.`); continue }
       const face = faceFor(used)
       const near = face ? closestFace(face.m, face.weight) : null
       const sub = near ? { name: near.name, guessed: false } : substitute(used[0], rest)
@@ -425,19 +428,25 @@ export async function fonts(target, opts = {}) {
     /** @type {(Want & { size: number, kept: boolean })[]} */
     const got = []
     try {
-      for (const style of styles) for (const [i, set] of choices(style).entries()) {
-        const files = []
+      for (const style of styles) try { for (const [i, set] of choices(style).entries()) {
+        // written once the whole set is here, so a failed download leaves no file without its licence
+        const files = [], bodies = []
         for (const w of set) {
           const p = join(dir, w.name)
           if (existsSync(p) && readFileSync(p).subarray(0, 4).toString('latin1') === 'wOF2') { files.push({ ...w, size: readFileSync(p).length, kept: true }); continue }
           const r = await get(w.url, b)
           if (r.status === 404 && i < axes.length) break
+          if (r.status === 404 && style === 'italic') continue // a family can have an italic at some weights only
           if (r.status !== 200) throw new Error(`${w.url} answered ${r.status}`)
           if (r.body.subarray(0, 4).toString('latin1') !== 'wOF2') throw new Error(`${w.url} is not a woff2 file`)
-          writeInside(dir, w.name, r.body)
+          bodies.push({ name: w.name, body: r.body })
           files.push({ ...w, size: r.body.length, kept: false })
         }
+        for (const x of bodies) writeInside(dir, x.name, x.body)
         if (files.length) { got.push(...files); break }
+      } } catch (e) {
+        if (style === 'normal' || /^Refused|symbolic link|leads outside/.test(e.message)) throw e
+        lines.push(`${label}: its italic could not be fetched (${e.message}); the upright is wired, and the browser slants it.`)
       }
     } catch (e) {
       if (/^Refused|symbolic link|leads outside/.test(e.message)) throw e

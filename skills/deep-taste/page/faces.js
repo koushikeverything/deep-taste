@@ -47,8 +47,9 @@
     }
     return out
   }
+  const spec = (/** @type {string} */ family, /** @type {number} */ weight, /** @type {number} */ px) => `${weight} ${px}px "${family.replace(/["\\]/g, '')}"`
   const faceOf = (/** @type {string} */ family, /** @type {number} */ weight) => {
-    const set = (/** @type {number} */ px) => { g.font = `${weight} ${px}px "${family.replace(/["\\]/g, '')}"` }
+    const set = (/** @type {number} */ px) => { g.font = spec(family, weight, px) }
     set(EM)
     const wide = (/** @type {string} */ t) => g.measureText(t).width
     const m = { lower: mille(wide(LOWER) / 26), upper: mille(wide(UPPER) / 26), digits: mille(wide('0123456789') / 10), x: mille(g.measureText('x').actualBoundingBoxAscent), cap: mille(g.measureText('H').actualBoundingBoxAscent), stem: 0, thin: 0, serif: 100, mono: Math.abs(wide('i') - wide('m')) < 1 }
@@ -68,8 +69,9 @@
     set(72)
     return { opsz: Math.abs(wide(LOWER + UPPER) / 72 / small - 1) > 0.01, m }
   }
-  return [...used].sort((a, b) => b[1].chars - a[1].chars).slice(0, 6).map(([family, u]) => {
-    const weight = [...u.weights].sort((a, b) => b[1] - a[1])[0][0]
-    return { family: family.slice(0, 80), weight, italic: u.italic, ...faceOf(family, weight) }
+  return [...used].sort((a, b) => b[1].chars - a[1].chars).slice(0, 6).flatMap(([family, u]) => {
+    // only a face already loaded: drawing another would fetch it, and measure the fallback meanwhile
+    const weight = [...u.weights].sort((a, b) => b[1] - a[1]).map((w) => w[0]).find((w) => document.fonts.check(spec(family, w, EM), LOWER + UPPER + '0123456789'))
+    return !weight ? [] : { family: family.slice(0, 80), weight, italic: u.italic, ...faceOf(family, weight) }
   })
 })()
