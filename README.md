@@ -64,10 +64,11 @@ The agent runs these. You can too.
 
 | Command | What it does |
 |---|---|
-| `node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] [--widths]` | Desktop and phone screenshots and a digest of what renders: fonts, type styles, colours, borders, radii, shadows, spacing, transitions, root variables. Also the first screen's actions at rest, hovered, keyboard-focused and pressed; one safe form field; disabled controls. Then a dark pass: if the page changes under `prefers-color-scheme: dark`, the dark digest, screenshots, and what changes. With `--widths`, the page's sections, breakpoints and fluid type at six widths, as `snap --widths` below. |
+| `node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] [--widths] [--ok <code>]` | Desktop and phone screenshots and a digest of what renders: fonts, type styles, colours, borders, radii, shadows, spacing, transitions, root variables. Also the first screen's actions at rest, hovered, keyboard-focused and pressed; one safe form field; disabled controls. Then a dark pass: if the page changes under `prefers-color-scheme: dark`, the dark digest, screenshots, and what changes. With `--widths`, the page's sections, breakpoints and fluid type at six widths, as `snap --widths` below. |
 | `node measure.mjs image <file> <dir>` | Palette with shares, plus a pixel grid to read sizes off. |
 | `node measure.mjs crop`, `pick`, `grid` | A region enlarged, exact colours at points, a labelled grid. |
 | `node measure.mjs check <index.html> [<dir>] [--run <R>]` | The quality gate for a canvas: problems to fix, then every piece shot alone. With `--run`, it also holds the canvas to the app's measurements: values no piece uses, rules that forbid a measured value, edges drawn as rings where the app uses borders, type sizes never measured, pieces missing their dark look, shell elements with no piece, recurring icons with no Icons piece or licence line, regions without their surface (or with light and dark swapped), `data-region` elements more than 2px off their measured size, and key-screen components (tables, segmented bars, code blocks) with no piece. Held to a website run, it also checks every section piece's content width, every text role's size (fluid sizes included) and every section's theme at six widths, and that each section type and page type has a piece or a `coverage.md` line. It fails on a Unicode symbol or emoji standing in for an icon, and on the logo drawn inside a piece. |
+| `node measure.mjs blueprint <taste/slug> --run <R>` | Writes `blueprint.md` from a website run: per page type, at 1440 and 375, the space above each section and the position, size, type, colour and border of what is in it. Measures and font names only, never the site's words. The canvas marks its elements with `data-el`, and `check --run` holds them to it. |
 | `node measure.mjs icons <taste/slug> --run <R>` | Turns each icon that recurs across the walk into a file in `icons/`: the product's own glyph when its set is open (Octicons, Lucide), else a Lucide stand-in matched by meaning, else nothing (size only). `icons/icons.json` lists the source and licence of each. Saves the logo as `logo.svg`, a git-ignored reference that is never drawn in a piece. |
 | `node measure.mjs fonts <taste/slug> [--run <R>]` | Checks each font's licence with Fontsource. Open fonts (OFL, Apache, MIT) are downloaded into `fonts/` with their licence and wired up with a local `@font-face`. A proprietary font is never copied; it names an open substitute. With `--run` (or an app digest beside the canvas) it skips a family that never rendered. |
 | `node measure.mjs tokens <index.html>` | `tokens.json` (DTCG 2025.10), `tailwind.theme.css` (Tailwind v4), and `tokens.dark.json` plus `taste.resolver.json` when the canvas has dark values. Fluid type sizes (`clamp()`) are kept as written, marked fluid, and become Tailwind `text-*` sizes. |
@@ -107,6 +108,10 @@ The agent runs these. You can too.
   instructions.
 - **Never your secrets.** It never types into password, code or card fields, nor into any field on
   a sign-in page.
+- **robots.txt first.** Before opening a page of a website, it reads the site's robots.txt and stops at
+  pages barred for everyone or for Claude, redirects and script links included. If the file can't be
+  read, the site counts as barred. Only a one-time code passes it, for a site you say is yours or
+  whose owner agreed. The signed-in walk of your own product is not a website run and is not held to it.
 - **Bounded reading of docs and fonts.** `docs` makes GET requests only, to the product's own domain
   (plus a help URL you pass), within page, size and time limits. `fonts` downloads only from
   Fontsource and only open-licence files, into the canvas's `fonts/` folder. `icons` fetches only from
@@ -116,6 +121,19 @@ The agent runs these. You can too.
 - **Consent banners.** `site` and `open` decline a recognised cookie or consent banner when it has
   a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
   the banner, and never click at all once you're signed in.
+
+## What's new in 1.4.1
+
+- **A page blueprint:** `measure.mjs blueprint` writes the measured layout of each page type straight
+  from the walk, so spacing, sizes and positions are no longer retyped by hand.
+- **Space between sections** at each width, and phone type sizes that were missing on some sites.
+- **robots.txt is read first**, and a barred page is not opened.
+- **Fewer wrong refusals:** ordinary website addresses such as `/post/…` or a slug with "new" in it
+  pass. After a refused `go`, `snap` no longer saves the previous page under the new name.
+- **Better first screens:** taken before the scroll, so a header that hides on scroll stays in the picture. A
+  site slow to answer is waited for.
+- **Stricter checks:** a product walk snapped with `--widths` keeps the full check for account names;
+  colours written as `oklch()` or `lab()` are read; condensed and expanded fonts keep their width.
 
 ## What's new in 1.4.0: websites
 

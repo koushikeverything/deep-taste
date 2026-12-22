@@ -4,7 +4,7 @@ description: 'Capture a product''s or website''s look and feel as a canvas of it
 compatibility: 'Node 18+ (Node 22+ for app and website walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
@@ -23,6 +23,7 @@ logged-in app, an image, a video, a PDF, a photo of an object, code you have.
 ```
 taste/<source-slug>/index.html   values (:root) + rules (header) + one <template> per piece
 taste/<source-slug>/canvas.js    copied from canvas/, never edited
+taste/<source-slug>/blueprint.md whole website only: the measured layout of each page type, from `M blueprint`
 taste/<source-slug>/coverage.md  whole product only: every area, captured or skipped and why
 taste/<source-slug>/tokens.json  the values as design tokens (DTCG), + tailwind.theme.css; from `M tokens`
 taste/<source-slug>/fonts/       open-licence font files + licences, from `M fonts`
@@ -119,6 +120,9 @@ A website run is the walk on public pages, with no sign-in. Read
 
 1. `E open <url> R --site`: a hidden Chrome on a throwaway profile, deleted at `E close R`. It
    measures the cookie banner's style (`R/consent.json`) before declining it, and never accepts.
+   It reads the site's robots.txt first and refuses a site, or a page, that bars automated readers
+   or Claude. Tell the user and offer another source; the approval code is only for a site the user
+   says is theirs or has its owner's permission.
    **A bot challenge or access-denied page** stops `open`, `go` and `snap` for that site. Tell the
    user, then `E close R`. Never retry it or work around it. Pages already snapped still count:
    `E merge R` and write the canvas from them. List each stopped page in `coverage.md` as
@@ -137,7 +141,10 @@ A website run is the walk on public pages, with no sign-in. Read
 5. **Icons.** When the merge lists Recurring icons, run `M icons taste/<slug> --run R` and draw an
    `Icons · …` piece, as in 1W step 6 (`check` warns when one is missing). With none, add
    `icons · none recurring` to `coverage.md`.
-6. Write the canvas per references/website.md: one piece per section type, a `Layout · <page type>`
+6. `M blueprint taste/<slug> --run R` writes `blueprint.md`: every section's space above, height, columns,
+   texts, buttons and cards as measured, at 1440 and 375. Draw from it and mark what you draw with
+   its keys (`data-el`); `check` holds each to its measure. Never retype it or edit it.
+7. Write the canvas per references/website.md: one piece per section type, a `Layout · <page type>`
    piece per page type, a breakpoint piece, `--taste-text-*` fluid tokens, and `coverage.md`.
    Its header has no `Screens:` line; `Source:` names the site and the date. `check` gives it the
    website budget of 40 pieces when it is held to the site digest (`--run R`) or has pieces with
@@ -367,7 +374,7 @@ no `Icons` piece, icon files with no licence line, panel regions in a layout wit
 `--taste-surface-*` token matching their light and dark surfaces (or two swapped within a layout),
 `data-region` elements more than 2px off their size in every layout (or in the one their
 `data-layout` names), an unknown `data-layout`, and key-screen components with no piece or line. Fix them all. A website digest adds the six-width
-pass and the coverage and copied-words checks in [references/website.md](references/website.md).
+pass, the `data-el` measures and the coverage and copied-words checks in [references/website.md](references/website.md).
 
 It then shoots every piece alone at 1:1. Put each shot beside the same part of the source and
 fix the first difference you see, then the next, in this order: size and weight of the largest
@@ -398,7 +405,10 @@ When work should follow a canvas in `taste/`: read its `:root` values and header
 Palette, Fonts, Type scale and Signature, the elements the work needs, and the Application piece.
 Copy the values block as is, reuse the pieces' CSS directly, and hold every rule and Avoid. In
 another project, use `tokens.json` or `@import` `tailwind.theme.css` (utilities like `text-ink`,
-`rounded-taste` then follow light and dark on their own). Where
+`rounded-taste` then follow light and dark on their own). For a page
+of a website taste, **`blueprint.md` is the layout**: take the section order, the space above each section, the column
+lines (x), the sizes, fills and borders from the page type that fits, or the nearest one, on desktop
+and on phone. Where a piece differs from it, it wins. Where
 the canvas is silent, choose what the Application piece would. Never bring in the source's name,
 words or pictures. Build each shell at its own Layout table's sizes, panels on their
 surface tokens and `panel: no` regions showing the page; content sits in the container column when

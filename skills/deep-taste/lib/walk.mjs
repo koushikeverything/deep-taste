@@ -12,12 +12,13 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, read
 import { join } from 'node:path'
 import { evaluate, markRendered, screenshot, sleep, timeout } from './chrome.mjs'
 import { DATA_NOTE, clean, cssShow, digestMarkdown, kind, quote } from './digest-format.mjs'
-import { DIGEST, REGIONS, SETTLE, load, probe } from './page.mjs'
-import { DESKTOP, PHONE, challengeMessage, challengeWall, challengedRefusal, describe, hiddenWall, navigate, pageState, pageTargets, readSession, recordChallenge, saveSession, settle, siteNavRefusal, siteWall, withTab } from './session.mjs'
+import { DIGEST, REGIONS, SETTLE, consent, load, probe } from './page.mjs'
+import { DESKTOP, GO_PENDING, PHONE, challengeMessage, challengeWall, challengedRefusal, describe, hiddenWall, navigate, pageState, pageTargets, readSession, recordChallenge, saveSession, settle, siteNavRefusal, siteRun, siteWall, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
 import { WIDTHS, sweep, sweepSummary } from './sweep.mjs'
 import { goCheck, readRefs, siteNavOk } from './urlguard.mjs'
 import { consume, pageKey, refusal } from './approve.mjs'
+import { liftPage, runBar } from './robots.mjs'
 
 /** @typedef {import('./session.mjs').Tab} Tab */
 
@@ -98,8 +99,10 @@ async function walkTab(run, fn, { ok = undefined } = {}) {
   // host a challenge stopped this run on. Neither is passed by an approval code (hard, below)
   /** @param {string} u */
   const hard = (u) => (held.site && !siteNavOk(held.startUrl, u)) || !!challengedRefusal(run, u, 'the walk')
+  // A-09: robots.txt holds every navigation of a website run, a click's or a redirect's too
+  const robots = held.site ? await runBar(run, held.startUrl) : null
   /** @type {{ allow: (u: string) => boolean, blocked: string[] }} */
-  const nav = { blocked: [], allow: (u) => !hard(u) && (allowed.has(pageKey(u)) || !goCheck(u, Object.values(readRefs(run))).refuse) }
+  const nav = { blocked: [], allow: (u) => !hard(u) && (allowed.has(pageKey(u)) || (!robots?.(u) && !goCheck(u, Object.values(readRefs(run)), { site: siteRun(held) }).refuse)) }
   /** @type {any} */
   let action = null
   const guard = held.mode !== 'visible-signin'
@@ -128,7 +131,9 @@ async function walkTab(run, fn, { ok = undefined } = {}) {
     if (held.site && urls.some((u) => !siteNavOk(held.startUrl, u))) throw new Error(siteNavRefusal(held.startUrl, urls))
     const ch = urls.map((u) => challengedRefusal(run, u, 'the walk')).find(Boolean)
     if (ch) throw new Error(ch)
-    const why = `Blocked navigation to ${urls.map((u) => quote(u, 200)).join(', ')}: ${goCheck(urls[0], Object.values(readRefs(run))).why || 'its address is not one the walk may open.'} Nothing was requested.`
+    const why = `Blocked navigation to ${urls.map((u) => quote(u, 200)).join(', ')}: ${goCheck(urls[0], Object.values(readRefs(run)), { site: siteRun(held) }).why || 'its address is not one the walk may open.'} Nothing was requested.`
+    const bar = urls.map((u) => robots?.(u)).find(Boolean)
+    if (bar) throw new Error(bar)
     if (action) throw refusal(run, { ...action, navs: urls }, why, ok)
     throw new Error(`${why} This command takes no approval: tell the user what tried to open.`)
   }
@@ -157,6 +162,7 @@ async function followNewTab(c, before) {
 }
 
 export async function look(run, all) {
+  rmSync(goMark(run), { force: true }) // A-09: whoever looks sees which page this is
   await walkTab(run, async (c) => {
     const { st, login } = await pageState(c)
     const full = all ? await evaluate(c.send, probe('controls', true)) : st
@@ -171,7 +177,7 @@ export async function look(run, all) {
     // U9 Vercel #13: the sign-in window is not pinned to the snap size
     console.log(`Viewport ${full.vw}×${full.vh} (screenshot at ${full.dpr}×)${c.s.mode === 'visible-signin' ? ' (snaps are 1440×900)' : ''} · scrolled ${full.scroll[0]} of ${full.scroll[1]}px`)
     // S17: a link look calls view-only must also pass goCheck (no write verb in its address)
-    for (const k of full.list) if (!k.writes && k.href) { const a = absolute(k.href, full.url); if (!a || goCheck(a, []).refuse) k.writes = true }
+    for (const k of full.list) if (!k.writes && k.href) { const a = absolute(k.href, full.url); if (!a || goCheck(a, [], { site: siteRun(c.s) }).refuse) k.writes = true }
     console.log(`\nControls (⚠ = not view-only: E refuses it with a code, so ask the user first; 🔒 = the user types it):`)
     for (const k of full.list)
       console.log(`[${k.n}] ${kind(k.kind)} ${lab(k.label)}${k.href ? ' → ' + quote(k.href, CAP.href) : ''}${k.state.length ? ' (' + k.state.join(', ') + ')' : ''}${k.writes ? ' ⚠' : ''}${k.secret ? ' 🔒' : ''}`)
@@ -241,8 +247,12 @@ export async function click(run, target, ok) {
       let why = k.why ? `${lab(k.label)} is ${k.why}` : ''
       // U15b P1-2: every <a href> runs goCheck on its live, whole address (not look's shortened one)
       const href = await evaluate(c.send, `(() => { const e = document.querySelector('[data-taste-ref="${k.n}"]'); return e && e.tagName === 'A' && e.hasAttribute('href') ? e.href : null })()`)
+      // before any approval: a click's code is for the control, not for a page robots.txt bars
+      // A-09: a script may fetch the page and change the address without a navigation the guard sees
+      const bar = c.s.site && href ? (await runBar(run, c.s.startUrl))(href) : null
+      if (bar) throw new Error(`Not clicked: ${bar} Open it with go if the user approves it.`)
       if (!why && href !== null) {
-        const g = href ? goCheck(href, Object.values(readRefs(run))) : { refuse: 'scheme', why: 'its address is not a URL.' }
+        const g = href ? goCheck(href, Object.values(readRefs(run)), { site: siteRun(c.s) }) : { refuse: 'scheme', why: 'its address is not a URL.' }
         if (g.refuse) why = `${lab(k.label)} is a link, and ${g.why}`
       }
       // S18, U15b P2-6: the code binds the control's item (its row's text and its markup's hash)
@@ -536,8 +546,21 @@ export async function scroll(run, how = 'down', inN) {
   await look(run, false)
 }
 
+// A-09: a go that did not arrive leaves the page before it on screen. The mark is set before a go and cleared by the
+// next look (every go that arrives ends in one), and snap refuses while it is there: it once saved the old page
+// under the new page's name.
+const goMark = (/** @type {string} */ run) => join(run, GO_PENDING)
+const MARKED = (/** @type {string} */ run) => existsSync(goMark(run))
+
+/** @param {string} run @param {string} where a URL, back, forward or reload @param {string | boolean} [ok] */
 export async function go(run, where, ok) {
+  if (!String(where ?? '').trim()) throw new Error('go needs a URL, or back, forward or reload. Nothing was opened.')
   let stop = ''
+  const held = readSession(run) // a run that was never opened says so, and gets no mark
+  writeFileSync(goMark(run), JSON.stringify({ to: clean(where, 300) }))
+  // robots.txt binds a website run, whichever page it goes to (the user's code passes one page)
+  const robots = held.site ? await runBar(run, held.startUrl) : null
+  let lift = ''
   await walkTab(run, async (c) => {
     // S17: reload, back and forward pass goCheck too (a history entry may be a write URL), as go does;
     // S18: a refused one needs the user's code for that URL
@@ -547,12 +570,15 @@ export async function go(run, where, ok) {
       const stopped = challengedRefusal(run, url, 'go')
       if (stopped) throw new Error(stopped)
       if (c.s.site && !siteNavOk(c.s.startUrl, url)) throw new Error(siteNavRefusal(c.s.startUrl, [url]))
-      const g = goCheck(url, Object.values(readRefs(run)))
+      const barred = robots?.(url)
+      const plain = goCheck(url, Object.values(readRefs(run)), { site: siteRun(c.s) })
+      const g = barred && plain.refuse !== 'scheme' ? { refuse: 'robots', why: plain.refuse ? `${barred} Also: ${plain.why}` : barred } : plain
       if (g.refuse === 'scheme') throw new Error(g.why)
       const action = { cmd: `go ${what}`, label: '', sel: '', url }
       const appr = g.refuse || typeof ok === 'string' ? consume(run, ok, action) : null
-      if (g.refuse && !appr) throw refusal(run, action, `${g.why} Never go to the link of a control look flagged ⚠ to get around the guard.`, ok)
+      if (g.refuse && !appr) throw refusal(run, action, g.refuse === 'robots' ? g.why : `${g.why} Never go to the link of a control look flagged ⚠ to get around the guard.`, ok)
       c.approve(action, appr)
+      if (appr && barred) lift = url // the page the user approved: snap may reload it
       if (appr) c.allowNav(url) // U15b P2-2: the code was for exactly this URL
     }
     if (where === 'reload') {
@@ -587,7 +613,17 @@ export async function go(run, where, ok) {
     process.exitCode = 1
     return
   }
+  if (lift) await liftPage(run, held.startUrl, lift)
   await look(run, false)
+}
+
+/**
+ * A-09: a website run's cookie banner can come back on the next page: hidden with CSS before a snap (nothing is
+ * clicked, nothing accepted). A product run is left as it is.
+ * @param {Tab} c
+ */
+const hideConsent = async (c) => {
+  if (c.s.site) await evaluate(c.send, consent(true)).catch(() => '')
 }
 
 // The open layers as controls() reports them, read without touching look's numbers
@@ -674,7 +710,8 @@ async function shellChange(c, before, shellWas) {
 export async function snap(run, name, o) {
   const root = join(run, 'snaps')
   mkdirSync(root, { recursive: true })
-  const index = readdirSync(root).filter((d) => /^\d+-/.test(d)).length + 1
+  // one past the highest, so a deleted snap's number is never given again
+  const index = Math.max(0, ...readdirSync(root).map((d) => Number(/^(\d+)-/.exec(d)?.[1] ?? 0))) + 1
   const dir = join(root, `${String(index).padStart(2, '0')}-${slug(name)}`)
   await walkTab(run, async (c) => {
     // loop 4 F-01, W2: a challenge page is never snapped (checked before the snap folder exists)
@@ -683,16 +720,20 @@ export async function snap(run, name, o) {
     if (stopped) throw new Error(stopped)
     const challenge = (await challengeWall(c, 'snap')).text
     if (challenge) throw new Error(challenge)
+    if (MARKED(run)) throw new Error('The last go did not arrive, so the page on screen is still the one before it. Nothing was snapped. Go to a page that opens, or run look to see where you are and snap that.')
     const wall = await evaluate(c.send, probe('loginState'))
     if (/identity provider|refused/.test(wall.signals.join(' '))) throw new Error(`This is the identity provider's page (${clean(new URL(wall.url).hostname, 100)}), not the product: nothing to snap here. Wait for the user to finish signing in, then run: login <run>`)
     if (wall.wall && c.s.site) throw new Error(siteWall(wall)) // F-06: skipped, never signed in to
     if (wall.wall && c.s.mode === 'headless') throw new Error(hiddenWall(wall))
-    if (o.phone || o.widths) {
+    // A-09: a page a script reached is held to robots.txt too
+    const bar = c.s.site ? (await runBar(run, c.s.startUrl))(here) : null
+    if (bar) throw new Error(`${bar} Nothing was snapped.`)
+    if (o.phone || o.widths || (o.theme === 'dark' && c.s.site)) {
       // U15b P2-2: the phone pass reloads the page: only an address goCheck passes (the navigation
       // guard would block the reload too). Checked before anything is snapped. Loop 4 U3: --widths
       // reloads at 375 as a phone, so it is guarded the same way.
-      const flag = o.phone ? '--phone' : '--widths'
-      const g = goCheck(await evaluate(c.send, 'location.href'), Object.values(readRefs(run)))
+      const flag = o.phone ? '--phone' : o.widths ? '--widths' : '--theme dark'
+      const g = goCheck(await evaluate(c.send, 'location.href'), Object.values(readRefs(run)), { site: siteRun(c.s) })
       if (g.refuse) throw new Error(`snap ${flag} reloads the page, and ${g.why} Nothing was snapped. Go to a page whose address says nothing about writing, or snap without ${flag}.`)
     }
     mkdirSync(dir, { recursive: true })
@@ -703,6 +744,7 @@ export async function snap(run, name, o) {
     let busy = []
     for (const t0 = Date.now(); Date.now() - t0 < 8000; await sleep(250)) if (!(busy = await evaluate(c.send, BUSY)).length) break
     const busyNote = busy.length ? `⚠ After 8 s the page still shows a loading state (${busy.map((/** @type {string} */ b) => quote(b, 40)).join(', ')}): this snap may show it, not the page. Snap again once it has loaded.` : ''
+    await hideConsent(c)
     const st = { open: await evaluate(c.send, OPEN_LAYERS) } // read without renumbering look's controls (R-12)
     const still = !!(o.still || st.open.length > 0)
     const themeRequested = o.theme || null
@@ -721,6 +763,22 @@ export async function snap(run, name, o) {
       }
       await scheme(themeRequested)
       await sleep(700)
+      // A-09: a website may read the theme once, as it loads: reload with dark set, as `M site` does (a product keeps
+      // its screen: a reload could lose the state the walk set up)
+      if (before !== null && c.s.site && before === (await evaluate(c.send, FINGERPRINT))) {
+        const loaded = c.events('Page.loadEventFired')
+        await c.send('Page.reload')
+        await timeout(loaded, 30_000)
+        await settle(c)
+        // W2: the reload is a new request: a challenge stops the snap, and its folder is removed (below)
+        const ch = await evaluate(c.send, probe('challengeState')).catch(() => null)
+        if (ch?.challenge) {
+          recordChallenge(run, String(ch.url ?? ''))
+          throw new WidthsFailed(`${challengeMessage(ch, 'snap --theme dark', true)}\nThe snap stopped at its reload; its folder was removed.`)
+        }
+        await hideConsent(c)
+        await sleep(300)
+      }
       if (before !== null && before === (await evaluate(c.send, FINGERPRINT))) {
         themeApplied = null
         themeWarning = `⚠ dark had no effect: this page ignores prefers-color-scheme (its theme is likely an app setting). Ask the user before switching the app's own theme, and set it back after.`
@@ -732,12 +790,16 @@ export async function snap(run, name, o) {
     const vp = await evaluate(c.send, '({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio })')
     const files = []
     // still: as it is, no scroll; otherwise scrolled through once, then sliced
+    // A-09: a website's first screen is taken before the scroll: a header that hides on scroll, or a drawn scene that
+    // stops painting, is missing after it
+    const first = !still && c.s.site ? await c.send('Page.captureScreenshot', { format: 'png' }) : null
     const height = still ? 0 : await evaluate(c.send, SETTLE)
     if (!still && height > 940) {
       const slices = Math.min(8, Math.ceil(height / 900))
       for (let i = 0; i < slices; i++) {
         const f = join(dir, `desktop-${i + 1}.png`)
-        await screenshot(c.send, f, { x: 0, y: i * 900, width: 1440, height: Math.min(900, height - i * 900) })
+        if (!i && first) writeFileSync(f, Buffer.from(first.data, 'base64'))
+        else await screenshot(c.send, f, { x: 0, y: i * 900, width: 1440, height: Math.min(900, height - i * 900) })
         files.push(f)
       }
     } else {
@@ -823,7 +885,7 @@ export async function snap(run, name, o) {
       // collapsed)? Report it and the control that would restore it; never click it.
       phoneNote = [phoneNote, await shellChange(c, elements, shellWas)].filter(Boolean).join('\n')
     }
-    appendFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index, name, dir, url: digest.url, pattern: pattern(new URL(digest.url).pathname), title: digest.title, open: st.open, theme: themeRequested, note: o.note || null, viewport: [vp.w, vp.h], dpr: vp.dpr, still, themeRequested, themeApplied, at: new Date().toISOString(), ...(o.widths ? { widths: [...WIDTHS] } : {}) }) + '\n')
+    appendFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index, name, dir, url: digest.url, pattern: pattern(new URL(digest.url).pathname), title: digest.title, open: st.open, theme: themeRequested, note: o.note || null, ...(c.s.site ? { site: true } : {}), viewport: [vp.w, vp.h], dpr: vp.dpr, still, themeRequested, themeApplied, at: new Date().toISOString(), ...(o.widths ? { widths: [...WIDTHS] } : {}) }) + '\n')
     // S3, S10: the digest values are page strings: one line each, capped, under the data line
     const top = (rows, n = 4) => (rows || []).slice(0, n).map((r) => clean(r.value, 120)).join(' | ')
     // the theme once: not again when the name already says it ("overview · dark" --theme dark)

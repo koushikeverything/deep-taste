@@ -1,0 +1,205 @@
+// @ts-check
+// A-09: `M blueprint <taste/slug> --run <R>` writes the measured layout of a website run straight into the
+// canvas folder as blueprint.md: per page type, at 1440 and on a phone, every section's space above, height,
+// ground and columns, and what it holds (texts, pills, buttons, cards, media) with positions, sizes, weights
+// and colours. The 1.4.0 benchmark lost these numbers between the run and the canvas, where an agent retyped
+// them; here nothing is retyped. Measures and font names only: no text, picture, link or logo of the site is in it (W7).
+// Each item has a key (home.3.2: page type, section, item). A canvas element drawn from it carries
+// data-el="home.3.2", and `M check` holds the element to the item (elementChecks).
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { deltaE, rgba } from './audit.mjs'
+import { quote } from './digest-format.mjs'
+import { writeInside } from './fonts.mjs'
+import { scrub } from './scrub.mjs'
+import { gapBefore } from './site-digest.mjs'
+import { SECTION_TYPES } from './sections.mjs'
+import { PHONE_W, RICH } from './sweep.mjs'
+
+const read = (/** @type {string} */ f) => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return null } }
+const num = (/** @type {unknown} */ x) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
+const WORD = /^[a-z][a-z0-9 -]{0,30}$/i
+const word = (/** @type {unknown} */ s, none = '') => (WORD.test(String(s ?? '')) ? String(s) : none)
+const HEX = /^#[0-9a-f]{6}( @\d{1,3}%)?$/i
+const hex = (/** @type {unknown} */ c) => (HEX.test(String(c ?? '')) ? String(c) : null)
+
+// closed lists: a page can name its own elements (<acme-price>) and patch what it reports, so no word of its choosing is printed
+const KINDS = ['text', 'pill', 'button', 'card', 'media'], CASES = ['none', 'uppercase', 'lowercase', 'capitalize'], LINES = ['none', 'underline', 'line-through', 'overline']
+const ALIGNS = ['start', 'left', 'center', 'right', 'end', 'justify']
+const TAGS = 'h1 h2 h3 h4 h5 h6 p a span div li label button strong em b i small sup sub time code pre blockquote cite q dt dd td th figcaption summary legend address mark img picture video canvas svg iframe object embed'.split(' ')
+const one = (/** @type {string[]} */ list, /** @type {unknown} */ v, /** @type {string} */ none) => (list.includes(String(v)) ? String(v) : none)
+
+/** @typedef {{ kind: string, tag: string, box: number[], n: number, size: number | null, lineHeight: number | null, weight: number | null, tracking: number, colour: string | null, align: string, transform: string, line: string, fill: string | null, border: { w: number, colour: string, all: boolean } | null, radius: number | null, columns: number | null, gap: number | null, step: number | null, font: string | null }} Item */
+/** An outline entry as kept in sweep.json, reduced to numbers, hex colours and plain words. @param {any} o @returns {Item | null} */
+function itemOf(o) {
+  if (!o || !Array.isArray(o.box) || o.box.length !== 4 || !o.box.every((/** @type {unknown} */ v) => num(v) !== null)) return null
+  const border = o.border && hex(o.border.colour) && num(o.border.w) !== null ? { w: o.border.w, colour: o.border.colour, all: !!o.border.all } : null
+  return { kind: one(KINDS, o.kind, 'text'), tag: one(TAGS, o.tag, ''), box: o.box, n: num(o.n) ?? 1, size: num(o.size), lineHeight: num(o.lineHeight), weight: num(o.weight), tracking: num(o.tracking) ?? 0, colour: hex(o.colour), align: one(ALIGNS, o.align, ''), transform: one(CASES, o.transform, 'none'), line: one(LINES, o.line, 'none'), fill: hex(o.fill), border, radius: num(o.radius), columns: num(o.columns), gap: num(o.gap), step: num(o.step), font: /^[\w][\w-]*( [\w-]+){0,4}$/.test(String(o.font ?? '')) ? String(o.font) : null }
+}
+
+/** @typedef {{ type: string, at: number, before: number, height: number, repeat: number, surface: string | null, theme: string, contentWidth: number | null, grid: { columns: number, gap: number | null } | null, items: { key: string, item: Item }[] }} BpSection */
+/** @typedef {{ type: string, snap: string, header: { height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] } | null, desktop: BpSection[], phone: BpSection[] }} BpPage */
+
+/**
+ * The pages of a run, one per page type (the first snapped sample), with keyed items.
+ * @param {string} run @returns {BpPage[]}
+ */
+export function blueprintPages(run) {
+  const site = read(join(run, 'app-digest.json'))?.site
+  if (!site) throw new Error(`No website part in ${join(run, 'app-digest.json')}: blueprint is for a website run (open --site, snap --widths, then \`node explore.mjs merge ${run}\`).`)
+  /** @type {BpPage[]} */
+  const out = []
+  const root = join(run, 'snaps')
+  const have = new Set(existsSync(root) ? readdirSync(root) : [])
+  for (const p of site.pageTypes ?? []) {
+    const type = /^[a-z0-9][a-z0-9-]{0,39}$/.test(String(p.type)) ? String(p.type) : 'other'
+    if (!p.snap || !have.has(p.snap) || out.some((x) => x.type === type)) continue
+    const sw = scrub(read(join(root, p.snap, 'sweep.json'))?.at ?? null, { depth: 10, items: 200 })
+    if (!Array.isArray(sw)) continue
+    const at = (/** @type {number} */ w) => sw.find((/** @type {any} */ a) => a?.width === w && Array.isArray(a.sections))
+    const sectionsAt = (/** @type {number} */ w, /** @type {string} */ mark) => {
+      const a = at(w)
+      if (!a) return []
+      /** @type {BpSection[]} */
+      const list = []
+      a.sections.forEach((/** @type {any} */ s, /** @type {number} */ i) => {
+        const before = gapBefore(a, i), height = num(s.box?.[3]) ?? 0
+        const last = list[list.length - 1]
+        // rows of one shape (a list of posts) are one line with a count
+        const items = (s.outline ?? []).map(itemOf).filter(Boolean)
+        const alike = (/** @type {Item} */ a, /** @type {Item} */ b) => a.kind === b.kind && a.size === b.size && a.weight === b.weight && a.colour === b.colour && a.fill === b.fill && a.border?.colour === b.border?.colour && (Math.abs(a.box[0] - b.box[0]) <= 6 || /^(right|center|end)$/.test(a.align))
+        if (last && last.type === s.type && Math.abs(last.height - height) <= 4 && before <= 1 && last.surface === hex(s.surface) && items.length === last.items.length && items.every((/** @type {Item} */ x, /** @type {number} */ k) => alike(last.items[k].item, x))) { last.repeat++; return }
+        list.push({
+          type: one([...SECTION_TYPES], s.type, 'other'), at: i + 1, before, height, repeat: 1, surface: hex(s.surface), theme: s.theme === 'dark' ? 'dark' : 'light', contentWidth: num(s.contentWidth),
+          grid: s.grid && num(s.grid.columns) ? { columns: s.grid.columns, gap: num(s.grid.gap?.[1]) } : null,
+          items: items.map((/** @type {Item} */ item, /** @type {number} */ k) => ({ key: `${type}${mark}.${i + 1}.${k + 1}`, item })),
+        })
+      })
+      return list
+    }
+    const h = at(RICH)?.header
+    out.push({
+      type, snap: String(p.snap),
+      header: h ? { height: num(h.height) ?? 0, surface: hex(h.surface), transparent: h.transparent === true, items: (h.outline ?? []).map(itemOf).filter(Boolean).map((/** @type {Item} */ item, /** @type {number} */ k) => ({ key: `${type}.0.${k + 1}`, item })) } : null,
+      desktop: sectionsAt(RICH, ''), phone: sectionsAt(PHONE_W, '@375'),
+    })
+  }
+  return out
+}
+
+/** every keyed item of the pages @param {BpPage[]} pages @returns {Map<string, Item>} */
+export const blueprintItems = (pages) => new Map(pages.flatMap((p) => [...(p.header?.items ?? []), ...p.desktop.flatMap((s) => s.items), ...p.phone.flatMap((s) => s.items)]).map((x) => [x.key, x.item]))
+
+/** One item as a line of measures. @param {string} key @param {Item} i @param {string[]} fonts */
+function line(key, i, fonts) {
+  const [x, y, w, h] = i.box
+  const bits = [`x ${x}, y ${y}, ${w}×${h}`]
+  if (i.size !== null) bits.push(`${i.size}px${i.lineHeight !== null ? `/${i.lineHeight}` : ''} weight ${i.weight ?? '?'}${i.font && fonts.length > 1 && fonts.includes(i.font) ? ` F${fonts.indexOf(i.font) + 1}` : ''}${i.tracking ? ` tracking ${i.tracking}em` : ''}`, `ink ${i.colour ?? '?'}`)
+  if (i.transform !== 'none') bits.push(i.transform)
+  if (i.line !== 'none') bits.push(i.line)
+  if (i.align === 'center' || i.align === 'right' || i.align === 'end') bits.push(i.align)
+  if (i.kind === 'button' || i.kind === 'pill' || i.kind === 'card') bits.push(i.fill ? `fill ${i.fill}` : 'no fill', i.border ? `border ${i.border.w}px ${i.border.colour}${i.border.all ? '' : ' (rule, not all sides)'}` : 'no border')
+  if (i.radius) bits.push(i.radius >= 999 ? 'fully round' : `radius ${i.radius}`)
+  if (i.kind === 'card' && i.columns) bits.push(`${i.columns} in a row${i.gap !== null ? `, ${i.gap}px apart` : ''}`)
+  return `- \`${key}\` ${i.kind}${i.tag && i.kind !== 'card' ? ` ${i.tag}` : ''}${i.n > 1 ? ` ×${i.n}${i.step ? ` every ${i.step}` : ''}` : ''}: ${bits.join(' · ')}`
+}
+
+/** blueprint.md. @param {BpPage[]} pages @param {string} origin */
+export function blueprintMarkdown(pages, origin) {
+  const out = [
+    '# Blueprint: the measured layout',
+    '',
+    `Written by \`M blueprint\` from ${origin ? quote(origin, 120) : 'a website run'}; do not edit. Measures only, no words or pictures of the site.`,
+    '',
+    '**Build from these numbers.** They are the site\'s own; where a piece in the canvas differs, these win.',
+    '',
+    '- **Space above** is the empty space between a section and the one before it. It is the page\'s rhythm: keep it, on new pages too.',
+    '- **x** is from the page\'s left edge, **y** from the section\'s top. Items that share an x share a column line: put new content on the same lines.',
+    `- Desktop is ${RICH} wide, phone ${PHONE_W}. Sizes on the phone are measured, not scaled.`,
+    '- ×n: how many items have that look; the box is the first one\'s, and "every N" the step down to the next. A text\'s x and width are its words\' own, not its column\'s. No fill, or no border, means exactly that.',
+    '- For a page the site does not have, take the nearest section here, and keep its space above, column lines, sizes, fills and borders.',
+  ]
+  const uses = new Map()
+  for (const i of blueprintItems(pages).values()) if (i.font) uses.set(i.font, (uses.get(i.font) ?? 0) + i.n)
+  const fonts = [...uses].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([f]) => f)
+  if (fonts.length) out.push(`- Fonts, as the site names them (use the canvas's Fonts piece and Swaps for the file to load): ${fonts.map((f, i) => `F${i + 1} ${quote(f, 40)}`).join(' · ')}`)
+  const list = (/** @type {BpSection[]} */ secs) => {
+    secs.forEach((s, i) => {
+      out.push('', `**${s.at}${s.repeat > 1 ? `–${s.at + s.repeat - 1}` : ''}. ${s.type}${s.repeat > 1 ? ` ×${s.repeat} alike` : ''}** · space above ${s.before}${!i && s.before > 200 ? ' (a drawn scene or a picture outside the sections fills it: see the shot)' : ''} · height ${s.height} · ${s.theme}${s.surface ? ` ground ${s.surface}` : ''}${s.contentWidth ? ` · content ${s.contentWidth} wide` : ''}${s.grid ? ` · ${s.grid.columns} columns${s.grid.gap !== null && s.grid.gap >= 0 ? `, gap ${s.grid.gap}` : ''}` : ''}`)
+      out.push(...s.items.map((x) => line(x.key, x.item, fonts)))
+    })
+  }
+  for (const p of pages) {
+    out.push('', `## ${p.type} · desktop ${RICH}`)
+    if (p.header) out.push('', `**Header** · ${p.header.height} tall${p.header.surface ? ` · on ${p.header.surface}${p.header.transparent ? ' (no fill of its own)' : ''}` : ''}`, ...p.header.items.map((x) => line(x.key, x.item, fonts)))
+    list(p.desktop)
+    if (p.phone.length) { out.push('', `## ${p.type} · phone ${PHONE_W}`); list(p.phone) }
+  }
+  return out.join('\n') + '\n'
+}
+
+/**
+ * Holds a canvas's [data-el] elements (page/check.js's pass at 1440) to the measured items. Problems: another
+ * size (1px), weight (more than 60), ink, underline, fill, border or radius; a key the blueprint does not have.
+ * A canvas with section pieces and no data-el at all is a problem too: nothing in it can be held to the site.
+ * A phone key (home@375.…) is held at 375, every other at 1440.
+ * @param {{ id: string, els?: any[], sections?: any[] }[]} pieces the pass at 1440 @param {Map<string, Item>} items
+ * @param {{ id: string, els?: any[] }[]} [phone] the pass at 375
+ * @returns {{ problems: string[], warnings: string[] }}
+ */
+export function elementChecks(pieces, items, phone = pieces) {
+  /** @type {string[]} */
+  const problems = [], warnings = []
+  const same = (/** @type {string | null} */ want, /** @type {string | null} */ got, o = 1) => {
+    const [a, b] = [want, got].map((c) => (c ? rgba(c) : null))
+    if (got && !b) return true // a colour form this cannot read is not called wrong
+    if (b) b[3] *= o
+    const none = (/** @type {number[] | null} */ c) => !c || c[3] < 0.03
+    if (none(a) || none(b)) return none(a) && none(b)
+    return deltaE(a, b) <= 3 && Math.abs(/** @type {any} */ (a)[3] - /** @type {any} */ (b)[3]) <= 0.06
+  }
+  let held = 0
+  const isPhone = (/** @type {any} */ e) => String(e.key).includes('@375')
+  for (const p of [...pieces.map((x) => ({ id: x.id, els: (x.els ?? []).filter((e) => !isPhone(e)) })), ...phone.map((x) => ({ id: x.id, els: (x.els ?? []).filter(isPhone) }))]) {
+    for (const e of p.els) {
+      const it = items.get(e.key)
+      if (!it) { problems.push(`${p.id}: data-el="${word(String(e.key).replace(/[.@]/g, '-'), '?')}" is not a key in blueprint.md: copy the key of the item it draws, or take the attribute off.`); continue }
+      held++
+      /** @type {string[]} */
+      const off = []
+      if (it.size !== null) {
+        if (Math.abs(e.size - it.size) > 1) off.push(`${e.size}px, measured ${it.size}`)
+        if (it.weight !== null && Math.abs(e.weight - it.weight) > 60) off.push(`weight ${e.weight}, measured ${it.weight}`)
+        if (it.colour && !same(it.colour, e.colour, e.inkAt)) off.push(`ink ${e.colour}, measured ${it.colour}`)
+        if ((it.line === 'underline') !== (e.line === 'underline')) off.push(it.line === 'underline' ? 'no underline, measured underlined' : 'underlined, measured with none')
+      }
+      if (it.kind === 'button' || it.kind === 'pill' || it.kind === 'card') {
+        if (!same(it.fill, e.fill, e.at)) off.push(`fill ${e.fill ?? 'none'}, measured ${it.fill ?? 'none'}`)
+        const want = it.border
+        if (!want !== !e.border) off.push(want ? `no border, measured ${want.w}px ${want.colour}` : 'a border, measured none')
+        else if (want && want.all !== e.border.all) off.push(want.all ? 'a border on some sides, measured on all four' : 'a border on all four sides, measured a rule on some')
+        else if (want && !same(want.colour, e.border.colour, e.at)) off.push(`border ${e.border.colour}, measured ${want.colour}`)
+        if (it.radius !== null && Math.min(it.radius, it.box[3] / 2) - Math.min(e.radius, e.h / 2) > 3) off.push(`radius ${e.radius}, measured ${it.radius}`)
+        else if (it.radius !== null && Math.min(e.radius, e.h / 2) - Math.min(it.radius, it.box[3] / 2) > 3) off.push(`radius ${e.radius}, measured ${it.radius}`)
+      }
+      if (off.length) problems.push(`${p.id}: ${e.key} is drawn at ${off.join('; ')}.`)
+    }
+  }
+  const secs = pieces.filter((p) => p.sections?.length)
+  if (items.size && secs.length && !held) problems.push('No piece carries data-el, so nothing drawn can be held to the site: put data-el="<key from blueprint.md>" on the headings, buttons, pills and cards of the section pieces.')
+  else for (const p of secs) if (items.size && !(p.els ?? []).some((e) => items.has(e.key))) warnings.push(`${p.id}: a section piece with no data-el: mark its heading, buttons and cards with their blueprint.md keys.`)
+  return { problems, warnings }
+}
+
+/** The command. @param {string} dir the canvas folder @param {string} run */
+export function blueprint(dir, run) {
+  if (!existsSync(dir)) throw new Error(`No folder ${dir}: blueprint writes blueprint.md into the canvas folder (taste/<slug>); make it first.`)
+  const pages = blueprintPages(run)
+  const items = blueprintItems(pages)
+  if (!pages.length) throw new Error('No page of this run was snapped with --widths, so there is nothing to write. Snap the pages with --widths, merge, and run this again.')
+  if (!items.size) throw new Error('These sweeps are from an older deep-taste and hold no outlines. Snap the pages again with --widths, merge, and run this again.')
+  const f = writeInside(dir, 'blueprint.md', blueprintMarkdown(pages, String(read(join(run, 'app-digest.json'))?.site?.origin ?? '')))
+  console.log(`${f}: ${pages.map((p) => p.type).join(', ')} · ${items.size} measured items.`)
+  console.log(`Add this line to the canvas header, under Source: in ${basename(dir)}/index.html:\nBlueprint: blueprint.md · measured layout of each page type; build from it`)
+  console.log('Then draw the section pieces from it, each heading, button, pill and card with data-el="<its key>".')
+}

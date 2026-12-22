@@ -21,13 +21,40 @@ export const writeVerb = (u) => {
   return words.find((w) => WRITE_PATH.test(w)) || words.slice(1).map((w, i) => words[i] + w).find((w) => WRITE_PATH.test(w))
 }
 /**
+ * A-09: the write verb of a URL in a website run. That run is signed in nowhere (a throwaway profile), and its
+ * pages are articles and products whose slugs hold ordinary words: /post/<slug>, /blog/new-hq, /like-water. So a
+ * path counts only when a whole segment is an action (/logout, /cart/add, /add-to-cart, /unsubscribe): a verb
+ * that acts on its own, alone or opening a segment of at most three words. A query is held to every verb, as in a product run.
+ */
+const ACTS = /^(?:delete|remove|destroy|erase|send|pay|buy|purchase|checkout|subscribe|unsubscribe|submit|transfer|revoke|signout|logout|logoff|approve|reject|confirm|reset|disconnect|deactivate|cancel|add|vote|upvote|downvote|authorize|authorise|oauth|verify|upload|optout|accept)$/
+/** @param {URL} u @returns {string | undefined} */
+export const siteVerb = (u) => {
+  const q = new URL(u.href)
+  q.pathname = '/'
+  const inQuery = writeVerb(q)
+  if (inQuery) return inQuery
+  for (const seg of decodeURIComponentSafe(u.pathname).split('/')) {
+    // a token link acts wherever the word stands: /one-click-unsubscribe/<token>, /confirm-your-email-address/<token>
+    if (/(^|[^a-z])(unsubscribe|opt-?out)([^a-z]|$)/i.test(seg)) return 'unsubscribe'
+    if (/^(confirm|verify|activate|delete)-.*(email|account|subscription|address|registration)/i.test(seg)) return 'confirm'
+    const words = seg.replace(/\.[a-z0-9]{1,5}$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+    if (!words.length || words.length > 3) continue
+    if (ACTS.test(words[0])) return words[0]
+    if (words.length > 1 && ACTS.test(words[0] + words[1])) return words[0] + words[1]
+  }
+  return undefined
+}
+/** Does a flagged link's label say it acts, by the same short list? @param {unknown} s */
+const labelActs = (s) => String(s ?? '').toLowerCase().split(/[^a-z]+/).filter(Boolean).some((w, i, a) => ACTS.test(w) || ACTS.test(w + (a[i + 1] ?? '')))
+/**
  * S4: may go open this URL without --ok? Only http(s); never the href of a control the latest look
  * flagged ⚠; never a path or query with a strong write verb. Pure.
  * @param {string} url absolute
  * @param {{ href?: string, writes?: boolean, label?: string }[]} refs the latest look's controls
+ * @param {{ site?: boolean }} [o] site: a website run (siteVerb's shorter list; a flagged link counts when its label acts)
  * @returns {{ refuse: 'scheme' | 'flagged' | 'verb' | null, why: string }}
  */
-export function goCheck(url, refs) {
+export function goCheck(url, refs, { site = false } = {}) {
   let u
   try {
     u = new URL(url)
@@ -36,7 +63,7 @@ export function goCheck(url, refs) {
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return { refuse: 'scheme', why: `go opens http(s) pages only, never ${clean(u.protocol, 20)} URLs.` }
   const flagged = refs.find((r) => {
-    if (!r.writes || !r.href) return false
+    if (!r.writes || !r.href || (site && !labelActs(r.label))) return false
     try {
       return same(new URL(r.href)) === same(u)
     } catch {
@@ -44,7 +71,7 @@ export function goCheck(url, refs) {
     }
   })
   if (flagged) return { refuse: 'flagged', why: `${clean(u.href, 300)} is the link of ${lab(flagged.label)}, which look flagged ⚠ (not view-only).` }
-  const verb = writeVerb(u)
+  const verb = site ? siteVerb(u) : writeVerb(u)
   if (verb) return { refuse: 'verb', why: `${clean(u.pathname + u.search, 300)} says "${verb}": opening it may change real data.` }
   return { refuse: null, why: '' }
 }

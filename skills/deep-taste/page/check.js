@@ -36,7 +36,22 @@
       })
       const roles = [...root.querySelectorAll('[data-text-role]')].map((el) => ({ role: (el.getAttribute('data-text-role') || '').trim().toLowerCase().slice(0, 40), size: Math.round(parseFloat(getComputedStyle(el).fontSize) * 100) / 100 }))
       const pages = [...(tpl.hasAttribute('data-page-type') ? [tpl] : []), ...root.querySelectorAll('[data-page-type]')].map((el) => (el.getAttribute('data-page-type') || '').trim().toLowerCase().slice(0, 40))
-      if (sections.length || roles.length || pages.length) pieces.push({ id, sections, roles, pages })
+      // A-09: the elements drawn from a blueprint.md item, as drawn (lib/blueprint.mjs:elementChecks holds them)
+      const paint = (c) => { const p = rgbaOf(c); return p && p[3] > 0.02 ? c.slice(0, 80) : null }
+      const els = [...root.querySelectorAll('[data-el]')].slice(0, 400).map((el) => {
+        const cs = getComputedStyle(el)
+        // the text's look is on the element that holds the text; the fill, border and radius on the marked one
+        const owns = (/** @type {Element} */ e) => [...e.childNodes].some((n) => n.nodeType === 3 && !!n.textContent?.trim())
+        const te = owns(el) ? el : [...el.querySelectorAll('*')].find((e) => !/^(style|script)$/i.test(e.tagName) && owns(e)) || el
+        const ts = getComputedStyle(te)
+        const seenAt = (/** @type {Element | null} */ e) => { let o = 1; for (; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o }
+        let line = 'none'
+        for (let e = /** @type {Element | null} */ (te); e; e = e.parentElement) { if (getComputedStyle(e).textDecorationLine.includes('underline')) line = 'underline'; if (e === el) break }
+        const sides = ['Top', 'Right', 'Bottom', 'Left'].filter((k) => parseFloat(cs['border' + k + 'Width']) > 0 && cs['border' + k + 'Style'] !== 'none' && paint(cs['border' + k + 'Color']))
+        const box = /** @type {HTMLElement} */ (el), rr = cs.borderTopLeftRadius
+        return { key: (el.getAttribute('data-el') || '').trim().slice(0, 60), size: Math.round(parseFloat(ts.fontSize) * 100) / 100, weight: +ts.fontWeight || 400, colour: paint(ts.color), inkAt: seenAt(te), at: seenAt(el), line, fill: paint(cs.backgroundColor), border: sides.length ? { colour: paint(cs['border' + sides[0] + 'Color']), all: sides.length === 4 } : null, radius: (rr.includes('%') ? (parseFloat(rr) / 100) * Math.min(box.offsetWidth, box.offsetHeight) : parseFloat(rr)) || 0, h: box.offsetHeight || 0 }
+      })
+      if (sections.length || roles.length || pages.length || els.length) pieces.push({ id, sections, roles, pages, els })
     }
     return { width: sitePass, pieces }
   }
@@ -91,11 +106,11 @@
   // page; everything else keeps the element rules
   const siteMarks = (t) => t.hasAttribute('data-section') || t.hasAttribute('data-page-type') || !!t.content.querySelector('[data-section], [data-page-type]')
   const site = !!(/** @type {any} */ (window).__deepTasteSite) || tpls.some(siteMarks)
-  const sitewide = (t) => site && (siteMarks(t) || /^(Breakpoints?|Layout)\b/i.test(t.dataset.name || ''))
+  const sitewide = (t) => site && (siteMarks(t) || /^(Breakpoints?|Layout|Header|Announcement|Menu|Mega menu)\b/i.test(t.dataset.name || ''))
   const wide = tpls.filter((t) => +t.dataset.w > 720)
   const bad = wide.filter((t) => !sitewide(t) && (!kind(t) || (kind(t) === 'signature' && +t.dataset.w > 960)))
   const maxLayouts = app ? 3 : 1, maxItems = site ? 40 : app ? 32 : 14
-  if (bad.length || wide.filter((t) => kind(t) === 'layout' && !sitewide(t)).length > maxLayouts || wide.filter((t) => kind(t) === 'signature').length > 1) problems.push((site ? 'Pieces are elements, apart from sections: only section pieces (data-section), page-type layouts (data-page-type), the Breakpoints piece and one Signature piece (≤ 960) may be wider than 720 (' : 'Pieces are elements, not sections: only ' + maxLayouts + ' Layout piece(s) and one Signature piece (≤ 960) may be wider than 720 (') + wide.map((t) => t.id + ' ' + t.dataset.w).join(', ') + ').')
+  if (bad.length || wide.filter((t) => kind(t) === 'layout' && !sitewide(t)).length > maxLayouts || wide.filter((t) => kind(t) === 'signature').length > 1) problems.push((site ? 'Pieces are elements, apart from sections: only section pieces (data-section), page-type layouts (data-page-type), the Breakpoints piece, the Header and menu pieces and one Signature piece (≤ 960) may be wider than 720 (' : 'Pieces are elements, not sections: only ' + maxLayouts + ' Layout piece(s) and one Signature piece (≤ 960) may be wider than 720 (') + (bad.length ? bad : wide).map((t) => t.id + ' ' + t.dataset.w).join(', ') + ').')
   if (tpls.length < 6 || tpls.length > maxItems) problems.push(tpls.length + ' items; make 6–' + maxItems + (site ? ' for a website.' : app ? ' for a whole app.' : '.'))
   const seen = new Set(), names = new Set()
   for (const t of tpls) {
@@ -211,7 +226,7 @@
       return mx - mn < 14
     })
     if (grey) warnings.push(id + ': a flat grey box stands in for a picture (.' + String(grey.className).split(' ')[0] + '); draw it in the source’s colours and light.')
-    items.push({ id, w: +tpl.dataset.w || 640, name: tpl.dataset.name, pairs: [...pairs].map((p) => p.split('|').map(Number)), ...(tpl.hasAttribute('data-page-type') || root.querySelector('[data-section], [data-text-role], [data-page-type]') ? { site: true } : {}) })
+    items.push({ id, w: +tpl.dataset.w || 640, name: tpl.dataset.name, pairs: [...pairs].map((p) => p.split('|').map(Number)), ...(tpl.hasAttribute('data-page-type') || root.querySelector('[data-section], [data-text-role], [data-page-type], [data-el]') ? { site: true } : {}) })
   }
   for (const [line, ids] of Object.entries(big)) if (ids.size > 1) problems.push('“' + line + '” is a large line in ' + [...ids].join(', ') + ': each piece gets its own copy, so the canvas shows more of the taste.')
   return { problems, warnings, items, title: document.title, app, site, missing }

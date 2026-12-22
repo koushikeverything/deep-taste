@@ -186,6 +186,16 @@ describe('R-12: siteWidthChecks on measures (no browser)', () => {
     }
     assert.deepEqual(runCopyGrams(r), [{ salt: 's1', grams: [g] }]) // only v1, n 8, 16 lower-case hex
   })
+  test('T6: in a product run snapped with --widths, a two-word name from the account is still a leak; in a website run it is not', { skip: needsChrome }, () => {
+    const page = canvas({ ...GOOD, hero: GOOD.hero.replace('Quiet tools for loud weeks', 'Priya Raman') })
+    for (const site of [false, true]) {
+      const r = makeRun()
+      writeFileSync(join(r, 'snaps', '01-home', 'elements.json'), JSON.stringify([{ role: 'link', label: 'Priya Raman' }]))
+      writeFileSync(join(r, 'snaps.jsonl'), JSON.stringify({ index: 1, name: 'home', url: 'https://studio.test/', ...(site ? { site: true } : {}) }) + '\n')
+      assert.equal(/A label from the user's account|One of the site's own labels/.test(m(['check', page, tmp(), '--run', r]).out), !site)
+    }
+  })
+
   test('R-14: a product digest has no site key, so loadSite gives null and no site check runs', () => {
     const r = tmp('dt-prod-')
     writeFileSync(join(r, 'app-digest.json'), readFileSync(join(FIX, 'app-digest-audit.json')))

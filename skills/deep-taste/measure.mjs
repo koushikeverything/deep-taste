@@ -1,8 +1,9 @@
 // @ts-check
 // Measures a source so the taste canvas is built from numbers, not guesses. Node 18+, and Chrome, Chromium, Edge or Brave.
 //
-//   node measure.mjs site  <url> <dir> [--themes light,dark] [--states 4] [--widths]   screenshots, states and a style digest, per theme;
+//   node measure.mjs site  <url> <dir> [--themes light,dark] [--states 4] [--widths] [--ok <code>]   screenshots, states and a style digest, per theme;
 //                                                      --widths: also the page at six widths (sweep.json, widths/<w>.png)
+//                                                      --ok: the code of a robots.txt refusal, only when the user says the site is theirs (or its owner agreed)
 //   node measure.mjs image <file> <dir>                palette with shares, and grid.png to read sizes off
 //   node measure.mjs grid  <file> <out.png>            the image with a labelled pixel grid
 //   node measure.mjs crop  <file> x,y,w,h <out.png> [--zoom 4]   a region enlarged, grid in source pixels
@@ -12,6 +13,7 @@
 //   node measure.mjs fonts <taste/slug> [--run <R>]    open-licence fonts the canvas uses, from Fontsource, as local files with their licences
 //   node measure.mjs icons <taste/slug> [--run <R>]    the recurring icons as SVG files (the page's own open-set markup, Octicons, or a Lucide stand-in) and logo.svg, a reference only
 //   node measure.mjs tokens <index.html>                tokens.json (DTCG), tailwind.theme.css, and dark files when the canvas has them
+//   node measure.mjs blueprint <taste/slug> --run <R>   blueprint.md: a website run's measured layout, written straight from the run
 //   node measure.mjs shot  <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]
 //
 // deep-taste: explore.mjs imports the in-page probes (page/*.js via lib/page.mjs) (DIGEST, SETTLE, CONSENT, hoverShots…)
@@ -31,6 +33,7 @@ import { check, shot } from './lib/check.mjs'
 import { digestMarkdown } from './lib/digest-format.mjs'
 import { fonts } from './lib/fonts.mjs'
 import { glyphs } from './lib/glyphs.mjs'
+import { blueprint } from './lib/blueprint.mjs'
 import { crop, gridImage, image, pick } from './lib/image.mjs'
 import { CONSENT, DIGEST, SETTLE } from './lib/page.mjs'
 import { site } from './lib/site.mjs'
@@ -53,7 +56,7 @@ const text = (n, d) => {
   return i >= 0 ? String(rest[i + 1]) : d
 }
 try {
-  if (cmd === 'site' && a && b) await site(a, resolve(b), { themes: parseThemes(text('themes', 'light,dark')), states: parseStates(text('states', '4')), widths: rest.includes('--widths') })
+  if (cmd === 'site' && a && b) await site(a, resolve(b), { themes: parseThemes(text('themes', 'light,dark')), states: parseStates(text('states', '4')), widths: rest.includes('--widths'), ok: rest.includes('--ok') ? (/^[A-Za-z0-9]{6}$/.test(text('ok', '')) ? text('ok', '') : true) : undefined })
   else if (cmd === 'image' && a && b) await image(resolve(a), resolve(b))
   else if (cmd === 'grid' && a && b) await gridImage(resolve(a), resolve(b))
   else if (cmd === 'crop' && a && b && rest[0] && !rest[0].startsWith('--')) await crop(resolve(a), b, resolve(rest[0]), flag('zoom', 4))
@@ -81,9 +84,14 @@ try {
     await glyphs(a, { run: at >= 0 ? args[at + 1] : undefined })
   }
   else if (cmd === 'tokens' && a) tokens(resolve(a))
+  else if (cmd === 'blueprint') {
+    const args = process.argv.slice(4), at = args.indexOf('--run')
+    if (!a || a.startsWith('--') || at < 0 || !args[at + 1] || args[at + 1].startsWith('--')) throw new Error('blueprint needs the canvas folder and the walk’s run folder: node measure.mjs blueprint <taste/slug> --run <R>')
+    blueprint(resolve(a), resolve(args[at + 1]))
+  }
   else if (cmd === 'shot' && a && b) await shot(a, resolve(b), flag('w', 1440), flag('h', 900), rest.includes('--full'))
   else {
-    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] [--widths] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] [--run <R>] | fonts <taste/slug> [--run <R>] | icons <taste/slug> [--run <R>] | tokens <index.html> | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
+    console.log('node measure.mjs site <url> <dir> [--themes light,dark] [--states 4] [--widths] | image <file> <dir> | grid <file> <out.png> | crop <file> x,y,w,h <out.png> [--zoom 4] | pick <file> x,y [x,y …] | check <index.html> [<dir>] [--run <R>] | fonts <taste/slug> [--run <R>] | blueprint <taste/slug> --run <R> | icons <taste/slug> [--run <R>] | tokens <index.html> | shot <url|file[?query]> <out.png> [--w 1440] [--h 900] [--full]')
     process.exit(cmd ? 1 : 0)
   }
 } catch (e) {

@@ -9,6 +9,7 @@
 //
 // S16: classify never decides for the user on doubt. `unknown`, and `website` with an app or sign-in
 // URL, return ask: true; SKILL.md then asks whether the user wants the website's look or the app's.
+import { landedBar, urlBar } from './robots.mjs'
 import { evaluate, go, sleep, withPage } from './chrome.mjs'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 import { sameSite } from './hosts.mjs'
@@ -132,15 +133,19 @@ const SAY = {
 /** E classify <url>: a readable summary, then the verdict as JSON. @param {string} url */
 export async function classify(url) {
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url
-  const page = await withPage(async (send, events) => {
+  // A-09: a site that bars us is judged by its address alone
+  const barred = await urlBar(url)
+  const page = barred ? null : await withPage(async (send, events) => {
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
     await go(send, events, url)
     await settled(send)
+    if (await landedBar(url, await evaluate(send, 'location.href'))) return null
     return /** @type {PageSignals | null} */ (await evaluate(send, CLASSIFY).catch(() => null))
   })
   const v = decide(url, page)
   // T4: the tool's own lines first, then the data line, then everything read from the page, quoted
-  const lines = [`${v.kind}: ${SAY[v.kind]} (read in a throwaway headless browser).`]
+  const lines = [`${v.kind}: ${SAY[v.kind]} (${page ? 'read in a throwaway headless browser' : 'from the address alone, no page read'}).`]
+  if (barred) lines.push(barred)
   if (v.ask) lines.push(v.kind === 'unknown' ? 'Ask the user (S16): is this the product itself, or its website? Never guess.' : `Ask the user (S16): "That's the product's website. Do you want the website's look, or the app's?"`)
   lines.push(DATA_NOTE, ...v.evidence.map((e) => `- ${e}`))
   if (v.loginUrl && v.kind === 'website') lines.push(`Sign-in: ${quote(v.loginUrl, 300)}`)
