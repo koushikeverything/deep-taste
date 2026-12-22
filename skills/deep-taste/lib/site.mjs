@@ -6,6 +6,8 @@ import { evaluate, go, markRendered, screenshot, sleep, viewport, withPage } fro
 import { digestMarkdown, quote } from './digest-format.mjs'
 import { regionsSection } from './merge.mjs'
 import { CONSENT, DIGEST, REGIONS, ROOTVARS, SETTLE } from './page.mjs'
+import { consume, refusal } from './approve.mjs'
+import { landedBar, urlBar } from './robots.mjs'
 import { hoverShots, stateShots } from './states.mjs'
 import { sweep, sweepSummary } from './sweep.mjs'
 import { diffMarkdown, digestsDiffer } from './themes.mjs'
@@ -16,15 +18,22 @@ const scheme = (send, theme) => send('Emulation.setEmulatedMedia', { features: [
 /**
  * @param {string} url
  * @param {string} out folder
- * @param {{ themes?: string[], states?: number, widths?: boolean }} [opts] themes: ['light'] or ['light', 'dark'] (default); states: how many actions to shoot (default 4);
+ * @param {{ themes?: string[], states?: number, widths?: boolean, ok?: string | boolean }} [opts] themes: ['light'] or ['light', 'dark'] (default); states: how many actions to shoot (default 4);
  *   widths: loop 4 U3 (R-02), also measure the page at six widths (sweep.json and widths/<w>.png)
  */
-export async function site(url, out, { themes = ['light', 'dark'], states = 4, widths = false } = {}) {
+export async function site(url, out, { themes = ['light', 'dark'], states = 4, widths = false, ok = undefined } = {}) {
+  // A-09: robots.txt first; the user's one-time code passes it for a site that is theirs, or whose owner agreed
+  const action = { cmd: 'site', label: '', sel: '', url }
+  const barred = await urlBar(url)
   mkdirSync(out, { recursive: true })
+  const approved = barred ? consume(out, ok, action) : null
+  if (barred && !approved) throw refusal(out, action, barred, ok)
   await withPage(async (send, events) => {
     await viewport(send, 1440, 900)
     await scheme(send, 'light')
     await go(send, events, url)
+    const landed = approved ? null : await landedBar(url, await evaluate(send, 'location.href'))
+    if (landed) throw new Error(`${quote(url, 200)} led to another page. ${landed}`)
     await sleep(2500)
     const consent = await evaluate(send, CONSENT)
     if (consent) {

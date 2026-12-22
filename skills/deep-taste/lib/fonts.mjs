@@ -34,7 +34,7 @@ const SYSTEM = new Set([
   'lucida grande', 'lucida console', 'lucida sans unicode', 'liberation sans', 'liberation serif', 'liberation mono',
   'dejavu sans', 'dejavu serif', 'dejavu sans mono', 'ubuntu', 'ubuntu mono', 'cantarell', 'oxygen', 'oxygen sans',
   'noto color emoji', 'apple color emoji', 'twemoji mozilla', 'android emoji', 'times', 'times new roman', 'georgia',
-  'verdana', 'tahoma', 'trebuchet ms', 'geneva', 'droid sans', 'droid sans mono', 'pingfang sc', 'pingfang tc',
+  'verdana', 'tahoma', 'trebuchet ms', 'geneva', 'droid sans', 'droid sans mono', 'pingfang sc', 'pingfang tc', 'impact', 'haettenschweiler', 'arial narrow', 'arial black', 'franklin gothic medium',
   'hiragino sans', 'hiragino kaku gothic pro', 'yu gothic', 'meiryo', 'microsoft yahei', 'malgun gothic',
 ])
 
@@ -364,9 +364,14 @@ export async function fonts(target, opts = {}) {
     const { id, meta } = found
     const ver = /^[\w.-]{1,40}$/.test(String(meta.npmVersion ?? '')) ? String(meta.npmVersion) : 'latest'
     const weights = (Array.isArray(meta.weights) ? meta.weights : []).map(Number).filter((w) => Number.isFinite(w) && w >= 1 && w <= 1000)
-    /** @type {{ name: string, url: string, weight: string }[]} */
+    /** @type {{ name: string, url: string, weight: string, stretch?: string }[]} */
     const want = []
-    if (meta.variable) want.push({ name: `${id}-latin-wght-normal.woff2`, url: `${b.cdn}fonts/${id}:vf@${ver}/latin-wght-normal.woff2`, weight: weights.length ? `${Math.min(...weights)} ${Math.max(...weights)}` : '100 900' })
+    // A-09: a canvas that sets a width (font-stretch, "wdth") needs the file with that axis; a family without one
+    // answers 404, and the weight-only file is taken
+    const wide = !!meta.variable && /font-stretch\s*:|["']wdth["']/.test(html)
+    if (wide) want.push({ name: `${id}-latin-wdth-normal.woff2`, url: `${b.cdn}fonts/${id}:vf@${ver}/latin-wdth-normal.woff2`, weight: weights.length ? `${Math.min(...weights)} ${Math.max(...weights)}` : '100 900', stretch: '25% 200%' })
+    const wght = () => ({ name: `${id}-latin-wght-normal.woff2`, url: `${b.cdn}fonts/${id}:vf@${ver}/latin-wght-normal.woff2`, weight: weights.length ? `${Math.min(...weights)} ${Math.max(...weights)}` : '100 900' })
+    if (meta.variable && !wide) want.push(wght())
     const statics = () => {
       const usedW = [...new Set([...html.matchAll(/font-weight\s*:\s*(\d{3})|font\s*:\s*(?:italic\s+)?(\d{3})\s/g)].map((m) => +(m[1] ?? m[2])))].filter((w) => weights.includes(w))
       return (usedW.length ? usedW : [weights.includes(400) ? 400 : weights[0] ?? 400]).map((w) => ({ name: `${id}-latin-${w}-normal.woff2`, url: meta.variants?.[w]?.normal?.latin?.url?.woff2 ?? `${b.cdn}fonts/${id}@${ver}/latin-${w}-normal.woff2`, weight: String(w) }))
@@ -379,7 +384,8 @@ export async function fonts(target, opts = {}) {
         const p = join(dir, w.name)
         if (existsSync(p) && readFileSync(p).subarray(0, 4).toString('latin1') === 'wOF2') { got.push({ ...w, size: readFileSync(p).length, kept: true }); continue }
         const r = await get(w.url, b)
-        if (r.status === 404 && meta.variable && i === 0 && want.length === 1) { want.push(...statics()); continue }
+        if (r.status === 404 && wide && i === 0) { want.push(wght()); continue }
+        if (r.status === 404 && meta.variable && i === (wide ? 1 : 0) && want.length === i + 1) { want.push(...statics()); continue }
         if (r.status !== 200) throw new Error(`${w.url} answered ${r.status}`)
         if (r.body.subarray(0, 4).toString('latin1') !== 'wOF2') throw new Error(`${w.url} is not a woff2 file`)
         writeInside(dir, w.name, r.body)
@@ -404,7 +410,7 @@ export async function fonts(target, opts = {}) {
       `Fetched by deep-taste \`M fonts\` on ${new Date().toISOString().slice(0, 10)}.`,
       '',
     ].join('\n'))
-    for (const n of names) for (const g of got) faces.push(`@font-face { font-family: ${css(n)}; src: url("fonts/${g.name}") format("woff2"); font-weight: ${g.weight}; font-style: normal; font-display: swap; }`)
+    for (const n of names) for (const g of got) faces.push(`@font-face { font-family: ${css(n)}; src: url("fonts/${g.name}") format("woff2"); font-weight: ${g.weight};${g.stretch ? ` font-stretch: ${g.stretch};` : ''} font-style: normal; font-display: swap; }`)
     shippedNames.push(...[...names, family].map((n) => n.toLowerCase()))
     lines.push(`${label}: ${licence}; ${got.map((g) => `fonts/${g.name} (${kb(g.size)}${g.kept ? ', already there' : ''})`).join(', ')}; licence note fonts/LICENSE-${id}.txt.`)
   }

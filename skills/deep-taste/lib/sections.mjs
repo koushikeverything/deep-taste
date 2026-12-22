@@ -50,6 +50,11 @@ export function classify(f, ctx = {}) {
     [f.mediaShare >= 0.2 && f.images <= 3 && f.headings >= 1 && f.headings <= 3, 'showcase', 0.7, `one large picture (${Math.round(f.mediaShare * 100)}% of the section) beside or under a heading`],
     [f.headings >= 1 && f.headings <= 2 && f.buttons >= 1 && f.buttons <= 3 && f.words <= 45 && f.images <= 1 && f.heightRatio <= 0.7, 'cta-band', 0.75, `a short band: a heading and ${f.buttons} button${f.buttons > 1 ? 's' : ''}`],
     [f.index === 0 && firstScreen && f.headings >= 1, 'hero', 0.55, 'first section in the first screen'],
+    // A-09: shapes that fell through to `other` on real sites
+    [f.index === 0 && firstScreen && f.mediaShare >= 0.6 && f.heightRatio >= 0.5, 'hero', 0.6, `first section in the first screen, a picture on ${Math.round(f.mediaShare * 100)}% of it`],
+    [f.cards >= 12 && c.img >= f.cards * 0.9 && f.words <= f.cards / 2 && f.headings <= 1, 'logo-wall', 0.65, `${f.cards} picture tiles with almost no text`],
+    [f.mediaShare >= 0.25 && f.images <= 4 && f.headings <= 2 && f.words >= 3 && f.words <= 90 && (f.headings >= 1 || f.maxFont >= 24), 'showcase', 0.55, `a large picture (${Math.round(f.mediaShare * 100)}% of the section) with a short text`],
+    [f.maxFont >= 40 && f.words <= 20 && f.links >= 1 && f.links <= 3 && f.images === 0 && f.heightRatio <= 0.7, 'cta-band', 0.6, `a short statement at ${f.maxFont}px and ${f.links} link${f.links > 1 ? 's' : ''}`],
   ]
   for (const [hit, type, confidence, reason] of rules) if (hit) return { type, confidence, reason }
   const bits = [`${f.headings} heading${f.headings === 1 ? '' : 's'}`, `${f.words} words`, `${f.images} picture${f.images === 1 ? '' : 's'}`, g ? `${g.columns} columns` : 'no grid', `${Math.round(f.heightRatio * 100)}% of a screen tall`]

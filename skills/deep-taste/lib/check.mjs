@@ -3,6 +3,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { blueprintItems, blueprintMarkdown, blueprintPages, elementChecks } from './blueprint.mjs'
+import { landedBar, urlBar } from './robots.mjs'
 import { audit, canvasChecks, copiedPhrases, copyGramsOf, drawnAs, leaks, loadDigest, loadSite, siteChecks } from './audit.mjs'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { isSystemFont } from './fonts.mjs'
@@ -15,9 +17,13 @@ export async function shot(target, out, w, h, full) {
     const [path, query] = target.split('?')
     url = pathToFileURL(resolve(path)).href + (query ? '?' + query : '')
   }
+  const barred = await urlBar(url)
+  if (barred) throw new Error(barred)
   await withPage(async (send, events, errors) => {
     await viewport(send, w, h, false, 2)
     await go(send, events, url)
+    const landed = await landedBar(url, await evaluate(send, 'location.href'))
+    if (landed) throw new Error(`The address led to another page. ${landed}`)
     await sleep(1500)
     if (full) {
       const size = await evaluate(send, `({ w: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), h: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, document.body.firstElementChild?.getBoundingClientRect().height || 0) })`)
@@ -72,6 +78,18 @@ export function accountStrings(run) {
   const docs = read(join(run, 'docs.json'))
   const publicWords = Array.isArray(docs?.articles) ? docs.articles.flatMap((a) => [a?.title, a?.section].filter((x) => typeof x === 'string')) : []
   return { labels, urls, publicWords }
+}
+
+/**
+ * Was every snap taken in a website run (signed in nowhere)? snap writes it; a product run's --widths snap has
+ * a sweep too, and its labels are the account's.
+ * @param {string} run
+ */
+function publicRun(run) {
+  const f = join(run, 'snaps.jsonl')
+  if (!existsSync(f)) return false
+  const rows = readFileSync(f, 'utf8').split('\n').filter(Boolean)
+  return rows.length > 0 && rows.every((l) => { try { return JSON.parse(l).site === true } catch { return false } })
 }
 
 /**
@@ -242,7 +260,7 @@ export async function check(file, out, opts = {}) {
     // against its run, so without --run or an app digest beside it, check fails
     const cov = join(dir, 'coverage.md')
     const files = [{ name: 'index.html', text: html }, ...(existsSync(cov) ? [{ name: 'coverage.md', text: readFileSync(cov, 'utf8') }] : [])]
-    r.problems.push(...leaks({ files, ...(found.path ? accountStrings(dirname(found.path)) : {}) }))
+    r.problems.push(...leaks({ files, site: !!site && !r.app && publicRun(dirname(/** @type {string} */ (found.path))), ...(found.path ? accountStrings(dirname(found.path)) : {}) }))
     if (r.app && !found.path) r.problems.push('The header has a Screens: line (an app capture) but there is no run to check it against: run check again with --run <R> (the walk’s run folder), so the canvas is checked for the account’s names, text and ids.')
     if (digest) {
       const cov = join(dir, 'coverage.md')
@@ -266,8 +284,19 @@ export async function check(file, out, opts = {}) {
       const sc = siteChecks({ html, coverage: covText, site })
       r.problems.push(...sc.problems, ...sw.problems)
       r.warnings.push(...sc.warnings, ...sw.warnings)
-      // W7: the site's words, as the run kept them (element labels, type samples, page titles); never written anywhere
+      // A-09: what is drawn, held to what was measured; a run from before 1.4.1 has no outlines, so nothing to hold
       const runDir = dirname(/** @type {string} */ (found.path))
+      const bp = blueprintPages(runDir), items = blueprintItems(bp)
+      if (items.size) {
+        if (!existsSync(join(dir, 'blueprint.md'))) r.problems.push('No blueprint.md beside the canvas: run `node measure.mjs blueprint <taste/slug> --run <R>`; a builder needs the measured layout.')
+        else if (readFileSync(join(dir, 'blueprint.md'), 'utf8') !== blueprintMarkdown(bp, String(readJson(join(runDir, 'app-digest.json'))?.site?.origin ?? ''))) r.problems.push('blueprint.md is not what this run measured (edited, or from another run): write it again with `node measure.mjs blueprint <taste/slug> --run <R>`.')
+        else if (!/blueprint\.md/.test(html)) r.problems.push('The canvas header does not name blueprint.md, so a builder will miss it: add “Blueprint: blueprint.md · measured layout of each page type; build from it” under Source:.')
+        const at = (/** @type {number} */ w) => passes.find((/** @type {any} */ p) => p.width === w)?.pieces ?? []
+        const ec = elementChecks(at(1440), items, at(375))
+        r.problems.push(...ec.problems)
+        r.warnings.push(...ec.warnings)
+      }
+      // W7: the site's words, as the run kept them (element labels, type samples, page titles); never written anywhere
       const cp = copiedPhrases(html, accountStrings(runDir).labels, 8, runCopyGrams(runDir))
       r.problems.push(...cp.problems)
       if (!cp.ran) r.warnings.push('The copied-words check (W7) could not run: the run holds none of the site\'s text to compare against (no element label or type sample of 8 or more words, and no copy grams in any sweep.json). Read the canvas\'s copy against the site yourself: no run of 8 words may match.')

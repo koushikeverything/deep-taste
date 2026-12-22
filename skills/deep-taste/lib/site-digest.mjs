@@ -64,6 +64,16 @@ const readJson = (/** @type {string} */ f) => {
   }
 }
 
+/**
+ * A-09: the space above a section: from the section before it (the header, for the first) to its box, in px.
+ * The measured rhythm of the page; a section's own padding is counted apart. An overlap is 0.
+ * @param {any} a one width of a sweep @param {number} i
+ */
+export const gapBefore = (a, i) => {
+  const top = n(a.sections[i]?.box?.[1])
+  const prev = i ? a.sections[i - 1].box : a.header?.box
+  return Math.max(0, Math.round(top - (prev ? n(prev[1]) + n(prev[3]) : 0)))
+}
 /** a section's background in a few words, from page/sections.js's measures (no page text) @param {any} b */
 const bgWords = (b) => (b ? [hexOrNull(b.color), b.gradient ? `${word(b.gradient)} gradient` : null, b.pattern ? word(b.pattern) : null, b.image ? 'image' : null, b.media ? word(b.media) : null].filter(Boolean).join(' + ') || 'none' : 'none')
 
@@ -98,7 +108,7 @@ export function siteOf(snaps, run) {
   const pageTypes = typeRows.map((r) => {
     const s = swept.find((x) => x.dir === r.snap)
     const a = s ? rich(s) : null
-    return { ...r, template: a ? a.sections.map((/** @type {any} */ x) => ({ type: x.type, height: n(x.box?.[3]) })) : null }
+    return { ...r, template: a ? a.sections.map((/** @type {any} */ x, /** @type {number} */ i) => ({ type: x.type, height: n(x.box?.[3]), before: gapBefore(a, i) })) : null }
   })
 
   // ---- sections by type (1440 measures; grid columns at each width, through each section's 1440 partner) ----
@@ -108,7 +118,7 @@ export function siteOf(snaps, run) {
     const a = rich(s)
     if (!a) continue
     a.sections.forEach((/** @type {any} */ x, /** @type {number} */ i) => {
-      const t = byType.get(x.type) ?? { type: x.type, count: 0, pages: new Set(), padTop: [], padBottom: [], theme: [], background: [], bleed: [], contentWidth: [], gap: [], grid: Object.fromEntries(WIDTHS.map((w) => [w, []])), widths: Object.fromEntries(WIDTHS.map((w) => [w, []])), dividers: 0, reasons: [] }
+      const t = byType.get(x.type) ?? { type: x.type, count: 0, pages: new Set(), padTop: [], padBottom: [], theme: [], background: [], bleed: [], contentWidth: [], gap: [], grid: Object.fromEntries(WIDTHS.map((w) => [w, []])), widths: Object.fromEntries(WIDTHS.map((w) => [w, []])), before: Object.fromEntries(WIDTHS.map((w) => [w, []])), dividers: 0, reasons: [] }
       t.count++
       t.pages.add(s.dir)
       t.padTop.push(n(x.pad?.[0]))
@@ -125,6 +135,7 @@ export function siteOf(snaps, run) {
         const m = other?.sections.find((/** @type {any} */ y) => (w === RICH ? y === x : y.match === i))
         if (m) t.grid[w].push(m.grid?.columns ?? 1)
         if (m && Number.isFinite(m.contentWidth)) t.widths[w].push(m.contentWidth)
+        if (m) t.before[w].push(gapBefore(other, other.sections.indexOf(m)))
       }
       byType.set(x.type, t)
     })
@@ -143,6 +154,8 @@ export function siteOf(snaps, run) {
       // U9: the content width at each width, for M check's six-width pass (null where no partner was found)
       contentWidths: Object.fromEntries(WIDTHS.map((w) => [w, t.widths[w].length ? median(t.widths[w]) : null])),
       gap: median(t.gap),
+      // A-09: the space above it at each width (the page's rhythm)
+      before: Object.fromEntries(WIDTHS.map((w) => [w, t.before[w].length ? median(t.before[w]) : null])),
       grid: Object.fromEntries(WIDTHS.map((w) => [w, t.grid[w].length ? Math.round(/** @type {number} */ (median(t.grid[w]))) : null])),
       dividers: t.dividers,
       ...(t.reasons.length ? { reasons: t.reasons } : {}),
@@ -164,19 +177,23 @@ export function siteOf(snaps, run) {
   // ---- fluid type: each role from the first page that has it ----
   /** @type {Record<string, any>} */
   const fluid = {}
-  for (const s of swept)
-    for (const [role, r] of Object.entries(s.sweep.fluid?.roles ?? {})) {
-      if (fluid[role] || !r) continue
-      const fs = /** @type {any} */ (r).authored?.['font-size'] ?? null
-      fluid[role] = {
-        snap: s.dir,
-        authored: fs ? { value: clean(fs.value, 200), resolved: clean(fs.resolved, 200), origin: clean(fs.origin, 20), selector: clean(fs.selector, 120), media: (fs.media ?? []).slice(0, 4).map((/** @type {unknown} */ m) => clean(m, 120)) } : null,
-        fit: /** @type {any} */ (r).fit ? { value: /** @type {any} */ (r).fit.value, description: /** @type {any} */ (r).fit.description, maxError: /** @type {any} */ (r).fit.maxError } : null,
-        sizes: Object.fromEntries((/** @type {any} */ (r).sizes ?? []).map((/** @type {any} */ x) => [x.width, x.px])),
-        lineHeight: rich(s)?.type?.[role]?.lineHeight ?? null,
-        tracking: rich(s)?.type?.[role]?.tracking ?? null,
-      }
+  // A-09: text inside a scaled mock-up is sized by its container (cqw…), not by the page: such a role is taken
+  // only when no page has a plain one
+  const scaled = (/** @type {any} */ r) => /\dcq(w|h|i|b|min|max)\b/i.test(`${r?.authored?.['font-size']?.value ?? ''} ${r?.authored?.['font-size']?.resolved ?? ''}`)
+  const roleRows = swept.flatMap((s) => Object.entries(s.sweep.fluid?.roles ?? {}).filter(([, r]) => r).map(([role, r]) => ({ s, role, r })))
+  for (const { s, role, r } of [...roleRows.filter((x) => !scaled(x.r)), ...roleRows.filter((x) => scaled(x.r))]) {
+    if (fluid[role]) continue
+    const fs = /** @type {any} */ (r).authored?.['font-size'] ?? null
+    fluid[role] = {
+      snap: s.dir,
+      authored: fs ? { value: clean(fs.value, 200), resolved: clean(fs.resolved, 200), origin: clean(fs.origin, 20), selector: clean(fs.selector, 120), media: (fs.media ?? []).slice(0, 4).map((/** @type {unknown} */ m) => clean(m, 120)) } : null,
+      fit: /** @type {any} */ (r).fit ? { value: /** @type {any} */ (r).fit.value, description: /** @type {any} */ (r).fit.description, maxError: /** @type {any} */ (r).fit.maxError } : null,
+      sizes: Object.fromEntries((/** @type {any} */ (r).sizes ?? []).map((/** @type {any} */ x) => [x.width, x.px])),
+      swapped: (/** @type {any} */ (r).sizes ?? []).filter((/** @type {any} */ x) => x.by === 'role').map((/** @type {any} */ x) => n(x.width)),
+      lineHeight: rich(s)?.type?.[role]?.lineHeight ?? null,
+      tracking: rich(s)?.type?.[role]?.tracking ?? null,
     }
+  }
 
   // ---- hero, header, footer (1440) ----
   const heroOn = (/** @type {any} */ s) => rich(s)?.sections?.[0]?.type === 'hero' && rich(s).sections[0].hero
@@ -294,12 +311,13 @@ export function siteMarkdown(s) {
     DATA_NOTE,
     s.unswept.length ? `Not swept (snapped without --widths): ${s.unswept.map((d) => quote(d, 60)).join(', ')}. Their sections, widths and fluid type are missing below.` : '',
   ]
-  out.push('\n## Page types', `Template: the section types top to bottom at ${RICH}, with heights. Each page type needs a \`Layout · <page type>\` piece, or a coverage.md line.`, '| type | pattern | sample | snap | template at 1440 |', '| --- | --- | --- | --- | --- |')
-  for (const p of s.pageTypes) out.push(`| ${word(p.type)} | ${p.pattern ? cell(quote(p.pattern, 120)) : '—'} | ${cell(quote(p.sample, 200))} | ${p.snap ? cell(quote(p.snap, 60)) : 'not snapped'} | ${p.template ? p.template.map((t) => `${word(t.type)} ${val(t.height)}`).join(' · ') : 'no sweep'} |`)
+  out.push('\n## Page types', `Template: the section types top to bottom at ${RICH}, with heights; ↕N is N px of empty space above the next section (the page's rhythm: keep it). Each page type needs a \`Layout · <page type>\` piece, or a coverage.md line.`, '| type | pattern | sample | snap | template at 1440 |', '| --- | --- | --- | --- | --- |')
+  for (const p of s.pageTypes) out.push(`| ${word(p.type)} | ${p.pattern ? cell(quote(p.pattern, 120)) : '—'} | ${cell(quote(p.sample, 200))} | ${p.snap ? cell(quote(p.snap, 60)) : 'not snapped'} | ${p.template ? p.template.map((t) => `${t.before ? `↕${val(t.before)} · ` : ''}${word(t.type)} ${val(t.height)}`).join(' · ') : 'no sweep'} |`)
 
   out.push('\n## Sections by type', `Measured at ${RICH}; grid is the median column count at each width (${W.join(' / ')}). Each type needs a \`data-section\` piece, or a coverage.md line.`, '| type | count | pages | padding top/bottom | theme | background | bleed | content width | gap | grid by width | dividers |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
   for (const t of s.sections) out.push(`| ${word(t.type)} | ${val(t.count)} | ${val(t.pages)} | ${val(t.padding[0], '?')} / ${val(t.padding[1], '?')} | ${tallyText(t.theme)} | ${t.background} | ${t.bleed} | ${val(t.contentWidth, '?')} | ${val(t.gap, '—')} | ${W.map((w) => t.grid[w] ?? '–').join(' / ')} | ${val(t.dividers)} |`)
   if (s.sections.some((t) => Object.values(t.contentWidths ?? {}).some((x) => x !== null))) out.push(`Content width at each width (${W.join(' / ')}): ${s.sections.map((t) => `${word(t.type)} ${W.map((w) => t.contentWidths?.[w] ?? '–').join(' / ')}`).join(' · ')}`)
+  if (s.sections.some((t) => Object.values(t.before ?? {}).some((x) => x !== null))) out.push(`Space above, at each width (${W.join(' / ')}): ${s.sections.map((t) => `${word(t.type)} ${W.map((w) => t.before?.[w] ?? '–').join(' / ')}`).join(' · ')}`)
   const others = s.sections.find((t) => t.type === 'other')
   if (others?.reasons) out.push('\n### Other sections (F-07: each fits no type)', ...others.reasons.map((r) => `- ${val(r)}`))
 
@@ -313,6 +331,8 @@ export function siteMarkdown(s) {
   if (roles.length) {
     out.push('\n## Fluid type', `authored: the font-size rule that wins at ${RICH}; fit: a clamp() reproducing the measured sizes within ±1px, or the steps when none does. Sizes in px at ${W.join(' / ')}.`, '| role | authored | fit | sizes | line height | tracking |', '| --- | --- | --- | --- | --- | --- |')
     for (const [role, r] of roles) out.push(`| ${word(role)} | ${r.authored ? cell(quote(r.authored.resolved || r.authored.value, 120)) + (r.authored.media.length ? ' @ ' + cell(r.authored.media.map((m) => quote(m, 60)).join(', ')) : '') : 'none read'} | ${r.fit ? cell(r.fit.value ?? r.fit.description) : '—'} | ${W.map((w) => r.sizes[w] ?? '–').join(' / ')} | ${val(r.lineHeight, '?')} | ${val(r.tracking, 0)} |`)
+    const swaps = roles.filter(([, r]) => r.swapped?.length)
+    if (swaps.length) out.push(`Read from another element, because the site swaps it at that width: ${swaps.map(([k, r]) => `${word(k)} at ${r.swapped.map((/** @type {number} */ w) => val(w)).join(', ')}`).join('; ')}`)
   }
 
   if (s.hero) {

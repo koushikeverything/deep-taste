@@ -34,10 +34,12 @@ export function loadDigest(file) {
   const theme = (src, n) => ({ N: n, rows: (c) => (Array.isArray(src?.[c]) ? src[c].filter((r) => r && typeof r.value === 'string' && Number.isFinite(+r.screens)) : []) })
   const light = d.themes?.light && typeof d.themes.light === 'object' ? d.themes.light : null
   const dark = d.themes?.dark && typeof d.themes.dark === 'object' ? d.themes.dark : null
+  // A-09: a site that is dark on every screen: its dark values are the values, not an extra theme
+  const onlyDark = !!light && !!dark && !count(light.screens) && count(dark.screens) > 0
   return {
-    ...theme(light ?? d, light ? count(light.screens) || all : all),
-    theme: light ? 'light' : null,
-    dark: dark ? theme(dark, count(dark.screens)) : null,
+    ...(onlyDark ? theme(dark, count(dark.screens)) : theme(light ?? d, light ? count(light.screens) || all : all)),
+    theme: onlyDark ? 'dark' : light ? 'light' : null,
+    dark: dark && !onlyDark ? theme(dark, count(dark.screens)) : null,
     shell: Array.isArray(d.shell) ? d.shell.filter((s) => s && typeof s === 'object') : [],
     // loop 3 (R-01, R-03, R-07): new keys; an older digest has none of them
     recurring: objs(d.recurring),
@@ -410,7 +412,7 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
     if (isDismissed(cat, row, head.dismissed)) return
     problems.push(`${l.where} line “${cut(phrase, 70)}” forbids a measured value: ● ${label ?? cat} ${cut(row.value, 70)} (${share(row, th)}${th === t.dark ? ', dark' : ''}). Reword it so it agrees with the measurement.`)
   }
-  const scope = (item) => (/\b(on|in) dark\b|\bdark (mode|theme)\b/i.test(item) ? t.dark : t)
+  const scope = (item) => (/\b(on|in) dark\b|\bdark (mode|theme)\b/i.test(item) ? t.dark ?? (t.theme === 'dark' ? t : null) : t)
   const qualified = /\b(bigger|larger|heavier|softer|above|over|more than|beyond|wider|deeper|outside|except|other than|apart from|besides|on text|in text)\b/i
   for (const l of lines) {
     for (const m of l.text.matchAll(/\bradi(?:i|us(?:es)?)\s+(?:above|over|larger than|bigger than|greater than|beyond|more than)\s+(\d+(?:\.\d+)?)/gi)) {
@@ -748,8 +750,8 @@ export function canvasChecks({ html, dir, logoSvg = null, icons = null, coverage
   const { light, dark } = readTasteVars(html)
   // loop 3: region surfaces (--taste-surface-*) are outside the cap
   for (const [label, m] of /** @type {[string, Map<string, string>][]} */ ([['light', light], ['dark', dark]])) {
-    const n = [...m.keys()].filter((k) => !k.startsWith('--taste-surface-')).length
-    if (n > 20) warnings.push(`:root has ${n} --taste-* values (${label}); keep each theme to 20 (--taste-surface-* not counted): the rest belong in the pieces that use them.`)
+    const n = [...m.keys()].filter((k) => !/^--taste-(surface|text)-/.test(k)).length
+    if (n > 20) warnings.push(`:root has ${n} --taste-* values (${label}); keep each theme to 20 (--taste-surface-* and --taste-text-* not counted): the rest belong in the pieces that use them.`)
   }
   return { problems, warnings }
 }
@@ -785,13 +787,15 @@ const EXAMPLE = /@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|[a-z0-9-]+\.(?:te
  * the user's screens (4+ characters, not stock UI words), or a 6+ digit run from a snapped URL (an
  * account or workspace id). Each problem names where, never the value. Pure.
  * Words in the product's public help (docs.json titles and sections) count as stock too.
- * @param {{ files: { name: string, text: string }[], labels?: string[], urls?: string[], publicWords?: string[] }} input
+ * site: a website run. Only labels of 3 or more words count (a lone
+ * "Careers" is anyone's word; the 8-word check covers the copy).
+ * @param {{ files: { name: string, text: string }[], labels?: string[], urls?: string[], publicWords?: string[], site?: boolean }} input
  * @returns {string[]}
  */
-export function leaks({ files, labels = [], urls = [], publicWords = [] }) {
+export function leaks({ files, labels = [], urls = [], publicWords = [], site = false }) {
   const pub = new Set(publicWords.flatMap((w) => String(w).toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter(Boolean))
   const stock = (w) => w.length <= 2 || STOCK.has(w) || pub.has(w) // one- and two-letter keys ("g then d") are not names
-  const own = [...new Set(labels.map((l) => String(l ?? '').replace(/\s+/g, ' ').trim()))].filter((l) => l.length >= 4 && !/^[\d\s.,:/#%+-]+$/.test(l) && !l.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every(stock))
+  const own = [...new Set(labels.map((l) => String(l ?? '').replace(/\s+/g, ' ').trim()))].filter((l) => l.length >= 4 && !/^[\d\s.,:/#%+-]+$/.test(l) && !l.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every(stock) && (!site || l.split(' ').length >= 3))
   const ids = new Set(urls.flatMap((u) => String(u ?? '').match(/\d{6,}/g) ?? []))
   const out = []
   for (const f of files) {
@@ -808,7 +812,7 @@ export function leaks({ files, labels = [], urls = [], publicWords = [] }) {
     const prose = f.text.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, (s) => s.replace(/[^\n]/g, ' '))
     for (const l of own) {
       const re = new RegExp(`(?<![\\p{L}\\p{N}])${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu')
-      for (const m of prose.matchAll(re)) say(`A label from the user's account appears in ${where(m.index ?? 0)}: replace it with neutral sample text.`)
+      for (const m of prose.matchAll(re)) say(site ? `One of the site's own labels (${l.split(' ').length} words) appears in ${where(m.index ?? 0)}, ${f.name} line ${f.text.slice(0, m.index ?? 0).split('\n').length}: write your own words there.` : `A label from the user's account appears in ${where(m.index ?? 0)}: replace it with neutral sample text.`)
     }
     for (const m of f.text.matchAll(/(?<![\d#A-Za-z])\d{6,}(?!\d)/g)) if (ids.has(m[0])) say(`An id from a snapped URL (a run of ${m[0].length} digits) appears in ${where(m.index ?? 0)}: take it out.`)
   }

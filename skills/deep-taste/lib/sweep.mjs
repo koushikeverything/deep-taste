@@ -9,7 +9,7 @@
 // - 768, 1024, 1280, 1440 and 1920: the viewport is resized and the page settles, with no reload.
 // - At each width: sections (lib/sections.mjs types them), regions and the content container, text roles
 //   (size, line height, tracking), the header nav against its menu button, <picture> and srcset sources
-//   (a hash and a format, never the URL), and a first-screen screenshot (widths/<w>.png when opts.dir is set).
+//   (a hash and a format, never the URL), and a screenshot of the whole page, to 8000px (widths/<w>.png when opts.dir is set).
 // - At 1440 only: effects, media, components (page/components.js), quality (lib/quality.mjs), voice (lib/voice.mjs: only its
 //   patterns are kept; page/copy.js's text never leaves this function), and fluid type: the authored
 //   expression of each role through DevTools, the @media breakpoints, and a clamp fit over the six sizes.
@@ -218,7 +218,9 @@ export async function sweep(send, opts) {
     }
     if (shots) {
       await evaluate(send, 'scrollTo(0, 0)')
-      const r = await send('Page.captureScreenshot', { format: 'png' })
+      // A-09: the whole page (to 8000px), so its lower sections and its rhythm can be compared at every width
+      const tall = Math.max(200, Math.min(8000, Number(await evaluate(send, 'Math.max(innerHeight, document.documentElement.scrollHeight)')) || 900))
+      const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: tall, scale: w === PHONE_W ? 0.5 : 1 } })
       const f = join(shots, `${w}.png`)
       writeFileSync(f, Buffer.from(r.data, 'base64'))
       row.shot = `widths/${w}.png`
@@ -304,15 +306,22 @@ export async function sweep(send, opts) {
   for (const x of at) {
     const match = base && x.width !== RICH ? align(base, x.sections) : x.sections.map((/** @type {any} */ _, /** @type {number} */ i) => (base ? i : -1))
     x.sections = x.sections.map((/** @type {any} */ s, /** @type {number} */ i) => {
-      const { features, ...rest } = s
+      const { features, outline, ...rest } = s
       const partner = match[i] >= 0 && base ? base[match[i]] : null
-      return { ...rest, ...(partner && partner.type !== s.type ? { type: partner.type, ownType: s.type } : {}), match: match[i] >= 0 ? match[i] : null, ...(x.width === RICH ? { features } : {}) }
+      return { ...rest, ...(partner && partner.type !== s.type ? { type: partner.type, ownType: s.type } : {}), match: match[i] >= 0 ? match[i] : null, ...(x.width === RICH ? { features } : {}), ...(x.width === RICH || x.width === PHONE_W ? { outline } : {}) }
     })
   }
+  for (const x of at) if (x.header && x.width !== RICH && x.width !== PHONE_W) delete x.header.outline
   // R-05: the fit of each 1440 role over the sizes its element had at each width
   if (fluid)
     for (const [k, r] of Object.entries(fluid.roles)) {
-      const sizes = at.map((x) => ({ width: x.width, px: x.followed?.[k]?.shown ? x.followed[k].size : NaN })).filter((s) => Number.isFinite(s.px))
+      // A-09: a site that swaps the element at a width (another h1 for phones) leaves nothing to follow there: the
+      // size of the element that has the role at that width stands in, marked by: 'role'
+      const sizes = at.map((x) => {
+        if (x.followed?.[k]?.shown) return { width: x.width, px: x.followed[k].size }
+        const own = x.type?.[k]?.size
+        return Number.isFinite(own) ? { width: x.width, px: own, by: 'role' } : { width: x.width, px: NaN }
+      }).filter((s) => Number.isFinite(s.px))
       r.sizes = sizes
       r.fit = sizes.length >= 2 ? fit(sizes) : null
     }
