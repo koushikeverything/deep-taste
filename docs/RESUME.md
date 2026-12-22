@@ -1,6 +1,6 @@
 # Resume here: deep-taste
 
-**Last updated:** 2026-12-23, 1.4.2 merged (PR #6); the A-09 bench is being rerun on it. This note is private: `docs/` never goes to GitHub.
+**Last updated:** 2026-12-23, 1.4.2 merged (PR #6) and benched (A-09, third run). This note is private: `docs/` never goes to GitHub.
 
 ## How to pick up
 
@@ -12,6 +12,9 @@
 
 - **Live on GitHub:** 1.4.2, [PR #6](https://github.com/koushikeverything/deep-taste/pull/6), merged by the user on 2026-12-23: fonts, icons, page picking, section widths, a fuller blueprint. Record: `docs/ship/2026-12-23-fix142.md`; check: `docs/checks/2026-12-23-fix142.md`.
 - **Before it:** 1.4.1, [PR #5](https://github.com/koushikeverything/deep-taste/pull/5), merged by the user on 2026-12-22. Record: `docs/ship/2026-12-22-fix141.md`; check: `docs/checks/2026-12-22-fix141.md`.
+- **A-09 bench, third run, 2026-12-23 (1.4.2; the four sites below plus whitney.org):** deep-taste 8.72, clone-it 8.30, ibelick 7.28; first in 17 of 20.
+  Two of three parts met; "every dimension at least 8.0" is missed only on Allbirds' new page. Ahead of clone-it on Allbirds, basement and Whitney, level on Linear and Quanta.
+  On the four old sites the gain (8.59 to 8.69) is within judge noise. Causes, limits and the 1.4.3 fix list: `~/Documents/deep-taste-bench/A09c-web.md`.
 - **A-09 bench, second run, 2026-12-22 (Linear, Allbirds, basement, Quanta):** deep-taste 8.59, clone-it 8.28, ibelick 6.91 (first run: 7.00 / 8.62 / 7.38).
   Two of three parts met; "every dimension at least 8.0" is missed on Linear and Quanta. Treat it as level with clone-it: judges differ by about half a point,
   and clone-it leads on Quanta, the only site the fixes were not made against. Reports: `~/Documents/deep-taste-bench/A09b-web.md` and `A09-web.md`.
@@ -33,7 +36,7 @@
 
 ## What's next (pick one)
 
-1. **A-09, third run, in progress:** `~/Documents/deep-taste-bench/web-a09c/` (PROTOCOL.md there). Four old sites plus whitney.org; the tool is frozen in `tools/deep-taste-1.4.2`. The rivals' files on the four old sites are the second run's.
+1. **1.4.3 (recommended):** the fix list at the end of `A09c-web.md`: page picking, scroll-reveal, phone header and menu, icons, font weight. The user has not decided yet.
 2. **Loop 5: motion** (planned in SPEC).
 3. **Deferred:** a marker file for the throwaway profile; move product-only text out of SKILL.md; the `www` twin judged by the start host's robots.txt;
    clone-it's own side of the boundary (the user's skill); the agent-skill pack's verified date.
