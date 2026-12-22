@@ -1,17 +1,20 @@
 # Resume here: deep-taste
 
-**Last updated:** 2026-12-19, at the end of Loop 3 (1.3.0 shipped as PR #3, compounded). This note is private: `docs/` never goes to GitHub.
+**Last updated:** 2026-12-22, after the Loop 4 website benchmark (A-09, not met). This note is private: `docs/` never goes to GitHub.
 
 ## How to pick up
 
 1. Open Claude Code with **`~/Documents/deep-taste`** as the folder. `CLAUDE.md` loads automatically and points here.
 2. Say: *"Read docs/RESUME.md and tell me where we are."*
-3. Check out the branch that has everything: `git checkout loop3`. It is checked out already.
+3. Check out the branch that has everything: `git checkout loop4`. It is checked out already.
 
 ## Where things stand
 
-- **Live on GitHub:** 1.3.0 (PR #3, merged). **Loop 4 = 1.4.0 (websites) is shipped for review** as
-  [PR #4](https://github.com/koushikeverything/deep-taste/pull/4) from `release-1.4.0` (`2641dff`). Merging it is the user's act.
+- **Live on GitHub:** 1.4.0 (websites, Loop 4), [PR #4](https://github.com/koushikeverything/deep-taste/pull/4), merged by the user on 2026-12-20.
+- **A-09 bench, 2026-12-22: not met on all three parts.** Overall clone-it 8.62, ibelick 7.38, deep-taste 7.00.
+  Report with causes, limits and the bug list: `~/Documents/deep-taste-bench/A09-web.md`.
+  Main cause: `sweep.json` has the gaps between sections, `lib/site-digest.mjs` never prints them.
+- **The Verge is off limits:** its robots.txt bars Claude. Check robots.txt before any new bench site.
 - **Project state:** `shipped` (`.koushik-jr/config.yaml`). The work branch is `loop4`; everything is committed.
 - **Loop 4 records:**
   - `SPEC.md` (loop 3's is archived in `docs/specs/`);
@@ -29,10 +32,10 @@
 
 ## What's next (pick one)
 
-1. **Merge PR #4** (the user's act). Then reset `public` to `origin/main` and remove the local `release-1.4.0` branch.
-2. **A-09 bench:** four sites × two briefs (a rebuild and a new page), deep-taste vs ibelick (extract + one refine) vs clone-it,
-   captures at 1440 and 375, blind three-way judge, key kept outside the bench. Pass: every dimension at least 8.0.
-3. **Compound** loop 4: candidates are at the end of the check report.
+1. **Fix the A-09 losses** (order in the report): section gaps and phone type sizes first, then rerun Linear, Allbirds and basement.
+2. **Housekeeping after the PR #4 merge:** reset `public` to `origin/main`, remove the local `release-1.4.0` branch.
+   Open question for the user: an editorial site to replace The Verge (suggested: Quanta Magazine).
+3. **Compound** loop 4: candidates are at the end of the check report, plus two bench lessons (check robots.txt first; never name the test in a file contenders read).
 4. **Loop 5: motion** (planned in SPEC).
 5. **Deferred:** a marker file for the throwaway profile; move product-only text out of SKILL.md;
    clone-it's own side of the boundary (the user's skill); update the agent-skill pack's verified date.
@@ -41,7 +44,8 @@
 
 | branch | what it is |
 | --- | --- |
-| `loop3` | **Latest private work.** Everything through Loop 3 (1.3.0), its check, ship and compound. Built on `fix-1.2.1`. |
+| `loop4` | **Latest private work.** Everything through Loop 4 (1.4.0) and the A-09 result. |
+| `loop3` | Through Loop 3 (1.3.0), its check, ship and compound. Built on `fix-1.2.1`. |
 | `release-1.3.0` | The curated public tree for PR #3 (pushed); its worktree is `~/Documents/deep-taste-release`. |
 | `fix-1.2.1` | Loop 1, loop 2, compound, 1.2.1 and docs. |
 | `loop2` | Loop 2 plus its compound; `fix-1.2.1` is built on it. |
