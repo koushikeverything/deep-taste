@@ -821,7 +821,7 @@ export function leaks({ files, labels = [], urls = [], publicWords = [], site = 
 
 // ——— loop 4 U9 (R-12, W7): a website canvas held to the site digest ———
 
-/** @typedef {{ type: string, count: number, pages: number, theme: Record<string, number>, contentWidth: number | null, contentWidths: Record<string, number | null> }} SiteSection */
+/** @typedef {{ type: string, count: number, pages: number, theme: Record<string, number>, contentWidth: number | null, contentWidths: Record<string, number | null>, widthRows?: Record<string, number>[] }} SiteSection */
 /** @typedef {{ widths: number[], sections: SiteSection[], pageTypes: string[], fluid: Record<string, { sizes: Record<string, number>, fit: string | null }> }} Site */
 
 const SITE_WIDTHS = [375, 768, 1024, 1280, 1440, 1920]
@@ -851,6 +851,7 @@ export function loadSite(file) {
       theme: nums(t.theme),
       contentWidth: num(t.contentWidth),
       contentWidths: Object.fromEntries(Object.entries(t.contentWidths && typeof t.contentWidths === 'object' ? t.contentWidths : {}).map(([w, v]) => [w, num(v)])),
+      ...(Array.isArray(t.widthRows) && t.widthRows.length ? { widthRows: objs(t.widthRows).slice(0, 16).map((r) => nums(r.widths)) } : {}),
     })),
     pageTypes: [...new Set(objs(s.pageTypes).map((p) => String(p.type)).filter((x) => NAME.test(x)))],
     fluid: Object.fromEntries(Object.entries(s.fluid && typeof s.fluid === 'object' ? s.fluid : {}).filter(([k, v]) => NAME.test(k) && v && typeof v === 'object').map(([k, v]) => [k, { sizes: nums(v.sizes), fit: typeof v.fit?.value === 'string' ? v.fit.value : null }])),

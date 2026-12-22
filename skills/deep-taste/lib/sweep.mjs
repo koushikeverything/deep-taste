@@ -29,7 +29,7 @@ import { join } from 'node:path'
 import { evaluate, sleep, timeout } from './chrome.mjs'
 import { breakpoints } from './breakpoints.mjs'
 import { authored, fit, mediaQueries } from './fluid.mjs'
-import { COMPONENTS, COPY, EFFECTS, MEDIA, QUALITY, REGIONS, SECTIONS, SETTLE, TYPE, probe } from './page.mjs'
+import { COMPONENTS, COPY, EFFECTS, FACES, MEDIA, QUALITY, REGIONS, SECTIONS, SETTLE, TYPE, probe } from './page.mjs'
 import { quality } from './quality.mjs'
 import { scrub } from './scrub.mjs'
 import { classifyAll } from './sections.mjs'
@@ -246,6 +246,7 @@ export async function sweep(send, opts) {
       roles: ty.roles ?? {},
       prose: ty.prose ?? null,
       textEffects: ty.effects ?? null,
+      faces: await tryRead('faces', () => read(FACES)),
       effects: await tryRead('effects', () => read(EFFECTS)),
       media: await tryRead('media', () => read(MEDIA)),
       components: await tryRead('components', () => read(COMPONENTS)),

@@ -158,13 +158,27 @@ export function siteWidthChecks(passes, site, redrawn = new Map()) {
   const off = new Map()
   const note = (/** @type {string} */ key, /** @type {string} */ what) => off.set(key, [...(off.get(key) ?? []), what])
   const unknown = new Set(), themed = new Set()
+  /** @type {Map<string, any>} */
+  const rowOf = new Map()
   for (const p of passes) {
     const w = p.width
     for (const it of p.pieces) {
-      for (const sec of it.sections) {
+      for (const [at, sec] of it.sections.entries()) {
         const t = types.get(sec.type)
         if (!t) { unknown.add(`${it.id}: unknown data-section "${sec.type}": use one of the digest's section types (${list(site.sections.map((x) => x.type))}).`); continue }
-        const want = t.contentWidths[w] ?? (w === 1440 ? t.contentWidth : null)
+        // 1.4.2: held to one measured section of the type, the one it comes nearest to over all the widths
+        const key0 = `${it.id}|${at}|${sec.type}`
+        if (!rowOf.has(key0)) {
+          const drawn = passes.map((q) => [q.width, q.pieces.find((x) => x.id === it.id)?.sections[at]?.contentWidth])
+          const miss = (/** @type {Record<string, number>} */ r) => {
+            // how far off it is, on average, where both are known: a row nearly met is nearer than one met once
+            const gaps = drawn.filter(([v, c]) => c !== undefined && r[/** @type {number} */ (v)] !== undefined).map(([v, c]) => { const d = Math.abs(/** @type {number} */ (c) - r[/** @type {number} */ (v)]); return d > 2 ? d : 0 })
+            return gaps.length ? gaps.reduce((x, y) => x + y, 0) / gaps.length : Infinity
+          }
+          rowOf.set(key0, (t.widthRows ?? []).reduce((/** @type {any} */ a, r) => (!a || miss(r) < miss(a) ? r : a), null))
+        }
+        const row = rowOf.get(key0)
+        const want = row ? row[w] : t.contentWidths[w] ?? (w === 1440 ? t.contentWidth : null)
         if (want !== null && want !== undefined && Math.abs(sec.contentWidth - want) > 2) note(`${it.id}|section|${sec.type}|${sec.marked}`, `${sec.contentWidth} at ${w}, measured ${want}`)
         const tally = Object.entries(t.theme).sort((a, b) => b[1] - a[1])
         const main = tally.length && (tally.length === 1 || tally[0][1] > tally[1][1]) ? tally[0][0] : null
@@ -289,7 +303,7 @@ export async function check(file, out, opts = {}) {
       const bp = blueprintPages(runDir), items = blueprintItems(bp)
       if (items.size) {
         if (!existsSync(join(dir, 'blueprint.md'))) r.problems.push('No blueprint.md beside the canvas: run `node measure.mjs blueprint <taste/slug> --run <R>`; a builder needs the measured layout.')
-        else if (readFileSync(join(dir, 'blueprint.md'), 'utf8') !== blueprintMarkdown(bp, String(readJson(join(runDir, 'app-digest.json'))?.site?.origin ?? ''))) r.problems.push('blueprint.md is not what this run measured (edited, or from another run): write it again with `node measure.mjs blueprint <taste/slug> --run <R>`.')
+        else if (readFileSync(join(dir, 'blueprint.md'), 'utf8') !== blueprintMarkdown(bp, String(readJson(join(runDir, 'app-digest.json'))?.site?.origin ?? ''))) r.problems.push('blueprint.md is not what this run measured (edited, from another run, or written by another version of deep-taste): write it again with `node measure.mjs blueprint <taste/slug> --run <R>`.')
         else if (!/blueprint\.md/.test(html)) r.problems.push('The canvas header does not name blueprint.md, so a builder will miss it: add “Blueprint: blueprint.md · measured layout of each page type; build from it” under Source:.')
         const at = (/** @type {number} */ w) => passes.find((/** @type {any} */ p) => p.width === w)?.pieces ?? []
         const ec = elementChecks(at(1440), items, at(375))

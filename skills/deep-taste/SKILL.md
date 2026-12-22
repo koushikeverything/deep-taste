@@ -4,7 +4,7 @@ description: 'Capture a product''s or website''s look and feel as a canvas of it
 compatibility: 'Node 18+ (Node 22+ for app and website walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.4.1"
+  version: "1.4.2"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
@@ -107,8 +107,9 @@ they exist. The full walk, its ground rules and every command are in
    shell", "Icons", "Recurring icons", "Logo slot", "Layouts" (one `Layout L<n>` table per shell, with the
    screens on it, its bars and its content container) and "Components". Then `E close R`.
 6. **Icons.** `M icons taste/<slug> --run R` writes each recurring icon to `taste/<slug>/icons/`:
-   the page's own glyph when its set is open (Octicons, Lucide …), else a Lucide stand-in matched by
-   the icon's meaning, else nothing (size only); `icons/icons.json` says which, with the licence.
+   the page's own glyph when its set is open (Octicons, Lucide …), else a Lucide stand-in for the figure
+   it draws (arrow, tick, plus …) or by its meaning, else nothing (size only: a company's mark, or no
+   clear match; draw a plain shape); `icons/icons.json` says which, with the licence.
    It also saves the logo as `logo.svg`, a git-ignored reference. Offline, it says so and carries on:
    add the `icons · offline` line it prints to `coverage.md`.
 
@@ -350,10 +351,11 @@ header and `<title>`.
 
 ## 5. Check and compare
 
-First `M fonts taste/<slug>`: for each font the canvas uses, it checks the licence with Fontsource
+First `M fonts taste/<slug> --run R`: for each font the canvas uses, it checks the licence with Fontsource
 and, when it is open (OFL, Apache, MIT), downloads the file into `fonts/` with its licence and a
-local `@font-face`. A proprietary font is never copied: it names an open substitute for `Swaps:`.
-With `--run R`, or an app digest beside the canvas, it skips a family the digest shows never rendered.
+local `@font-face`, the italic too when the canvas sets one. A proprietary font is never copied: it
+names an open substitute for `Swaps:`. With `--run R` it takes the file with optical sizes when the site
+draws them, picks the substitute by its measured letters, and skips a family that never rendered.
 
 Then `M check taste/<slug>/index.html <tmp> --run R` (whole product; one screen: leave out
 `--run`). It fails on placeholders; rule and piece counts; rules
