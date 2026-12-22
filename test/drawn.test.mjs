@@ -61,9 +61,9 @@ describe('icons read off their shapes', { skip: needsChrome }, () => {
     let before, after, r, ms
     await withPage(async (send, events) => {
       await viewport(send, 1440, 900); await go(send, events, server.url + '/p')
-      before = await evaluate(send, 'document.body.innerHTML.length + document.querySelector("g").outerHTML')
+      before = await evaluate(send, 'document.body.innerHTML.length + document.querySelector("g").outerHTML + document.querySelector("g").transform.baseVal.numberOfItems')
       const t = Date.now(); r = await evaluate(send, ICONS); ms = Date.now() - t
-      after = await evaluate(send, 'document.body.innerHTML.length + document.querySelector("g").outerHTML')
+      after = await evaluate(send, 'document.body.innerHTML.length + document.querySelector("g").outerHTML + document.querySelector("g").transform.baseVal.numberOfItems')
     })
     assert.equal(after, before)
     assert.equal(r.icons[0].drawn, 'chevron-left') // the figure is turned about, and read so

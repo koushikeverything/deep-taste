@@ -297,7 +297,7 @@
       if (out.length >= 12 || size > 4000 || (drawnSize += size + 50) > 200000) throw new Error('no simple figure')
       let m = new DOMMatrix()
       for (let e = s; e && e !== root; e = e.parentElement) {
-        // read one by one: consolidate() would rewrite the page's own transform attribute
+        // read one by one: consolidate() would merge the page's own list of them
         const list = e.transform?.baseVal
         for (let i = Math.min(list?.numberOfItems ?? 0, 20) - 1; i >= 0; i--) { const l = list.getItem(i).matrix; m = new DOMMatrix([l.a, l.b, l.c, l.d, l.e, l.f]).multiply(m) }
       }
