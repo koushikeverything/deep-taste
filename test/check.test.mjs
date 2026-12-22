@@ -165,6 +165,6 @@ test('U9 Figma #17: Swaps may wrap, one line per swap; each line over 130 charac
 
 test('A-09: text at the frame edge is judged in the piece\'s own px: a wide piece shown small is fine, text at its edge is not', { skip: needsChrome }, () => {
   const piece = (id, pad) => `<template id="${id}" data-name="${id}" data-w="6000" data-h="300"><div style="padding:${pad}px;font-size:16px">A line of words</div></template>`
-  const look = lookAt(m(['check', withPieces(piece('far', 28) + piece('near', 0)), tmp()]).out).filter((l) => l.includes('touches the frame edge'))
+  const look = lookAt(m(['check', withPieces(piece('far', 12) + piece('near', 0)), tmp()]).out).filter((l) => l.includes('touches the frame edge'))
   assert.deepEqual(look.map((l) => l.split(':')[0]), ['near'], look.join('\n'))
 })
