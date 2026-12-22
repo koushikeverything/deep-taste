@@ -118,7 +118,7 @@ export function siteOf(snaps, run) {
     const a = rich(s)
     if (!a) continue
     a.sections.forEach((/** @type {any} */ x, /** @type {number} */ i) => {
-      const t = byType.get(x.type) ?? { type: x.type, count: 0, pages: new Set(), padTop: [], padBottom: [], theme: [], background: [], bleed: [], contentWidth: [], gap: [], grid: Object.fromEntries(WIDTHS.map((w) => [w, []])), widths: Object.fromEntries(WIDTHS.map((w) => [w, []])), before: Object.fromEntries(WIDTHS.map((w) => [w, []])), dividers: 0, reasons: [] }
+      const t = byType.get(x.type) ?? { type: x.type, count: 0, pages: new Set(), padTop: [], padBottom: [], theme: [], background: [], bleed: [], contentWidth: [], gap: [], grid: Object.fromEntries(WIDTHS.map((w) => [w, []])), widths: Object.fromEntries(WIDTHS.map((w) => [w, []])), rows: new Map(), before: Object.fromEntries(WIDTHS.map((w) => [w, []])), dividers: 0, reasons: [] }
       t.count++
       t.pages.add(s.dir)
       t.padTop.push(n(x.pad?.[0]))
@@ -130,19 +130,27 @@ export function siteOf(snaps, run) {
       if (x.grid) t.gap.push(n(x.grid.gap?.[1]))
       if (x.dividers && (x.dividers.top || x.dividers.bottom || x.dividers.rules)) t.dividers++
       if (x.type === 'other' && t.reasons.length < 6) t.reasons.push(clean(x.reason, 160))
+      /** @type {Record<string, number | null>} */
+      const row = {}
       for (const w of WIDTHS) {
         const other = at(s, w)
         const m = other?.sections.find((/** @type {any} */ y) => (w === RICH ? y === x : y.match === i))
         if (m) t.grid[w].push(m.grid?.columns ?? 1)
         if (m && Number.isFinite(m.contentWidth)) t.widths[w].push(m.contentWidth)
+        row[w] = m && Number.isFinite(m.contentWidth) ? m.contentWidth : null
         if (m) t.before[w].push(gapBefore(other, other.sections.indexOf(m)))
       }
+      const rk = JSON.stringify(row), r = t.rows.get(rk) ?? { widths: row, count: 0, pages: new Set() }
+      r.count++
+      r.pages.add(typeRows.find((p) => p.snap === s.dir)?.type ?? 'other')
+      t.rows.set(rk, r)
       byType.set(x.type, t)
     })
   }
   const sections = [...byType.values()]
     .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type))
-    .map((t) => ({
+    .map((t) => ({ t, rows: widthRows(t.rows) }))
+    .map(({ t, rows }) => ({
       type: t.type,
       count: t.count,
       pages: t.pages.size,
@@ -150,9 +158,11 @@ export function siteOf(snaps, run) {
       theme: tally(t.theme),
       background: mode(t.background),
       bleed: mode(t.bleed),
-      contentWidth: median(t.contentWidth),
+      // 1.4.2: the widths of one real section, the commonest; a median over unlike pages is a width no page has
+      contentWidth: rows[0]?.widths[RICH] ?? median(t.contentWidth),
       // U9: the content width at each width, for M check's six-width pass (null where no partner was found)
-      contentWidths: Object.fromEntries(WIDTHS.map((w) => [w, t.widths[w].length ? median(t.widths[w]) : null])),
+      contentWidths: rows[0]?.widths ?? Object.fromEntries(WIDTHS.map((w) => [w, null])),
+      widthRows: rows,
       gap: median(t.gap),
       // A-09: the space above it at each width (the page's rhythm)
       before: Object.fromEntries(WIDTHS.map((w) => [w, t.before[w].length ? median(t.before[w]) : null])),
@@ -204,6 +214,17 @@ export function siteOf(snaps, run) {
   const header = headSnap ? { snap: headSnap.dir, ...rich(headSnap).header, collapsesBelow: navRow ? navRow.width : null } : null
   const footSnap = swept.find((s) => rich(s)?.footer)
   const footer = footSnap ? { snap: footSnap.dir, ...rich(footSnap).footer } : null
+
+  // ---- faces (1.4.2): each web font's shape, from the page that sets the most in it; italic when any page uses it ----
+  /** @type {Map<string, any>} */
+  const byFace = new Map()
+  for (const f of swept.flatMap((s) => (Array.isArray(s.sweep.rich?.faces) ? s.sweep.rich.faces : []))) {
+    if (typeof f?.family !== 'string' || !f.m) continue
+    const k = f.family.toLowerCase(), have = byFace.get(k)
+    if (have) { have.italic ||= f.italic === true; have.pages++ }
+    else byFace.set(k, { family: clean(f.family, 80), weight: n(f.weight), italic: f.italic === true, opsz: f.opsz === true, pages: 1, m: { ...Object.fromEntries(['lower', 'upper', 'digits', 'x', 'cap', 'stem', 'thin', 'serif'].map((x) => [x, n(f.m[x])])), mono: f.m.mono === true } })
+  }
+  const faces = [...byFace.values()].sort((a, b) => b.pages - a.pages).slice(0, 12)
 
   // ---- surfaces and effects ----
   const effects = swept.map((s) => s.sweep.rich?.effects).filter(Boolean)
@@ -286,6 +307,7 @@ export function siteOf(snaps, run) {
     sections,
     breakpoints,
     fluid,
+    faces,
     hero,
     header,
     footer,
@@ -296,6 +318,23 @@ export function siteOf(snaps, run) {
     voice,
     quality,
   }, { str: SITE_STR, depth: 10, items: 400 })
+}
+/**
+ * 1.4.2 (A-09): the content widths a section type is seen at, one row per distinct section: the commonest first, at
+ * most 16. A section not followed at some width counts with the fuller one it agrees with; with none, it keeps its
+ * own row (null where it was not seen) when it was seen at three widths or more, or nothing of its type was.
+ * @param {Map<string, { widths: Record<string, number | null>, count: number, pages: Set<string> }>} rows
+ */
+export function widthRows(rows) {
+  const whole = (/** @type {{ widths: Record<string, number | null> }} */ r) => Object.values(r.widths).filter((x) => x !== null).length
+  /** @type {{ widths: Record<string, number | null>, count: number, pages: Set<string> }[]} */
+  const kept = []
+  for (const r of [...rows.values()].sort((a, b) => whole(b) - whole(a) || b.count - a.count)) {
+    const host = kept.find((k) => Object.entries(r.widths).every(([w, x]) => x === null || x === k.widths[w]))
+    if (host) { host.count += r.count; for (const p of r.pages) host.pages.add(p) } else kept.push({ ...r, pages: new Set(r.pages) })
+  }
+  const need = Math.min(3, Math.max(1, ...kept.map(whole)))
+  return kept.filter((r) => whole(r) >= need).sort((a, b) => b.count - a.count || whole(b) - whole(a)).slice(0, 16).map((r) => ({ widths: r.widths, count: r.count, pages: [...r.pages].slice(0, 6) }))
 }
 /** check round 1, W6: the longest string the site key keeps (a sample URL, 300). */
 export const SITE_STR = 300
@@ -316,7 +355,7 @@ export function siteMarkdown(s) {
 
   out.push('\n## Sections by type', `Measured at ${RICH}; grid is the median column count at each width (${W.join(' / ')}). Each type needs a \`data-section\` piece, or a coverage.md line.`, '| type | count | pages | padding top/bottom | theme | background | bleed | content width | gap | grid by width | dividers |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
   for (const t of s.sections) out.push(`| ${word(t.type)} | ${val(t.count)} | ${val(t.pages)} | ${val(t.padding[0], '?')} / ${val(t.padding[1], '?')} | ${tallyText(t.theme)} | ${t.background} | ${t.bleed} | ${val(t.contentWidth, '?')} | ${val(t.gap, '—')} | ${W.map((w) => t.grid[w] ?? '–').join(' / ')} | ${val(t.dividers)} |`)
-  if (s.sections.some((t) => Object.values(t.contentWidths ?? {}).some((x) => x !== null))) out.push(`Content width at each width (${W.join(' / ')}): ${s.sections.map((t) => `${word(t.type)} ${W.map((w) => t.contentWidths?.[w] ?? '–').join(' / ')}`).join(' · ')}`)
+  if (s.sections.some((t) => Object.values(t.contentWidths ?? {}).some((x) => x !== null))) out.push(`Content width at each width (${W.join(' / ')}), one row per section measured (keep to one row, never a mix): ${s.sections.map((t) => `${word(t.type)} ${(t.widthRows?.length ? t.widthRows : [{ widths: t.contentWidths ?? {}, pages: [] }]).slice(0, 4).map((/** @type {any} */ r) => `${W.map((w) => r.widths?.[w] ?? '–').join(' / ')}${t.widthRows?.length > 1 ? ` (${r.pages.map((/** @type {string} */ p) => word(p)).join(', ')})` : ''}`).join(' or ')}${(t.widthRows?.length ?? 0) > 4 ? ` or ${t.widthRows.length - 4} more (blueprint.md has each section's)` : ''}`).join(' · ')}`)
   if (s.sections.some((t) => Object.values(t.before ?? {}).some((x) => x !== null))) out.push(`Space above, at each width (${W.join(' / ')}): ${s.sections.map((t) => `${word(t.type)} ${W.map((w) => t.before?.[w] ?? '–').join(' / ')}`).join(' · ')}`)
   const others = s.sections.find((t) => t.type === 'other')
   if (others?.reasons) out.push('\n### Other sections (F-07: each fits no type)', ...others.reasons.map((r) => `- ${val(r)}`))
@@ -334,6 +373,8 @@ export function siteMarkdown(s) {
     const swaps = roles.filter(([, r]) => r.swapped?.length)
     if (swaps.length) out.push(`Read from another element, because the site swaps it at that width: ${swaps.map(([k, r]) => `${word(k)} at ${r.swapped.map((/** @type {number} */ w) => val(w)).join(', ')}`).join('; ')}`)
   }
+
+  if (s.faces?.length) out.push('\n## Faces', 'Web fonts as drawn, in thousandths of the em; `M fonts --run` picks files and substitutes by them.', ...s.faces.map((/** @type {any} */ f) => `- ${quote(f.family, 80)} · weight ${val(f.weight)} · ${f.m.mono ? 'mono' : f.m.serif > 130 ? 'serif' : 'sans'} · x-height ${val(f.m.x)} · stem ${val(f.m.stem)}, thin ${val(f.m.thin)}${f.italic ? ' · italic used' : ''}${f.opsz ? ' · optical sizes' : ''}`))
 
   if (s.hero) {
     const h = s.hero

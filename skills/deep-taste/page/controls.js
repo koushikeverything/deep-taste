@@ -847,16 +847,30 @@
   // navigation and the footer (landmark tags or roles), once each, without fragments. Text is capped at 60.
   function siteLinks() {
     const out = new Map()
-    const zones = 'header, nav, footer, [role=banner], [role=navigation], [role=contentinfo]'
+    // 1.4.2: a menu drawn as a dialog or a plain block outside the header counts too, open or closed
+    const landmarks = 'header, nav, footer, [role=banner], [role=navigation], [role=contentinfo], [role=menu], [role=menubar]'
+    const loose = 'dialog, [role=dialog], [id*="menu" i], [class*="menu" i], [class*="navbar" i]'
+    // <body class="has-menu"> or a wrapper named so holds the whole page, and is no menu
+    const holdsPage = new Map()
+    const zoneOf = (/** @type {Element} */ a) => {
+      const z = a.closest(landmarks)
+      if (z) return z
+      for (let e = a.closest(loose); e; e = e.parentElement?.closest(loose) ?? null) {
+        if (!holdsPage.has(e)) holdsPage.set(e, e.matches('html, body') || !!e.querySelector('main, [role=main], h1, footer'))
+        if (!holdsPage.get(e)) return e
+      }
+      return null
+    }
     for (const a of document.querySelectorAll('a[href]')) {
-      const z = a.closest(zones)
+      const z = zoneOf(a)
       if (!z) continue
       let u
       try { u = new URL(a.getAttribute('href'), location.href) } catch { continue }
       if (!/^https?:$/.test(u.protocol) || u.hostname.replace(/^www\./, '') !== location.hostname.replace(/^www\./, '') || a.hasAttribute('download')) continue
       u.hash = ''
       const where = z.closest('footer, [role=contentinfo]') ? 'footer' : 'nav'
-      if (!out.has(u.href)) out.set(u.href, { href: u.href.slice(0, 300), text: one(/** @type {HTMLElement} */ (a).innerText || a.getAttribute('aria-label') || '').slice(0, 60), where })
+      if (u.href.length > 300) continue
+      if (!out.has(u.href)) out.set(u.href, { href: u.href, text: one(/** @type {HTMLElement} */ (a).innerText || a.getAttribute('aria-label') || '').slice(0, 60), where })
       if (out.size >= 400) break
     }
     return [...out.values()]

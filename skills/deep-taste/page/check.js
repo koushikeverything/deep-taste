@@ -145,11 +145,12 @@
       if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && el.getBoundingClientRect().width > 0) pairs.add(parseFloat(cs.fontSize) + '|' + cs.fontWeight)
     }
     const hb = host.getBoundingClientRect()
+    const shrunk = hb.width / (/** @type {HTMLElement} */ (host).offsetWidth || hb.width || 1) || 1 // a wide piece is shown scaled down: margins are its own px
     // the text itself, not its box: a centred line in a full-width block is fine
     const edge = [...root.querySelectorAll('*')].find((el) => [...el.childNodes].some((n) => {
       if (n.nodeType !== 3 || !n.textContent.trim()) return false
       const range = document.createRange(); range.selectNodeContents(n); const r = range.getBoundingClientRect()
-      return r.width > 0 && (r.left - hb.left < 2 || hb.right - r.right < 2)
+      return r.width > 0 && ((r.left - hb.left) / shrunk < 2 || (hb.right - r.right) / shrunk < 2)
     }))
     if (edge) warnings.push(id + ': text touches the frame edge ("' + edge.textContent.trim().slice(0, 30) + '"); keep the source’s side margin inside the piece.')
     // Node drops the system faces (lib/fonts.mjs) before calling these unloaded
