@@ -374,7 +374,7 @@ export async function settle(c, max = 8000) {
   while (Date.now() - t0 < max) {
     let n = -1
     try {
-      n = await evaluate(c.send, 'document.readyState === "complete" ? document.getElementsByTagName("*").length : -1')
+      n = await evaluate(c.send, 'location.href !== "about:blank" && document.readyState === "complete" ? document.getElementsByTagName("*").length : -1')
     } catch {}
     if (n > 0 && n === last) {
       if (++same >= 2) return
@@ -842,6 +842,12 @@ async function openSite(url, run, host, show) {
     if (!got) await close(run, false, true)
   }
   const { st, login, consent, wall, wallUrl } = got
+  // still Chrome's own blank page after the wait: nothing was seen, so nothing (challenge, robots, banner) was checked
+  if (!/^https?:/i.test(st.url)) {
+    await close(run, false, true)
+    process.exitCode = 1
+    return console.log(`${clean(url, 300)} did not answer within 15 seconds. Nothing was read, and the run is closed. Try once more later, or tell the user.`)
+  }
   // A-09: a redirect can land on a page robots.txt bars: the run stops there, nothing kept
   const bar = (await runBar(run, url))(st.url)
   if (bar) {

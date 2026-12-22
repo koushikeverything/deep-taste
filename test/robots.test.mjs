@@ -76,7 +76,7 @@ describe('a website run held to robots.txt', { skip: needsChrome }, () => {
   let once = 0
   let robots = 'User-agent: *\nDisallow: /private/\n'
   before(async () => {
-    server = await serve({ root: 'web', routes: { '/robots.txt': () => ({ type: 'text/plain', body: robots }), '/': page('Home'), '/open': page('Open'), '/post/ai-agents': page('Story'), '/private/a': page('Private'), '/private/c': page('Mine'), '/hop': () => ({ status: 302, body: '', headers: { location: '/private/a' } }), '/once': () => ({ body: once++ ? '<!doctype html><title>Just a moment...</title><h1>Checking your browser before accessing the site.</h1><script src="/cdn-cgi/challenge-platform/x.js"></script>' : '<!doctype html><title>Home</title><h1>Home</h1><p>Plain words</p>' }) } })
+    server = await serve({ root: 'web', routes: { '/robots.txt': () => ({ type: 'text/plain', body: robots }), '/': page('Home'), '/open': page('Open'), '/post/ai-agents': page('Story'), '/private/a': page('Private'), '/private/c': page('Mine'), '/hop': () => ({ status: 302, body: '', headers: { location: '/private/a' } }), '/slow': async () => { await new Promise((r) => setTimeout(r, 3500)); return { body: '<!doctype html><title>Slow</title><h1>Slow</h1><p>Plain words</p>' } }, '/slow-wall': async () => { await new Promise((r) => setTimeout(r, 3500)); return { status: 403, body: '<!doctype html><title>Just a moment...</title><h1>Checking your browser before accessing the site.</h1><script src="/cdn-cgi/challenge-platform/x.js"></script>' } }, '/once': () => ({ body: once++ ? '<!doctype html><title>Just a moment...</title><h1>Checking your browser before accessing the site.</h1><script src="/cdn-cgi/challenge-platform/x.js"></script>' : '<!doctype html><title>Home</title><h1>Home</h1><p>Plain words</p>' }) } })
   })
   after(async () => { await closeRun(run, env); await server.close() })
   const e = (...a) => explore(a, env)
@@ -139,6 +139,17 @@ describe('a website run held to robots.txt', { skip: needsChrome }, () => {
     const s = await new Promise((ok) => execFile(process.execPath, [join(SKILL, 'measure.mjs'), 'site', server.url + '/hop', out], (err, o, er) => ok(o + er)))
     assert.match(s, /led to another page/)
     assert.deepEqual(readdirSync(out), [])
+  })
+
+  test('F-01: a site slow to answer is waited for: the blank page Chrome starts on is never taken for it', async () => {
+    const c = join(tmp('dt-robots-'), 'run'), d = join(tmp('dt-robots-'), 'run')
+    try {
+      const s = await e('open', server.url + '/slow', c, '--site')
+      assert.match(s.out, /"Slow"/, s.out + s.err)
+      const w = await e('open', server.url + '/slow-wall', d, '--site')
+      assert.equal(w.code, 1, w.out)
+      assert.match(w.out, /BOT CHALLENGE/)
+    } finally { await closeRun(c, env); await closeRun(d, env) }
   })
 
   test('W2: a challenge on the dark reload stops the snap and is recorded', async () => {

@@ -11,3 +11,5 @@ The shared vocabulary for this project: one name per idea, so sessions don't inv
 - **Release branch.** `release-<version>`: one commit on top of GitHub's `main`, holding the public tree for that version. It is the only thing ever pushed to the public repo; `.githooks/pre-push` refuses anything else.
 - **Deny-by-default walk (S17).** Without an approval code, `explore.mjs` only does view-only things: same-site links, tabs, openers, search typing and navigation keys. Everything else is refused.
 - **Approval code (S18).** A one-use code printed with a refusal, bound to that command, control, item and URL for 10 minutes. `--ok <code>` relays the user's yes for that one action.
+- **Blueprint.** `blueprint.md`, written by `measure.mjs blueprint` from a website run: the measured layout of each page type at 1440 and 375. It is generated, never edited, and wins over the canvas pieces when they differ.
+- **Website run.** A walk opened with `--site`: a throwaway profile, nothing signed in, held to robots.txt. A product run is the signed-in walk of the user's own app.
