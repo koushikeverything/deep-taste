@@ -48,7 +48,10 @@ export const isSystemFont = (family) => SYSTEM.has(bare(family).toLowerCase())
 export const stack = (v) => v.split(',').map(bare).filter(Boolean)
 
 // Names products ship that Fontsource lists under another (bench Vercel #11, GitHub #2)
-const ALIAS = new Map([['geistsans', 'Geist'], ['geistmono', 'Geist Mono'], ['mona sans vf', 'Mona Sans'], ['inter variable', 'Inter'], ['intervariable', 'Inter']])
+const ALIAS = new Map([['geistsans', 'Geist'], ['geistmono', 'Geist Mono'], ['mona sans vf', 'Mona Sans'], ['jetbrainsmono', 'JetBrains Mono'], ['inter variable', 'Inter'], ['intervariable', 'Inter']])
+
+// what a site adds to a family's name for the job it does ("interHeading")
+const ROLE = /\s(VF|Variable|Var|Text|Display|Heading|Headings|Headline|Title|Body)$/i
 
 /**
  * Names to try on Fontsource, best first: the alias, the name itself, then without a trailing
@@ -65,7 +68,7 @@ export function candidates(family) {
   add(name)
   const spaced = name.replace(/([a-z])([A-Z])/g, '$1 $2')
   let n = spaced
-  while (/\s(VF|Variable|Var|Text|Display)$/i.test(n)) { n = n.replace(/\s(VF|Variable|Var|Text|Display)$/i, ''); add(n) }
+  while (ROLE.test(n)) { n = n.replace(ROLE, ''); add(n) }
   if (spaced !== name && /\sSans$/.test(n)) add(n.replace(/\sSans$/, ''))
   return out
 }
@@ -355,7 +358,7 @@ export async function fonts(target, opts = {}) {
   /** @type {any[]} */
   let measured = []
   if (existsSync(digestFile)) try { const f = JSON.parse(readFileSync(digestFile, 'utf8'))?.site?.faces; measured = Array.isArray(f) ? f.filter((x) => typeof x?.family === 'string') : [] } catch {}
-  const faceFor = (/** @type {string[]} */ names) => measured.find((f) => names.some((x) => sameName(x) === sameName(f.family))) ?? null
+  const faceFor = (/** @type {string[]} */ names) => names.map((x) => measured.find((f) => sameName(x) === sameName(f.family))).find(Boolean) ?? null // the name as used first, then the family's own
   const slanted = canvasRules(html).some((r) => decls(r.body).some(([p, v]) => (p === 'font-style' || p === 'font') && /\b(italic|oblique)\b/.test(v))) || /<(?:em|i|cite|dfn)[\s>]|style\s*=\s*["'][^"']*italic/i.test([...html.matchAll(/<template\b[\s\S]*?<\/template>/gi)].map((x) => x[0]).join(''))
   const { ship, system } = families(usedStacks(html))
   const lines = [], faces = [], shippedNames = [], swaps = []
@@ -364,7 +367,7 @@ export async function fonts(target, opts = {}) {
   for (const [, { names, rest, first }] of ship) {
     const used = [...names]
     const label = used.join(' / ')
-    const instead = unrendered(used[0])
+    const instead = faceFor([used[0]]) ? null : unrendered(used[0]) // a face the run measured was drawn, whatever its file calls itself
     if (instead) {
       lines.push(`${label}: the app digest shows it never rendered (the text drew in ${instead}); skipped, nothing downloaded. Use the system stack for it.`)
       continue

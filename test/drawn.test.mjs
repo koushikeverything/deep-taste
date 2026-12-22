@@ -64,7 +64,7 @@ describe('icons read off their shapes', { skip: needsChrome }, () => {
 
 test('A-09: words: a company mark has no stand-in, common controls have theirs, one word of many is not enough', () => {
   const tags = Object.fromEntries(['x', 'plus', 'chevron-left', 'chevron-right', 'bookmark', 'save', 'log-in', 'test-tube', 'panel-top-close', 'chevron-first', 'signal', 'apple', 'message-circle', 'search'].map((n) => [n, []]))
-  Object.assign(tags, { 'test-tube': ['tube', 'vial'], 'panel-top-close': ['close'], 'chevron-first': ['previous'], 'log-in': ['in', 'sign in'] })
+  Object.assign(tags, { 'test-tube': ['tube', 'vial'], 'panel-top-close': ['close'], 'chevron-first': ['previous'], 'log-in': ['in', 'sign in'], 'printer-3d': ['3d printer', 'object model'], 'lasso-select': ['select', 'area'] })
   const pick = (s) => matchLucide(s.split(' '), tags)
-  for (const [words, want] of [['you tube', null], ['youtube', null], ['apple', null], ['close', 'x'], ['previous product', 'chevron-left'], ['next', 'chevron-right'], ['save article', 'bookmark'], ['save', 'save'], ['login', 'log-in'], ['signals understand beta teams', null], ['search', 'search']]) assert.equal(pick(words), want, words)
+  for (const [words, want] of [['you tube', null], ['youtube', null], ['apple', null], ['close', 'x'], ['previous product', 'chevron-left'], ['next', 'chevron-right'], ['save article', 'bookmark'], ['save', 'save'], ['login', 'log-in'], ['signals understand beta teams', null], ['search', 'search'], ['see models', null], ['select plan', null]]) assert.equal(pick(words), want, words)
 })

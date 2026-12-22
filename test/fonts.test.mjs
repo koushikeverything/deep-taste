@@ -242,6 +242,7 @@ test('A-09: a closed face gets the open one built most like it: a serif for a se
   const r = await fonts(dir, {}, ['--run', runWith([faceRow('Söhne', { m: { ...m, serif: 268, thin: 60, stem: 120, lower: 559, upper: 693, digits: 552, x: 555, cap: 743 } })])])
   assert.match(r.out, /Söhne: [^\n]*Open substitute: Merriweather \(closest by its measured letters\)\./)
   assert.deepEqual(candidates('__Inter_Tight_d65c78')[0], 'Inter Tight') // next/font's own name
+  assert.ok(candidates('interHeading').includes('inter'))
 })
 
 test('A-09: a closed family that is only a fallback is not swapped', async () => {
@@ -251,5 +252,17 @@ test('A-09: a closed family that is only a fallback is not swapped', async () =>
   const r = await fonts(dir)
   assert.match(r.out, /Avenir: not open, and only named as a fallback/)
   assert.doesNotMatch(readFileSync(f, 'utf8'), /Avenir →/)
+  server.routes = routes()
+})
+
+test('A-09: a site\'s own name for an open family ("interHeading") is that family, drawn, with its own file', async () => {
+  server.routes = routes({ '/api/v1/fonts/interheading': () => ({ status: 404, body: '{}' }), '/api/v1/fonts/inter': () => ({ type: 'application/json', body: INTER }), [vf('opsz')]: woff })
+  const run = tmp('dt-run-'), dir = canvas(), f = join(dir, 'index.html')
+  writeFileSync(join(run, 'app-digest.json'), JSON.stringify({ screens: [{}], type: [{ value: 'interHeading · 56px', rendered: 'Inter Variable', webFont: true }], site: { faces: [faceRow('Inter Variable'), faceRow('interHeading', { opsz: true })] } }))
+  writeFileSync(f, readFileSync(f, 'utf8').replace('</head>', '<style>h9{font-family:interHeading,sans-serif}</style></head>'))
+  const r = await fonts(dir, {}, ['--run', run])
+  assert.match(r.out, /interHeading: OFL-1\.1; fonts\/inter-latin-opsz-normal\.woff2/)
+  assert.match(readFileSync(f, 'utf8'), /font-family: "interHeading"; src: url\("fonts\/inter-latin-opsz-normal\.woff2"\)/)
+  assert.match(r.out, /Inter Variable[^\n]*inter-latin-wght-normal/)
   server.routes = routes()
 })

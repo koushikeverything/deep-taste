@@ -36,9 +36,13 @@ const LISTING = W('collections|collection|shop|store|category|categories|catalog
 const BLOG = W('blog|news|journal|stories|articles|article|posts|post|insights|magazine|press|newsroom|resources|editorial|updates|features-blog|podcasts|podcast|topics|videos|events')
 const WORK = W('work|works|our-work|showcase|projects|project|portfolio|case-studies|case-study|cases|selected-work')
 // not pages: feeds, files and endpoints a nav or a sitemap can still name
+const SIGNIN = /\/(?:sign[-_]?(?:in|up|out)|log[-_]?(?:in|out)|register|account|my-account|cart|basket|checkout)(?:\/|$)/i // behind a sign-in, or a visitor's own
 const FILE = /\/(?:feed|rss|atom)\/?$|\.(?:xml|rss|atom|json|txt|pdf|zip|png|jpe?g|gif|webp|avif|svg|mp4|webm|mp3|ics)$/i
 const INDEXISH = W('page|category|categories|tag|tags|topic|topics|author|authors|archive|archives|section|sections')
 const FEATURE = W('services|service|features|feature|product|platform|solutions|solution|use-cases|use-case|integrations|integration|customers|customer-stories|enterprise|startups|teams|compare|vs|why|how-it-works|tour|overview|ai|mobile|download|apps')
+
+/** an address that is no page to sample: a feed or a file, a sign-in, a cart @param {string} u */
+export const skipped = (u) => { const p = new URL(u).pathname; return FILE.test(p) || SIGNIN.test(p) }
 
 /**
  * The page type of a URL, from its path words and shape. Pure.
@@ -69,6 +73,7 @@ export function pageType(url) {
   if (pi >= 0 && pi < seg.length - 1 && first !== 'product') return 'product-detail'
   if (LISTING.test(first) || (first === 'products' && seg.length === 1)) return 'product-listing'
   if (WORK.test(first)) return seg.length === 1 || INDEXISH.test(seg[1]) ? 'work' : 'case-study'
+  if (/-(?:categor(?:y|ies)|topics?|tags?|archives?)$/.test(first)) return /^(?:product|shop)-/.test(first) ? 'product-listing' : 'blog-index'
   if (BLOG.test(first)) return seg.length === 1 || INDEXISH.test(seg[1]) ? 'blog-index' : 'article'
   // an article by shape: a date in the path (/2024/05/…), or an id and a slug, or a long slug under a section
   const dated = seg.some((s, i) => /^(19|20)\d\d$/.test(s) && /^\d{1,2}$/.test(seg[i + 1] ?? ''))
@@ -91,8 +96,11 @@ export function pageType(url) {
 export function pickSamples(origin, found, cap = CAP) {
   /** @type {Map<string, Map<string, { url: string, text?: string }[]>>} */
   const byType = new Map()
+  // a shop beside /product/<name> sells it; elsewhere /product/<name> tells of a feature
+  const shop = found.some((f) => /^\/(?:shop|product-category)(?:\/|$)/i.test(new URL(f.url, origin).pathname))
+  const typed = (/** @type {string} */ u) => { const t = pageType(u); return shop && t === 'feature' && /^\/product\/[^/]+\/?$/i.test(new URL(u).pathname) ? 'product-detail' : t }
   for (const f of found) {
-    const t = pageType(f.url)
+    const t = typed(f.url)
     let k
     try {
       k = pattern(new URL(f.url).pathname)
@@ -125,11 +133,14 @@ export function pickSamples(origin, found, cap = CAP) {
   const taken = new Set([...rounds[0], ...rounds[1]].map((x) => x.pattern))
   /** @type {typeof rounds[0]} */
   const more = []
+  /** pages of one parent (/topics/a, /topics/b) share a layout: one stands for them @type {Set<string>} */
+  const parents = new Set([...rounds[0], ...rounds[1]].map((x) => new URL(x.url).pathname.split('/').filter(Boolean)).filter((s) => s.length > 1).map((s) => s.slice(0, -1).join('/')))
   for (const f of found) {
     if (!f.menu || more.length >= 6) continue
-    const k = pattern(new URL(f.url).pathname), t = pageType(f.url)
-    if (t === 'home' || t === 'legal' || taken.has(k)) continue
+    const path = new URL(f.url).pathname, k = pattern(path), t = typed(f.url), up = path.split('/').filter(Boolean).slice(0, -1).join('/')
+    if (t === 'home' || t === 'legal' || taken.has(k) || (up && parents.has(up))) continue
     taken.add(k)
+    if (up) parents.add(up)
     more.push({ type: t, url: f.url, pattern: k, ...(f.text ? { text: f.text } : {}) })
   }
   return { samples: [...rounds[0], ...more, ...rounds[1]].slice(0, cap), types }
@@ -170,10 +181,10 @@ export async function pages(run) {
   // A-09: pages the site's robots.txt bars are never sampled
   const bar = await runBar(run, s.startUrl)
   const open = (/** @type {{ url: string }[]} */ list) => list.filter((f) => !bar(f.url))
-  found = found.filter((f) => !FILE.test(new URL(f.url).pathname))
+  found = found.filter((f) => !skipped(f.url))
   // 1.4.2 (A-09): the page's own menu names the pages that matter; a sitemap alone buried them among hundreds
   const links = await withTab(run, async (c) => ({ url: await evaluate(c.send, 'location.href'), list: await evaluate(c.send, probe('siteLinks')) })).catch((/** @type {unknown} */ e) => { if (!found.length) throw e; return { url: '', list: [] } })
-  const linked = (links.list || []).filter((/** @type {any} */ l) => sameHost(l.href) && !FILE.test(new URL(l.href).pathname)).map((/** @type {any} */ l) => ({ url: clean(l.href, 300), text: clean(l.text, 60), ...(l.where === 'nav' ? { menu: true } : {}) }))
+  const linked = (links.list || []).filter((/** @type {any} */ l) => sameHost(l.href) && !skipped(l.href)).map((/** @type {any} */ l) => ({ url: clean(l.href, 300), text: clean(l.text, 60), ...(l.where === 'nav' ? { menu: true } : {}) }))
   const before = found.length
   found = open(found)
   const barred = before - found.length

@@ -225,7 +225,7 @@ const isBrand = (/** @type {string[]} */ w) => w.some((x) => BRANDS.has(x)) || w
 const DRAWN_AS = /** @type {Record<string, string>} */ ({ close: 'x', dismiss: 'x', add: 'plus', previous: 'chevron-left', prev: 'chevron-left', next: 'chevron-right', cart: 'shopping-cart', basket: 'shopping-basket', login: 'log-in', signin: 'log-in', logout: 'log-out', signout: 'log-out', saved: 'bookmark', newsletter: 'mail', email: 'mail', account: 'user', profile: 'user', comment: 'message-circle', settings: 'settings', page: 'file', document: 'file-text', smartphone: 'smartphone' })
 
 // words that say what a control does, not what its icon shows: left out of the match when others remain
-const FILLER = new Set(['open', 'show', 'hide', 'toggle', 'view', 'go', 'see', 'the', 'to', 'of', 'and', 'for', 'your', 'my', 'button', 'link', 'click', 'navigate', 'all', 'about', 'what', 'where', 'are', 'is', 'in', 'on', 'with', 'from', 'keyboard', 'shortcut', 'quick'])
+const FILLER = new Set(['open', 'show', 'hide', 'toggle', 'view', 'go', 'see', 'the', 'to', 'of', 'and', 'for', 'your', 'my', 'button', 'link', 'click', 'navigate', 'all', 'about', 'what', 'where', 'are', 'is', 'in', 'on', 'with', 'from', 'keyboard', 'shortcut', 'quick', 'select', 'choose', 'pick'])
 /** a word and its singular ("goals" → goal, "entries" → entry) @param {string} w */
 const forms = (w) => [w, ...(/ies$/.test(w) ? [w.slice(0, -3) + 'y'] : /[^s]s$/.test(w) ? [w.slice(0, -1)] : [])]
 
@@ -255,13 +255,13 @@ export function matchLucide(words, tags) {
     for (const x of w) {
       const fs = forms(x)
       if (name.split('-').some((p) => fs.includes(p))) { sc++; continue }
-      const at = tagWords.findIndex((t) => t.some((p) => fs.includes(p)))
+      const at = tagWords.findIndex((t, i) => i < 8 && t.filter(Boolean).length === 1 && fs.includes(t.filter(Boolean)[0])) // the tag is the word itself, among the first
       if (at >= 0) { sc++; ps += at + 1 }
     }
     if (!sc) continue
     if (sc > score || (sc === score && (ps < pos || (ps === pos && best && (name.length < best.length || (name.length === best.length && name < best)))))) { best = name; score = sc; pos = ps }
   }
-  return score * 2 >= w.length ? best : null
+  return score * 2 > w.length ? best : null // most of what the label says, not one word of it
 }
 
 /**

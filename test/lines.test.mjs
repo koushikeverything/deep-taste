@@ -10,7 +10,7 @@ import { serve } from './server.mjs'
 const { withPage, evaluate, go, viewport } = await import(join(SKILL, 'lib', 'chrome.mjs'))
 const { FACES, SECTIONS } = await import(join(SKILL, 'lib', 'page.mjs'))
 const { blueprintMarkdown, blueprintPages } = await import(join(SKILL, 'lib', 'blueprint.mjs'))
-const { pageType, pickSamples } = await import(join(SKILL, 'lib', 'pages.mjs'))
+const { pageType, pickSamples, skipped } = await import(join(SKILL, 'lib', 'pages.mjs'))
 
 const PIC = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="10" height="10"%3E%3Crect width="10" height="10" fill="%23222"/%3E%3C/svg%3E'
 const PAGE = `<!doctype html><title>Lines</title><style>
@@ -75,8 +75,13 @@ describe('what the blueprint keeps', { skip: needsChrome }, () => {
 
 test('A-09: addresses: a shop\'s /pages/, a portfolio, a podcast list; menu pages are sampled, feeds are not types', () => {
   const o = 'https://site.test'
-  for (const [p, t] of Object.entries({ '/pages/our-story': 'about', '/pages/shoe-care': 'other', '/people': 'about', '/showcase': 'work', '/showcase/a-launch': 'case-study', '/services': 'feature', '/podcasts': 'blog-index', '/page/2': 'other' })) assert.equal(pageType(o + p), t, p)
+  for (const [p, t] of Object.entries({ '/pages/our-story': 'about', '/pages/shoe-care': 'other', '/people': 'about', '/showcase': 'work', '/showcase/a-launch': 'case-study', '/services': 'feature', '/podcasts': 'blog-index', '/page/2': 'other', '/stories-categories/food': 'blog-index' })) assert.equal(pageType(o + p), t, p)
+  assert.deepEqual(['/feed/', '/a/rss', '/users/sign_in', '/login', '/cart', '/blog', '/accounting', '/logins-explained'].filter((p) => skipped(o + p)), ['/feed/', '/a/rss', '/users/sign_in', '/login', '/cart'])
   const found = [...Array.from({ length: 30 }, (_, i) => ({ url: `${o}/x/entry-${i}` })), { url: o + '/materials', menu: true }, { url: o + '/lab', menu: true }, { url: o + '/quiet' }]
+  const shop = pickSamples(o, ['/shop', '/product/issue-62', '/topic/a', '/topic/b', '/topic/c'].map((p) => ({ url: o + p, menu: true }))).samples
+  assert.equal(shop.find((s) => s.url.endsWith('/issue-62')).type, 'product-detail') // a shop's product, not a feature page
+  assert.equal(pickSamples(o, [{ url: o + '/product/tour' }]).samples[1].type, 'feature')
+  assert.ok(shop.filter((s) => s.url.includes('/topic/')).length <= 2, 'pages of one parent share a layout')
   const urls = pickSamples(o, found).samples.map((s) => s.url)
   assert.ok(urls.includes(o + '/materials') && urls.includes(o + '/lab'), urls.join(' '))
 })
