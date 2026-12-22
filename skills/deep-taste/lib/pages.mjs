@@ -13,6 +13,7 @@ import { evaluate } from './chrome.mjs'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 import { crawlSitemaps, fetchBounded } from './docs.mjs'
 import { probe } from './page.mjs'
+import { runBar } from './robots.mjs'
 import { readSession, withTab } from './session.mjs'
 import { pattern } from './walk.mjs'
 
@@ -109,7 +110,9 @@ export function pickSamples(origin, found, cap = CAP) {
     }
     const groups = [...(byType.get(t) ?? new Map())].sort((a, b) => b[1].length - a[1].length || a[0].length - b[0].length)
     groups.slice(0, 2).forEach(([k, list], i) => {
-      const first = [...list].sort((a, b) => a.url.length - b.url.length)[0]
+      // A-09: a leftover test, demo or not-found page is taken only when the pattern has nothing else
+      const odd = (/** @type {{ url: string }} */ x) => Number(/[/-](?:404|not-found|demo|test|copy-of|sample|placeholder|nav-tiles?|style-?guide)(?:[-/?]|$)/i.test(x.url))
+      const first = [...list].sort((a, b) => odd(a) - odd(b) || a.url.length - b.url.length)[0]
       rounds[i].push({ type: t, url: first.url, pattern: k, ...(first.text ? { text: first.text } : {}) })
     })
   }
@@ -148,12 +151,19 @@ export async function pages(run) {
   /** @type {{ url: string, text?: string }[]} */
   let found = crawl.urls.filter(sameHost).map((url) => ({ url: clean(url, 300) }))
   const leftOut = crawl.urls.length - found.length
+  // A-09: pages the site's robots.txt bars are never sampled
+  const bar = await runBar(run, s.startUrl)
+  const open = (/** @type {{ url: string }[]} */ list) => list.filter((f) => !bar(f.url))
+  const before = found.length
+  found = open(found)
+  const barred = before - found.length
   let from = ''
-  if (!found.length) {
+  if (!before) {
     // F-02: no sitemap (or none on this host): the site's own nav and footer, labelled as found that way
     const links = await withTab(run, async (c) => ({ url: await evaluate(c.send, 'location.href'), list: await evaluate(c.send, probe('siteLinks')) }))
     from = clean(links.url, 300)
     found = (links.list || []).filter((/** @type {any} */ l) => sameHost(l.href)).map((/** @type {any} */ l) => ({ url: clean(l.href, 300), text: clean(l.text, 60) }))
+    found = open(found)
     how = 'nav-footer'
     source = `the nav and footer links of ${from} (${found.length} links; no sitemap was found, F-02)`
   }
@@ -176,7 +186,7 @@ export async function pages(run) {
     '',
   ].join('\n')
   writeFileSync(join(run, 'pages.md'), md)
-  console.log(`Pages from ${source}${leftOut ? `; ${leftOut} on other hosts left out` : ''}.`)
+  console.log(`Pages from ${source}${leftOut ? `; ${leftOut} on other hosts left out` : ''}${barred ? `; ${barred} barred by robots.txt left out` : ''}.`)
   console.log(`${typeNames.length} page type(s) found besides home: ${typeNames.join(', ') || 'none'}.`)
   console.log(DATA_NOTE)
   for (const x of samples) console.log(`${x.type.padEnd(16)} ${clean(x.url, 300)}${x.text ? '  ' + quote(x.text, 60) : ''}`)

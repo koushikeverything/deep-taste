@@ -150,7 +150,7 @@ if (main) {
     else if (cmd === 'key' && a && b) await key(run(a), b, opts.ok)
     else if (cmd === 'hover' && a && b) await hover(run(a), b)
     else if (cmd === 'scroll' && a) await scroll(run(a), b, opts.in)
-    else if (cmd === 'go' && a && b) await go(run(a), b, opts.ok)
+    else if (cmd === 'go' && a && b !== undefined) await go(run(a), b, opts.ok)
     else if (cmd === 'snap' && a && b) await snap(run(a), b, { still: opts.still, phone: opts.phone, widths: opts.widths, theme: opts.theme, note: opts.note })
     else if (cmd === 'states' && a && b) await states(run(a), b, c)
     else if (cmd === 'links' && a) await links(run(a))

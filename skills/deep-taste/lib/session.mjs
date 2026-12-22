@@ -55,6 +55,7 @@ import { sameSite } from './hosts.mjs'
 import { DATA_NOTE, clean, kind, quote } from './digest-format.mjs'
 import { consent as consentProbe, probe, setSiteMode } from './page.mjs'
 import { goCheck, readRefs, siteNavOk, writeVerb } from './urlguard.mjs'
+import { readRobots, robotsBar, runBar, saveRobots } from './robots.mjs'
 import { consume, pageKey, refusal } from './approve.mjs'
 import { scrub } from './scrub.mjs'
 
@@ -343,6 +344,8 @@ async function guardNav(b, sessionId, targetId, nav) {
   await b.raw('Fetch.enable', { patterns }, sessionId)
   await b.raw('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'page', exclude: false }] }).catch(() => {})
 }
+/** A real website run: marked so, and on its throwaway profile (never a signed-in one). @param {{ site?: boolean, profile?: string }} s */
+export const siteRun = (s) => !!s.site && safeSiteProfile(s.profile)
 /** How a blocked navigation fails: Aborted leaves the page where it was (BlockedByClient would commit an error page). */
 const NAV_BLOCK = 'Aborted'
 
@@ -371,7 +374,7 @@ export async function settle(c, max = 8000) {
   while (Date.now() - t0 < max) {
     let n = -1
     try {
-      n = await evaluate(c.send, 'document.readyState === "complete" ? document.getElementsByTagName("*").length : -1')
+      n = await evaluate(c.send, 'location.href !== "about:blank" && document.readyState === "complete" ? document.getElementsByTagName("*").length : -1')
     } catch {}
     if (n > 0 && n === last) {
       if (++same >= 2) return
@@ -532,6 +535,8 @@ async function shutdown(s) {
   await gone(s.pid, 3000)
 }
 
+/** A-09: set by go until a look, or an open, shows which page is on screen (lib/walk.mjs:go) */
+export const GO_PENDING = 'go-pending.json'
 /**
  * Starts Chrome on url with the profile, in the window the mode asks for, and records the session.
  * @param {string} run
@@ -542,6 +547,7 @@ async function launch(run, { url, profile, host, startUrl, mode, show, signedIn,
   const chrome = findChrome()
   if (!chrome) throw new Error('No Chrome, Chromium, Edge or Brave found. Install one, or set CHROME_PATH to its binary.')
   if (site ? !safeSiteProfile(profile) : !safeProfile(profile)) throw new Error(`Refused: ${profile} is not ${site ? `a throwaway profile folder directly under ${tmpdir()}` : `a profile folder directly under ${PROFILES}`}. Nothing was created.`) // S7, W1
+  rmSync(join(run, GO_PENDING), { force: true })
   mkdirSync(profile, { recursive: true, mode: 0o700 })
   const portFile = join(profile, 'DevToolsActivePort')
   rmSync(portFile, { force: true })
@@ -690,11 +696,18 @@ export async function open(url, run, fresh, { show = false, ok = undefined, site
   if (held?.site && !siteNavOk(held.startUrl, url)) throw new Error(siteNavRefusal(held.startUrl, [url]))
   // P2-2, S17: open is a go too: never a ⚠ control's link (the run's latest look) or a write path
   // without the user's code for this URL (S18), live session or fresh launch, checked before anything is requested
-  const g = goCheck(url, Object.values(readRefs(run)))
-  if (g.refuse === 'scheme') throw new Error(g.why)
+  /** @type {{ refuse: string | null, why: string }} */
+  let g = goCheck(url, Object.values(readRefs(run)), { site })
+  // A-09: a website run asks robots.txt first; the user's code passes it for a site that is theirs
+  let robots = null
+  if (site && g.refuse !== 'scheme') {
+    robots = await readRobots(url)
+    const why = robotsBar(robots, url)
+    if (why) g = { refuse: 'robots', why: `${why} A code passes the whole site for this run.${g.refuse ? ` Also: ${g.why}` : ''}` }
+  }
   const action = { cmd: 'open', label: '', sel: '', url }
   const approved = g.refuse ? consume(run, ok, action) : null
-  if (g.refuse && !approved) throw refusal(run, action, `${g.why} Never open the link of a control look flagged ⚠ to get around the guard.`, ok)
+  if (g.refuse && !approved) throw refusal(run, action, g.refuse === 'robots' ? g.why : `${g.why} Never open the link of a control look flagged ⚠ to get around the guard.`, ok)
   const host = new URL(url).hostname.replace(/^www\./, '')
   if (held) {
     // W8: the walk's navigation guard on every hop, redirects included (lib/walk.mjs:walkTab): goCheck, or this
@@ -702,7 +715,7 @@ export async function open(url, run, fresh, { show = false, ok = undefined, site
     const start = held.startUrl
     const isSite = !!held.site
     /** @type {NavGuard} */
-    const nav = { blocked: [], allow: (u) => (!isSite || siteNavOk(start, u)) && !challengedRefusal(run, u, 'open') && ((!!approved && pageKey(u) === pageKey(url)) || !goCheck(u, Object.values(readRefs(run))).refuse) }
+    const nav = { blocked: [], allow: (u) => (!isSite || (siteNavOk(start, u) && !(robots && !approved && robotsBar(robots, u)))) && !challengedRefusal(run, u, 'open') && ((!!approved && pageKey(u) === pageKey(url)) || !goCheck(u, Object.values(readRefs(run)), { site: isSite }).refuse) }
     /** @type {any} */
     let seen = null
     /** @type {Session | null} */
@@ -733,7 +746,7 @@ export async function open(url, run, fresh, { show = false, ok = undefined, site
     if (nav.blocked.length) {
       process.exitCode = 1
       const urls = [...new Set(nav.blocked)]
-      return console.log(isSite && urls.some((u) => !siteNavOk(start, u)) ? siteNavRefusal(start, urls) : `Blocked navigation to ${urls.map((u) => quote(u, 200)).join(', ')}: ${challengedRefusal(run, urls[0], 'open') || goCheck(urls[0], Object.values(readRefs(run))).why || 'its address is not one the walk may open.'} Nothing was requested. Tell the user what tried to open.`)
+      return console.log(isSite && urls.some((u) => !siteNavOk(start, u)) ? siteNavRefusal(start, urls) : `Blocked navigation to ${urls.map((u) => quote(u, 200)).join(', ')}: ${challengedRefusal(run, urls[0], 'open') || goCheck(urls[0], Object.values(readRefs(run)), { site: isSite }).why || 'its address is not one the walk may open.'} Nothing was requested. Tell the user what tried to open.`)
     }
     if (seen && s) {
       if (seen.wall && (s.site || !seen.login.challenge.length)) {
@@ -746,9 +759,11 @@ export async function open(url, run, fresh, { show = false, ok = undefined, site
         const { st, login } = await relaunch(run, s, 'visible-signin', url)
         return console.log(`${SIGNIN_NOTE}\n` + describe(st, login, 'visible-signin'))
       }
+      rmSync(join(run, GO_PENDING), { force: true })
       return console.log(`Reusing the open Chrome window${s.mode === 'headless' ? ' (hidden)' : ''}.\n` + describe(seen.st, seen.login, s.mode, !!s.site))
     }
   }
+  if (robots) saveRobots(run, robots, g.refuse === 'robots' && !!approved)
   if (site) return openSite(url, run, host, show)
   const profile = profileFor(host) // S7: before anything is made or deleted
   if (fresh) rmSync(profile, { recursive: true, force: true })
@@ -827,6 +842,19 @@ async function openSite(url, run, host, show) {
     if (!got) await close(run, false, true)
   }
   const { st, login, consent, wall, wallUrl } = got
+  // still Chrome's own blank page after the wait: nothing was seen, so nothing (challenge, robots, banner) was checked
+  if (!/^https?:/i.test(st.url)) {
+    await close(run, false, true)
+    process.exitCode = 1
+    return console.log(`${clean(url, 300)} did not answer within 15 seconds. Nothing was read, and the run is closed. Try once more later, or tell the user.`)
+  }
+  // A-09: a redirect can land on a page robots.txt bars: the run stops there, nothing kept
+  const bar = (await runBar(run, url))(st.url)
+  if (bar) {
+    await close(run, false, true)
+    process.exitCode = 1
+    return console.log(`${clean(url, 300)} led to another page. ${bar}`)
+  }
   if (wall) {
     recordChallenge(run, wallUrl) // W2: a stop
     await close(run, false, true)

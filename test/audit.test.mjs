@@ -360,7 +360,7 @@ test('R-03: --taste-surface-* values are outside the :root cap of 20', async () 
   const { canvasChecks } = await lib()
   const vars = (n, s) => `<html><head><style>:root { ${Array.from({ length: n }, (_, i) => `--taste-v${i}: ${i}px;`).join(' ')} ${['header', 'sidebar', 'canvas', 'rail', 'footer', 'column'].slice(0, s).map((r) => `--taste-surface-${r}: #fff;`).join(' ')} }</style></head><body></body></html>`
   assert.deepEqual(canvasChecks({ html: vars(20, 6), dir: '.' }).warnings, []) // 26 names, 20 counted
-  assert.match(canvasChecks({ html: vars(21, 6), dir: '.' }).warnings[0], /^:root has 21 --taste-\* values \(light\); keep each theme to 20 \(--taste-surface-\* not counted\)/)
+  assert.match(canvasChecks({ html: vars(21, 6), dir: '.' }).warnings[0], /^:root has 21 --taste-\* values \(light\); keep each theme to 20 \(--taste-surface-\* and --taste-text-\* not counted\)/)
 })
 
 test('R-03 / R-07a: measuredSizes gives page/check.js each region and the header tab bar', async () => {

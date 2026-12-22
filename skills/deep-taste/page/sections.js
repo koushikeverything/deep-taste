@@ -7,6 +7,7 @@
 //     header: { box, height, sticky, announcement, navItems, cta, logo, theme } | null,
 //     sections: [{ index, box, how, tag, pad: [top, bottom], theme, surface, background, bleed, contentWidth,
 //                  grid, dividers, features, hero? }],
+//     (a section's and the header's `outline`: texts, pills, buttons, cards and media, as measures; A-09)
 //     footer: { box, columns, links, legal, theme } | null }
 // - The split: landmarks (header, main, footer), full-width blocks, background or theme changes and
 //   large vertical gaps. Wrappers (blocks that paint nothing and have no vertical padding) are opened;
@@ -19,14 +20,49 @@
   const W = innerWidth, H = innerHeight, SX = scrollX, SY = scrollY
   const html = document.documentElement, body = document.body
   const px = (v) => Math.round(parseFloat(v) * 100) / 100 || 0
+  // colour forms as page/digest.js reads them: Chrome keeps oklch(), lab() and color() in computed styles (Tailwind v4)
+  const enc = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) // linear → sRGB
+  const dec = (v) => (Math.abs(v) <= 0.04045 ? v / 12.92 : Math.sign(v) * Math.pow((Math.abs(v) + 0.055) / 1.055, 2.4))
+  const mul = (m, v) => m.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2])
+  const XYZ_TO_LIN = [[3.2409699, -1.5373832, -0.4986108], [-0.9692436, 1.8759675, 0.0415551], [0.0556301, -0.203977, 1.0569715]]
+  const P3_TO_XYZ = [[0.4865709, 0.2656677, 0.1982173], [0.2289746, 0.6917385, 0.0792869], [0, 0.0451134, 1.0439444]]
+  const D50_TO_D65 = [[0.9554734, -0.0230985, 0.0632593], [-0.0283697, 1.0099955, 0.0210414], [0.0123014, -0.0205077, 1.3303659]]
+  const fromXyz = (xyz) => mul(XYZ_TO_LIN, xyz).map(enc)
+  const fromOklab = (L, a, b) => {
+    const l = Math.pow(L + 0.3963377774 * a + 0.2158037573 * b, 3), m = Math.pow(L - 0.1055613458 * a - 0.0638541728 * b, 3), s = Math.pow(L - 0.0894841775 * a - 1.291485548 * b, 3)
+    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map(enc)
+  }
+  const fromLab = (L, a, b) => {
+    const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200
+    const f = (t) => (t > 6 / 29 ? t * t * t : 3 * (6 / 29) * (6 / 29) * (t - 4 / 29))
+    return fromXyz(mul(D50_TO_D65, [0.96422 * f(fx), f(fy), 0.82521 * f(fz)]))
+  }
+  const polar = (c, h) => [c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)]
   const rgba = (c) => {
-    const m = c && String(c).match(/^(?:rgba?\(([^)]*)\)|color\(srgb ([^)]*)\))$/)
+    const m = c && String(c).match(/^\s*(rgba?|color|oklch|oklab|lch|lab)\(([^)]*)\)\s*$/)
     if (!m) return null
-    const [b, alpha] = (m[1] || m[2]).split('/')
-    const p = b.split(/[\s,]+/).filter(Boolean).map(Number)
-    const rgb = m[1] ? p.slice(0, 3) : p.slice(0, 3).map((v) => v * 255)
-    const a = alpha != null ? parseFloat(alpha) : m[1] && p.length > 3 ? p[3] : 1
-    return [...rgb.map((v) => Math.min(255, Math.max(0, v))), a]
+    const num = (v) => (v === 'none' ? 0 : v.endsWith('%') ? parseFloat(v) / 100 : parseFloat(v))
+    const [b, alpha] = m[2].split('/')
+    const p = b.split(/[\s,]+/).filter(Boolean)
+    let a = alpha != null ? num(alpha.trim()) : 1
+    let rgb
+    if (/^rgb/.test(m[1])) {
+      if (alpha == null && p.length > 3) a = num(p[3])
+      return [...p.slice(0, 3).map((v) => Math.min(255, Math.max(0, +v))), a]
+    }
+    const L = m[1] === 'color' ? 0 : num(p[0]) * (/^l/.test(m[1]) && p[0].endsWith('%') ? 100 : 1)
+    if (m[1] === 'color') {
+      const space = p.shift()
+      const v = p.slice(0, 3).map(num)
+      if (space === 'srgb') rgb = v
+      else if (space === 'srgb-linear') rgb = v.map(enc)
+      else if (space === 'display-p3') rgb = fromXyz(mul(P3_TO_XYZ, v.map(dec)))
+      else return null
+    } else if (m[1] === 'oklab') rgb = fromOklab(L, num(p[1]), num(p[2]))
+    else if (m[1] === 'oklch') rgb = fromOklab(L, ...polar(num(p[1]), num(p[2])))
+    else if (m[1] === 'lab') rgb = fromLab(L, num(p[1]), num(p[2]))
+    else rgb = fromLab(L, ...polar(num(p[1]), num(p[2])))
+    return [...rgb.map((v) => Math.min(255, Math.max(0, v * 255))), a]
   }
   const hexOf = (c) => '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
   const lum = (c) => {
@@ -491,6 +527,111 @@
     }
   }
 
+  /**
+   * A-09: what a section holds, as measures only (never text): texts, pills and buttons, cards and media, top to
+   * bottom, one entry per look (n: how many share it). box is [x, y, w, h] with x from the page's left edge and y
+   * from the section's top. A text's own (or its parent's) small painted or bordered box makes it a pill.
+   */
+  const outlineOf = (els, r) => {
+    // the opacity an element is seen at, its ancestors' included
+    const seenAt = (e) => { let o = 1; for (let k = e; k && k !== body; k = k.parentElement) o *= +cs(k).opacity; return o }
+    const hexA = (c, o = 1) => { const p = rgba(c); if (!p) return null; const a = p[3] * o; return a > 0.02 ? hexOf(p) + (a < 0.995 ? ' @' + Math.round(a * 100) + '%' : '') : null }
+    const at = (q) => [Math.round(q.left + SX), Math.round(q.top - r.top), Math.round(q.width), Math.round(q.height)]
+    const edge = (s, o) => {
+      const on = ['Top', 'Right', 'Bottom', 'Left'].filter((k) => px(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none' && hexA(s['border' + k + 'Color'], o))
+      return on.length ? { w: px(s['border' + on[0] + 'Width']), colour: hexA(s['border' + on[0] + 'Color'], o), all: on.length === 4 } : null
+    }
+    const roundOf = (e, s) => { const v = s.borderTopLeftRadius, b = rect(e); return Math.min(999, /%/.test(v) ? Math.round((parseFloat(v) / 100) * Math.min(b.width, b.height)) : px(v)) }
+    // a text's own left and width (a heading's box is as wide as its column, whatever it says), with its line boxes' height
+    const inkBox = (d, q) => {
+      const g = document.createRange()
+      g.selectNodeContents(d)
+      const b = g.getBoundingClientRect()
+      return b.width > 0 && b.width < q.width ? { left: b.left, top: q.top, width: b.width, height: q.height } : q
+    }
+    const found = new Map()
+    const put = (key, item, area) => {
+      const f = found.get(key)
+      if (!f) return found.set(key, { item: { ...item, n: 1 }, area })
+      f.item.n++
+      f.area += area
+      const d = item.box[1] - f.item.box[1]
+      if (!f.item.step && d > 4 && Math.abs(item.box[0] - f.item.box[0]) < 8) f.item.step = d
+    }
+    const cards = els.map(cardsOf).sort((a, b) => b.length - a.length)[0] || []
+    if (cards.length >= 2) {
+      const row = cards.filter((c) => Math.abs(rect(c).top - rect(cards[0]).top) < 8).sort((a, b) => rect(a).left - rect(b).left)
+      // a bare wrapper (<li>) around the card: the look is its one child's
+      let e = cards[0]
+      for (let k = 0; k < 3 && !hexA(cs(e).backgroundColor) && !edge(cs(e)) && !px(cs(e).borderTopLeftRadius); k++) {
+        const kids = [...e.children].filter((x) => shown(x))
+        if (kids.length !== 1 || rect(kids[0]).width * rect(kids[0]).height < 0.9 * rect(e).width * rect(e).height) break
+        e = kids[0]
+      }
+      const s = cs(e), o = seenAt(e)
+      put('card', { kind: 'card', box: at(rect(e)), radius: roundOf(e, s), fill: hexA(s.backgroundColor, o), border: edge(s, o), columns: row.length, gap: row.length > 1 && rect(row[1]).left >= rect(row[0]).right ? Math.round(rect(row[1]).left - rect(row[0]).right) : null }, 1e9)
+      found.get('card').item.n = cards.length
+    }
+    let seen = 0
+    const drawn = new Set() // a button, a pill or a heading is one item, however many spans its text is split into
+    for (const d of els.flatMap((e) => [e, ...desc(e)])) {
+      if (SKIP.test(d.tagName) || d.parentElement?.closest('svg')) continue
+      const tag = d.tagName.toLowerCase()
+      const media = MEDIA.test(tag) && !d.parentElement?.closest('picture')
+      const t = media ? '' : ownText(d)
+      if (!t && !media) continue
+      const q = shown(d)
+      if (!q || q.left + SX >= W || q.right + SX <= 0 || q.bottom <= r.top || q.top >= r.bottom) continue
+      if (++seen > 900) break
+      const o = seenAt(d)
+      if (o < 0.02) continue
+      const s = cs(d)
+      if (media) {
+        if (q.width < 40 || q.height < 40) continue
+        // of a run of cards, the first one's picture stands for the rest
+        if (cards.length >= 2 && cards.slice(1).some((c) => c.contains(d))) continue
+        put(['m', tag, Math.round(q.width / 8), Math.round(q.height / 8)].join('|'), { kind: 'media', tag, box: at(q), radius: roundOf(d, s) || roundOf(d.parentElement, cs(d.parentElement)) }, q.width * q.height)
+        continue
+      }
+      const size = px(s.fontSize)
+      const up = [d]
+      for (let e = d; up.length < 5 && !els.includes(e) && e.parentElement; ) up.push((e = e.parentElement))
+      // the painted box the text sits in: its own, or an ancestor's that holds this text and little else
+      const shell = up.find((e) => {
+        if (els.includes(e) && e !== d) return false
+        const z = cs(e), b = rect(e)
+        if (e !== d && !/^(a|button)$/i.test(e.tagName) && e.getAttribute('role') !== 'button' && (e.textContent || '').trim().length > t.length * 1.5 + 4) return false
+        return b.height <= 80 && b.width <= Math.max(420, q.width * 1.6) && (px(z.paddingLeft) >= 4 || px(z.borderTopLeftRadius) > 0) && (!!hexA(z.backgroundColor) || !!edge(z)?.all)
+      })
+      const z = shell ? cs(shell) : null, zo = shell ? seenAt(shell) : 1
+      // an underline shows on the text inside the element that sets it
+      const lined = up.slice(0, Math.max(1, up.findIndex((e) => /^(a|button|p|li|h[1-6])$/i.test(e.tagName)) + 1)).map((e) => cs(e).textDecorationLine).find((v) => v !== 'none')
+      const line = lined || 'none'
+      const head = d.closest('h1, h2, h3, h4, h5, h6')
+      const hd = head ? head.tagName.toLowerCase() : ''
+      if (shell && drawn.has(shell)) continue
+      if (shell) drawn.add(shell)
+      const split = head && head !== d && !shell
+      if (split) {
+        const look = [size, s.fontWeight, s.color].join('|')
+        if ([...drawn].some((x) => Array.isArray(x) && x[0] === head && x[1] === look)) continue
+        drawn.add([head, look])
+      }
+      const item = {
+        kind: shell ? (shell.closest('a[href], button, [role=button]') ? 'button' : 'pill') : 'text',
+        tag: hd || (tag === 'p' || d.closest('p') ? 'p' : d.closest('a[href]') ? 'a' : tag),
+        box: at(shell ? rect(shell) : split ? inkBox(head, rect(head)) : inkBox(d, q)),
+        font: s.fontFamily.split(',')[0].replace(/["']/g, '').trim().slice(0, 40),
+        size, lineHeight: s.lineHeight === 'normal' ? null : px(s.lineHeight), weight: +s.fontWeight || 400,
+        tracking: size && s.letterSpacing !== 'normal' ? Math.round((px(s.letterSpacing) / size) * 1000) / 1000 : 0,
+        colour: hexA(s.color, o), align: s.textAlign, transform: s.textTransform, line,
+        ...(z ? { fill: hexA(z.backgroundColor, zo), border: edge(z, zo), radius: roundOf(shell, z) } : {}),
+      }
+      put([item.kind, hd, item.font, size, item.weight, item.colour, item.transform, line, item.fill, item.border?.colour, shell ? 0 : Math.round((q.left + SX) / 200)].join('|'), item, size * size * Math.min(60, t.length))
+    }
+    // the 18 that weigh most, in reading order
+    return [...found.values()].sort((a, b) => b.area - a.area).slice(0, 18).map((f) => f.item).sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
+  }
   const sections = []
   groups.forEach((els, i) => {
     const r = unionRect(els)
@@ -512,6 +653,7 @@
       grid: els.map(gridOf).filter(Boolean).sort((a, b) => b.items - a.items)[0] || null,
       dividers: dividersOf(el, r),
       features: featuresOf(els, r, i, groups.length),
+      outline: outlineOf(els, r),
     }
     sections.push(s)
   })
@@ -546,6 +688,7 @@
       navItems: items.length,
       cta: ctas.length ? ctaOf(ctas[ctas.length - 1], surfaceOf(headerEl)) : null,
       logo,
+      outline: outlineOf([headerEl], r),
       surface: surfaceOf(headerEl),
       transparent: !ownFill(headerEl) && !headerEl.querySelector(':scope > *') ? true : !ownFill(headerEl),
       theme: lum(fromHex(surfaceOf(headerEl))) < 0.4 ? 'dark' : 'light',
