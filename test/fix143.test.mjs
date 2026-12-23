@@ -174,6 +174,7 @@ describe('U1 to U4 through explore.mjs', { skip: needsChrome }, () => {
     assert.ok(existsSync(join(out.fadesDir, 'widths', '375-menu.png')))
     assert.match(out.fadesBlueprint, /\*\*Phone menu, open\*\*[^\n]*#eeeeee[\s\S]*`other@375\.menu\.1` text a ×4/)
     assert.doesNotMatch(out.fades.out, /hidden with CSS/)
+    assert.match(out.fades.out + out.stubborn.out, /⚠ A box covers the whole page/)
   })
 
   test('U4: a menu that opens by #menu is captured, and is closed again after', () => {
@@ -367,6 +368,24 @@ describe('U6: a stand-in font as heavy as the site\'s', () => {
     assert.ok(Math.abs(caps.wider) < 15, 'its capitals, not its small letters, are compared: ' + caps.wider)
     assert.equal(bold.capitals, false)
     assert.equal(bold.next.length, 2)
+  })
+  test('the weight to set is one the stand-in has, and check takes it from the Swaps line', async () => {
+    const { closestFace } = await lib('fonts.mjs'), { audit, swappedWeights } = await lib('audit.mjs'), { elementChecks } = await lib('blueprint.mjs')
+    const table = json(join(SKILL, 'lib', 'facetable.json')), b = table.Besley
+    const thin = { ...b[400], stem: 60, thin: 28 }
+    assert.equal(closestFace(thin, 400, { Besley: b }).weight, 400, 'its file starts at 400')
+    assert.equal(closestFace(thin, 300, { Besley: b }).weight, 400)
+    const html = '<!--\nRules: a\nSwaps: Self → Serif: not open, set at weight 340 where the site says 400\nAvoid: weight 900 where the site says 100\n-->'
+    assert.deepEqual(swappedWeights(html), [[340, 400]])
+    const item = { size: 40, weight: 400, colour: null, line: null, kind: 'text' }, el = { key: 'home.1.1', size: 40, weight: 300 }
+    const run = (w, sw) => elementChecks([{ id: 'p', els: [{ ...el, weight: w }], sections: [{}] }], new Map([['home.1.1', item]]), [], sw).problems.length
+    assert.deepEqual([run(300, []), run(300, [[300, 400]]), run(300, [[300, 500]])], [1, 0, 1])
+    assert.ok(audit)
+  })
+  test('a phone key is no email address', async () => {
+    const { leaks } = await lib('audit.mjs')
+    const say = (t) => leaks({ files: [{ name: 'index.html', text: t }] }).length
+    assert.deepEqual([say('<p data-el="home@375.menu.2">x</p>'), say('<p data-el="home@375.0.2">x</p>'), say('<p data-el="jo@375.menu.2" title="jo@acme.co">x</p>')], [0, 0, 1])
   })
   test('a canvas that names a much heavier stand-in is told so', async () => {
     const { swapTooHeavy, closestFace } = await lib('fonts.mjs')

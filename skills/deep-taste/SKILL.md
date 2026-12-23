@@ -361,7 +361,8 @@ and, when it is open (OFL, Apache, MIT), downloads the file into `fonts/` with i
 local `@font-face`, the italic too when the canvas sets one. A proprietary font is never copied: it
 names an open substitute for `Swaps:`. With `--run R` it takes the file with optical sizes when the site
 draws them, picks the substitute by its measured letters, names the weight whose strokes match, and skips a
-family that never rendered. Choosing another face yourself? Keep its strokes as heavy: it warns past 12%.
+family that never rendered. Choosing another face or weight yourself? Keep its strokes
+as heavy (it warns past 12%), and say it on the Swaps line as `fonts` does, `set at weight 340 where the site says 400`: `check` reads that.
 
 Then `M check taste/<slug>/index.html <tmp> --run R` (whole product; one screen: leave out
 `--run`). It fails on placeholders; rule and piece counts; rules

@@ -855,6 +855,8 @@ export async function snap(run, name, o) {
     // still: as it is, no scroll; otherwise scrolled through once, then sliced
     // A-09: a website's first screen is taken before the scroll: a header that hides on scroll, or a drawn scene that
     // stops painting, is missing after it
+    // read as the shots are taken: the phone pass reloads the page, and the box may not be back by the end
+    const covered = c.s.site && !st.open.length && !!(await evaluate(c.send, COVER(false)).catch(() => ''))
     const first = !still && c.s.site ? await c.send('Page.captureScreenshot', { format: 'png' }) : null
     const height = still ? 0 : await evaluate(c.send, c.s.site ? SETTLE : SETTLE_ONCE)
     if (!still && height > 940) {
@@ -957,7 +959,7 @@ export async function snap(run, name, o) {
     console.log(`${DATA_NOTE}\nSnap ${index} · ${clean(name, 100)}${still ? ' (still: as it is, no scroll or hover)' : ''}${themeNote}\n${clean(digest.url, CAP.url)}`)
     if (themeWarning) console.log(themeWarning)
     if (c.s.site && !still && (await evaluate(c.send, NEARLY_EMPTY).catch(() => false))) console.log(`⚠ This page holds next to nothing besides its header and footer: it says little about the site. Snap another page of its type from pages.md, or a page the site links to, and say in coverage.md that this one is empty.`)
-    if (c.s.site && !st.open.length && (await evaluate(c.send, COVER(false)).catch(() => false))) console.log(`⚠ A box covers the whole page: the shots show it, not the page. If it is not what you meant to measure, close it (E key ${'R'} Escape) and snap again.`)
+    if (covered) console.log(`⚠ A box covers the whole page: the shots show it, not the page. If it is not what you meant to measure, close it (E key ${'R'} Escape) and snap again.`)
     if (c.s.site && o.widths && !o.still && st.open.length) console.log(`⚠ A ${st.open.map((/** @type {string} */ x) => clean(x, 20)).join(', ')} was open: the page behind it was not scrolled, so parts that appear on scroll may be missing. If it is not what you meant to measure, close it (E key ${'R'} Escape) and snap again.`)
     if (busyNote) console.log(busyNote)
     const css = cssShow() // P3 (b): a family is free text, bare only when it is one identifier

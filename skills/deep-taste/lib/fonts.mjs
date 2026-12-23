@@ -127,9 +127,11 @@ export function closestFace(m, weight, table = faceTable()) {
   const rows = []
   for (const [name, at] of Object.entries(table)) {
     // its own weight, unless the strokes are then clearly off: the weight, in hundreds, that brings them nearest
-    let set = weight, f = shapeAt(at, weight)
+    // of those its file has: Besley starts at 400, whatever its shape would be at 300
+    const has = /** @type {number[]} */ (at.wght ?? [300, 400, 500, 600, 700, 800]).filter((w) => w >= 300 && w <= 800)
+    let set = has.length ? Math.min(Math.max(weight, Math.min(...has)), Math.max(...has)) : weight, f = shapeAt(at, set)
     if (at[700] && Math.abs(apart(f.stem, m.stem)) > HEAVY) {
-      for (let w = 300; w <= 800; w += 100) { const g = shapeAt(at, w); if (Math.abs(g.stem - m.stem) < Math.abs(f.stem - m.stem)) { f = g; set = w } }
+      for (const w of has) { const g = shapeAt(at, w); if (Math.abs(g.stem - m.stem) < Math.abs(f.stem - m.stem)) { f = g; set = w } }
     }
     if (f.mono !== !!m.mono || (!f.mono && f.serif > 130 !== m.serif > 130)) continue
     let far = Math.abs(contrast(f) - contrast(m)) * 0.6

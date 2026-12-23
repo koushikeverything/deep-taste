@@ -383,6 +383,15 @@ function literal(v) {
 const nameless = /^(palette|fonts?|source)\b/i
 
 /**
+ * 1.4.3: "set at weight 340 where the site says 400" on the Swaps line, as fonts writes it: [340, 400] pairs.
+ * @param {string} html @returns {[number, number][]}
+ */
+export function swappedWeights(html) {
+  const said = String(html.match(/^[ \t]*Swaps:[^]*?(?=^[ \t]*[A-Z][a-z]+:|-->)/m)?.[0] ?? '')
+  return [...said.matchAll(/\bweight (\d{3}) where the site (?:says|sets|uses) (\d{3})\b/g)].map((m) => /** @type {[number, number]} */ ([+m[1], +m[2]]))
+}
+
+/**
  * The checks that need an app digest.
  * @param {{ html: string, digest: Digest, pairs?: { id: string, name?: string, pairs: [number, number][] }[], coverage?: string }} input
  * @returns {{ problems: string[], warnings: string[] }}
@@ -391,6 +400,7 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
   const problems = [], warnings = []
   const head = parseHeader(html)
   const cv = canvasValues(html)
+  const swapped = swappedWeights(html)
   const t = digest
 
   // 1. every ● border, radius, shadow and transition is used, or dismissed
@@ -454,7 +464,9 @@ export function audit({ html, digest, pairs = [], coverage = '' }) {
   if (rows.length) for (const p of pairs) {
     if (nameless.test(p.name ?? '')) continue
     for (const [size, weight] of p.pairs.slice()) {
-      if (rows.some((r) => Math.abs(r.size - size) <= 0.5 && r.weight === weight)) continue
+      // 1.4.3: a stand-in face set at the weight whose strokes match the site's
+      const as = [weight, ...swapped.filter(([to]) => to === weight).map(([, site]) => site)]
+      if (rows.some((r) => Math.abs(r.size - size) <= 0.5 && as.includes(r.weight))) continue
       const near = rows.slice().sort((a, b) => Math.abs(a.size - size) + Math.abs(a.weight - weight) / 100 - (Math.abs(b.size - size) + Math.abs(b.weight - weight) / 100) || b.r.screens - a.r.screens)[0]
       warnings.push(`${p.id}: type ${size}px ${weight} matches no measured type row (closest: ${near.r.value}, ${share(near.r, t)}): take size and weight from the element it represents.`)
     }
@@ -780,6 +792,8 @@ const STOCK = new Set(
     .split(/\s+/),
 )
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
+// 1.4.3: a blueprint key of the phone, home@375.menu.2, is no address
+const PHONE_KEY = /\bdata-el\s*=\s*["'][a-z0-9-]+@375\.(?:\d+|menu)\.\d+["']|`[a-z0-9-]+@375\.(?:\d+|menu)\.\d+`/g
 const EXAMPLE = /@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|[a-z0-9-]+\.(?:test|example|invalid|localhost))$/i
 
 /**
@@ -807,7 +821,7 @@ export function leaks({ files, labels = [], urls = [], publicWords = [], site = 
     }
     const said = new Set()
     const say = (msg) => !said.has(msg) && (said.add(msg), out.push(msg))
-    for (const m of f.text.matchAll(EMAIL)) if (!EXAMPLE.test(m[0])) say(`An email address appears in ${where(m.index ?? 0)}: take it out; the canvas never carries the user's account details.`)
+    for (const m of f.text.replace(PHONE_KEY, (s) => s.replace('@', ' ')).matchAll(EMAIL)) if (!EXAMPLE.test(m[0])) say(`An email address appears in ${where(m.index ?? 0)}: take it out; the canvas never carries the user's account details.`)
     // labels are matched in text and attributes, not inside <style> or <script>
     const prose = f.text.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, (s) => s.replace(/[^\n]/g, ' '))
     for (const l of own) {

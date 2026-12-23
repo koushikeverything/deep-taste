@@ -174,9 +174,10 @@ export function blueprintMarkdown(pages, origin) {
  * A phone key (home@375.…) is held at 375, every other at 1440.
  * @param {{ id: string, els?: any[], sections?: any[] }[]} pieces the pass at 1440 @param {Map<string, Item>} items
  * @param {{ id: string, els?: any[] }[]} [phone] the pass at 375
+ * @param {[number, number][]} [swapped] 1.4.3: the weights the Swaps line sets for a stand-in face, each with the site's
  * @returns {{ problems: string[], warnings: string[] }}
  */
-export function elementChecks(pieces, items, phone = pieces) {
+export function elementChecks(pieces, items, phone = pieces, swapped = []) {
   /** @type {string[]} */
   const problems = [], warnings = []
   const same = (/** @type {string | null} */ want, /** @type {string | null} */ got, o = 1) => {
@@ -198,7 +199,7 @@ export function elementChecks(pieces, items, phone = pieces) {
       const off = []
       if (it.size !== null) {
         if (Math.abs(e.size - it.size) > 1) off.push(`${e.size}px, measured ${it.size}`)
-        if (it.weight !== null && Math.abs(e.weight - it.weight) > 60) off.push(`weight ${e.weight}, measured ${it.weight}`)
+        if (it.weight !== null && Math.abs(e.weight - it.weight) > 60 && !swapped.some(([to, site]) => to === e.weight && site === it.weight)) off.push(`weight ${e.weight}, measured ${it.weight}`)
         if (it.colour && !same(it.colour, e.colour, e.inkAt)) off.push(`ink ${e.colour}, measured ${it.colour}`)
         if ((it.line === 'underline') !== (e.line === 'underline')) off.push(it.line === 'underline' ? 'no underline, measured underlined' : 'underlined, measured with none')
       }
