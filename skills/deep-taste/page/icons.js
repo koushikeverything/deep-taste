@@ -16,7 +16,7 @@
 //   only a local #id. No script, style, foreignObject, on* attribute, url() or external href survives.
 // R-01 (loop 3): each icon also gets `meaning` (lookup words from its symbol id, data-icon, <title>,
 // aria-label or control label; P5: [a-z] words only), `container` ({ fill, radius, box } of the tile it
-// sits in, or null) and `drawn` (1.4.2: a simple figure read off its shapes) and `key` (set:name, else drawn, else the meaning, else size:WxH). R-02: the result's `logo`
+// sits in, or null) and `drawn` (1.4.2: a simple figure read off its shapes), `look` (1.4.3: { solid, line, fill, even, top }, how it is drawn) and `key` (set:name, else drawn, else the meaning, else size:WxH). R-02: the result's `logo`
 // is { kind: svg|img|css, slot: { box, color }, logoSvg? (sanitised as above), src? (a reference,
 // F-03: never fetched here) } or null.
 // Plain JS, no Node APIs. Loaded by lib/walk.mjs and passed to Runtime.evaluate as one expression.
@@ -324,7 +324,33 @@
     }
     return out
   }
-  /** @param {Element} svg @returns {string | null} */
+  /**
+   * 1.4.3 (A-09): how the icon is drawn, whatever it shows: solid or in lines, the line's weight and the drawing's length as a
+   * share of the icon's box (%), whether its left mirrors its right, and its top: a point (a star), a dip (a heart) or flat (a bookmark).
+   * ink: its pixels, the drawing 64 long on its longer side; grown: raster pixels per 1% of the icon's box
+   */
+  const lookOf = (ink, [L, T, R, B], grown, fill, figure) => {
+    const w = R - L, h = B - T, on = new Uint8Array((N + 2) * (N + 2)), at = (x, y) => (y + 1) * (N + 2) + x + 1
+    for (const [x, y] of ink) on[at(x, y)] = 1
+    // each pixel's distance to the nearest unpainted one (two passes, 1 straight and 1.4 across)
+    const far = Float32Array.from(on, (v) => (v ? 99 : 0)), W2 = N + 2
+    const least = (i, js, ks) => { for (const j of js) far[i] = Math.min(far[i], far[i + j] + 1); for (const k of ks) far[i] = Math.min(far[i], far[i + k] + 1.4) }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (on[at(x, y)]) least(at(x, y), [-1, -W2], [-W2 - 1, -W2 + 1])
+    for (let y = N - 1; y >= 0; y--) for (let x = N - 1; x >= 0; x--) if (on[at(x, y)]) least(at(x, y), [1, W2], [W2 - 1, W2 + 1])
+    const all = ink.map(([x, y]) => at(x, y)), thickest = Math.max(...all.map((i) => far[i])) * 2 - 1
+    const solid = !figure && thickest >= 64 * 0.18 // a chevron or a cross is made of lines, however heavy
+    // across a line t pixels wide the distances run 1, 2 … 2, 1: their mean is (t + 2) / 4, whatever the line's length
+    const t = (4 * all.reduce((sum, i) => sum + far[i], 0)) / all.length - 2
+    const line = solid || t <= 0 ? null : Math.round((t / grown) * 10) / 10
+    const near = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (x + dx >= 0 && x + dx < N && y + dy >= 0 && y + dy < N && on[at(x + dx, y + dy)]) return true; return false }
+    const even = ink.filter(([x, y]) => near(L + R - 1 - x, y)).length / ink.length > 0.96
+    // how far down its first ink is, over a strip around each of these places
+    const drop = (/** @type {number} */ k) => { const m = L + k * (w - 1); let y = B; for (const p of ink) if (Math.abs(p[0] - m) <= Math.max(1, w * 0.03) && p[1] < y) y = p[1]; return (y - T) / h }
+    const mid = drop(0.5), side = [drop(0.25), drop(0.75)]
+    const top = !even ? null : mid < 0.05 && Math.min(...side) > 0.15 ? 'point' : mid > 0.08 && Math.max(...side) < 0.05 ? 'dip' : mid < 0.04 && Math.max(...side) < 0.04 ? 'flat' : null
+    return { solid, line, fill, even, top }
+  }
+  /** @param {Element} svg @returns {{ name: string | null, look: any } | null} */
   const drawnShape = (svg) => {
     if (!G) return null
     try {
@@ -355,6 +381,7 @@
       ink = paint(new DOMMatrix().translate(4, 4).scale(k1).translate(-a, -b).scale(k0).translate(-vx, -vy))
       if (ink.length < 40) return null
       const [L, T, R, B] = boxOf(ink), w = R - L, h = B - T
+      const said = (/** @type {string | null} */ name) => ({ name, look: lookOf(ink, [L, T, R, B], (k1 * N) / 100, Math.min(100, Math.round((Math.max(c - a, d - b) / N) * 100)), !!name) })
       const lines = { 'chevron-right': [[0, 0, 1, 0.5], [1, 0.5, 0, 1]], 'chevron-left': [[1, 0, 0, 0.5], [0, 0.5, 1, 1]], 'chevron-down': [[0, 0, 0.5, 1], [0.5, 1, 1, 0]], 'chevron-up': [[0, 1, 0.5, 0], [0.5, 0, 1, 1]], x: [[0, 0, 1, 1], [1, 0, 0, 1]], plus: [[0.5, 0, 0.5, 1], [0, 0.5, 1, 0.5]], menu: [[0, 0, 1, 0], [0, 0.5, 1, 0.5], [0, 1, 1, 1]] }
       /** @type {[string, number[][]][]} */
       const figures = Object.entries(lines)
@@ -363,8 +390,8 @@
         figures.push(['arrow-right', [[0, 0.5, 1, 0.5], [1 - k, 0, 1, 0.5], [1, 0.5, 1 - k, 1]]], ['arrow-left', [[0, 0.5, 1, 0.5], [k, 0, 0, 0.5], [0, 0.5, k, 1]]], ['arrow-down', [[0.5, 0, 0.5, 1], [0, 1 - k, 0.5, 1], [0.5, 1, 1, 1 - k]]], ['arrow-up', [[0.5, 0, 0.5, 1], [0, k, 0.5, 0], [0.5, 0, 1, k]]])
       }
       for (const k of [0, 0.15, 0.3, 0.45]) figures.push(['arrow-up-right', [[0, 1, 1, 0], [k, 0, 1, 0], [1, 0, 1, 1 - k]]], ['arrow-down-right', [[0, 0, 1, 1], [k, 1, 1, 1], [1, 1, 1, k]]])
-      if (h < w * 0.3) return ink.length > w * h * 0.85 ? 'minus' : null
-      if (w < h * 0.3) return null
+      if (h < w * 0.3) return said(ink.length > w * h * 0.85 ? 'minus' : null)
+      if (w < h * 0.3) return said(null)
       const few = ink.filter((_, i) => i % Math.ceil(ink.length / 300) === 0)
       const set = new Set(ink.map(([x, y]) => y * N + x))
       let best = null, least = 0.055 * N // the largest mean slack that still counts
@@ -384,16 +411,16 @@
         const slack = off[Math.floor(off.length * 0.97)]
         if (slack < least) { least = slack; best = name }
       }
-      return best
+      return said(best)
     } catch {
       return null
     }
   }
   /** R-01: set:name, else the meaning, else the size. @param {{ set: string | null, name: string | null }} id @param {string | null} meaning @param {DOMRect} r */
   const keyOf = (id, meaning, r, drawn = null) => (id.set && id.set !== 'ambiguous' && id.name ? `${id.set}:${id.name}` : drawn || meaning || `size:${Math.round(r.width)}x${Math.round(r.height)}`)
-  const extra = (el, id, r, drawn = null) => {
-    const meaning = meaningOf(el, id)
-    return { meaning, ...(drawn ? { drawn } : {}), container: containerOf(el, r), key: keyOf(id, meaning, r, drawn) }
+  const extra = (el, id, r, shape = null) => {
+    const meaning = meaningOf(el, id), drawn = shape?.name ?? null
+    return { meaning, ...(drawn ? { drawn } : {}), ...(shape?.look ? { look: shape.look } : {}), container: containerOf(el, r), key: keyOf(id, meaning, r, drawn) }
   }
 
   const icons = []

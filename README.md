@@ -76,7 +76,7 @@ The agent runs these. You can too.
 | `node explore.mjs docs <product-url> <R>` | Reads the product's `llms.txt`, help-centre article list or sitemaps into `docs.json`, and seeds `map.md` with one row per module. `docs <R> --search "<term>"` finds an article. |
 | `node explore.mjs open`, `login`, `look`, `click`, `snap`, `states`, `merge`, `close` … | The whole-product walk, in a hidden Chrome with a saved sign-in. Each `snap` is 1440×900 at 1× and writes the style digest, `elements.json` (each control's box, font, padding), `icons.json` and the page's regions (header, sidebar, canvas, rail: box, surface, edges). `merge` splits light and dark and lists the persistent shell, the recurring icons, the logo slot, the regions per theme and the key-screen components. |
 | `node explore.mjs open <url> <R> --site` | A website run: a hidden Chrome on a throwaway profile, deleted at `close`. Nothing signs in. It measures the cookie banner's style before declining it, and stops on a bot challenge. |
-| `node explore.mjs pages <R>` | Picks the pages to visit, one or two per page type and 16 at most, from the sitemap or else the nav and footer links: `pages.md` and `pages.json`. |
+| `node explore.mjs pages <R>` | Picks the pages to visit, one or two per page type and 16 at most, from the sitemap or else the nav and footer links. It reads each pick first, leaves out pages with next to nothing on them, and prefers one with an FAQ or a sign-up form: `pages.md` and `pages.json`. |
 | `node explore.mjs snap <R> <name> --widths` | The page at 375, 768, 1024, 1280, 1440 and 1920 (375 as a phone): its sections with their padding, theme, background, content width and grid; the breakpoints, authored and seen; fluid type fitted as `clamp()`; and at 1440 the hero, header, footer, effects, imagery style, components, voice patterns and quality signals. `merge` then adds a **Website** part to the app digest. |
 | `node explore.mjs coverage <R>` | Modules visited, left and skipped, against `map.md`. |
 | `node explore.mjs status <R>` | Hidden or visible, signed in or not. |
@@ -118,9 +118,26 @@ The agent runs these. You can too.
   `cdn.jsdelivr.net`, only two pinned packages (`@primer/octicons@19.44.0`, `lucide-static@1.94.0`):
   their two catalogue files (hash-checked, cached once) and single SVG icons, GET only, size-capped.
   Every SVG is rebuilt from an allow-list of shapes and attributes: no scripts, links or styles.
+- **Bounded reading of pages.** `pages` reads up to 32 pages of the site, four at a time, with GET requests
+  only: never one robots.txt bars, never an address that sounds like an action, redirects included. It stops at
+  the first refusal, and never reads a product's pages.
+- **The phone menu.** On a website, `snap --widths` presses the header's menu button once at 375, through the
+  same guard as every click, and only when it is view-only. A plain box over the whole page (a country choice) gets
+  one Escape; if it stays, it is hidden with CSS. Nothing in it is clicked. A bot check or a sign-in box stops the
+  snap, and a box that asks for anything (a form, a payment, an age) is left as it is.
 - **Consent banners.** `site` and `open` decline a recognised cookie or consent banner when it has
   a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
   the banner, and never click at all once you're signed in.
+
+## What's new in 1.4.3
+
+- **Better pages to learn from:** an empty page is replaced by another, and pages with an FAQ, an offer or a
+  sign-up form are looked for among the site's own links.
+- **Content that fades in on scroll** is waited for before it is measured, at every width. On a
+  website run, pressing Escape used to stop a page's animations until the end; it no longer does.
+- **The phone header and its open menu** are measured on every website snap and are in the blueprint.
+- **Icons as they are drawn:** solid or in lines, how much of their box they fill, and the box behind them.
+- **Stand-in fonts by weight:** `fonts` compares how heavy the strokes are and says which weight to set.
 
 ## What's new in 1.4.2
 

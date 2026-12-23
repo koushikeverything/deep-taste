@@ -1,7 +1,7 @@
 // @ts-check
 // loop 4 U3 (R-02, R-05, F-03, F-04, F-05): one page measured at six widths. Read-only: it changes the
 // viewport through Emulation, reloads once for the phone width, scrolls, reads layout and computed styles,
-// and reads authored rules through lib/fluid.mjs's DevTools allow-list. It never clicks, types, submits,
+// and reads authored rules through lib/fluid.mjs's DevTools allow-list. It never clicks by itself, types, submits,
 // or writes to the DOM or to storage.
 // - 375 is a phone: mobile metrics, touch, and (through opts.userAgent, which the caller owns: the walk's
 //   and M site's phone user agent, S10) a reload, as `snap --phone` does. The caller guards that reload
@@ -13,6 +13,10 @@
 // - At 1440 only: effects, media, components (page/components.js), quality (lib/quality.mjs), voice (lib/voice.mjs: only its
 //   patterns are kept; page/copy.js's text never leaves this function), and fluid type: the authored
 //   expression of each role through DevTools, the @media breakpoints, and a clamp fit over the six sizes.
+// - 1.4.3: before anything is measured at a width, blocks still waiting to appear are scrolled to again (SETTLE);
+//   the phone's header is read before the scroll too, since many hide on it; and, only when the caller passes
+//   openMenu (the walk does, for a website run, with its own click guard), the header's menu is opened at 375,
+//   last of all, measured and shot (widths/375-menu.png). The reload that ends the phone pass closes it.
 // - The original viewport is put back at the end, whatever happened (and the page reloaded once more when
 //   the phone width reloaded it).
 // Check round 1:
@@ -29,7 +33,8 @@ import { join } from 'node:path'
 import { evaluate, sleep, timeout } from './chrome.mjs'
 import { breakpoints } from './breakpoints.mjs'
 import { authored, fit, mediaQueries } from './fluid.mjs'
-import { COMPONENTS, COPY, EFFECTS, FACES, MEDIA, QUALITY, REGIONS, SECTIONS, SETTLE, TYPE, probe } from './page.mjs'
+import { COMPONENTS, COPY, EFFECTS, FACES, HIDDEN, MEDIA, MENU, QUALITY, REGIONS, SECTIONS, SETTLE, SETTLE_ONCE, TYPE, probe } from './page.mjs'
+import { quote } from './digest-format.mjs'
 import { quality } from './quality.mjs'
 import { scrub } from './scrub.mjs'
 import { classifyAll } from './sections.mjs'
@@ -158,8 +163,11 @@ const slim = (a) => (a ? Object.fromEntries(Object.entries(a).map(([p, v]) => [p
  * settled at its original viewport.
  * @param {Send} send the page's DevTools send
  * @param {{ events: (method: string) => Promise<any>, dir?: string, widths?: readonly number[],
+ *   ready?: () => Promise<unknown>, openMenu?: () => Promise<string>, menuDone?: () => string,
  *   userAgent?: (phone: boolean) => Promise<unknown>, original?: { width: number, height: number, deviceScaleFactor: number, mobile: boolean }, site?: boolean }} opts
  *   events: the tab's event waiter (for the phone reload); dir: the folder for widths/<w>.png; userAgent: the
+ *   ready: run after the phone reload (the walk hides a cookie banner that came back, and closes a box over the page), '' or a note; openMenu: opens the phone menu,
+ *   '' when it did, else why not;
  *   caller's phone user agent on (true) or the original back (false), S10; original: the viewport to put back
  *   (default: read from the page); site: a website run (the challenge message says what to do next)
  */
@@ -187,10 +195,28 @@ export async function sweep(send, opts) {
     await timeout(loaded, 30_000)
     await settleDom(send)
   }
+  /** blocks that stayed hidden however often they were visited: not waited for again at the next width */
+  let stuck = 0
+  /** @param {number} w */
+  const reveal = async (w) => {
+    if (opts.site === false) return // a product: scrolled as before, nothing visited again
+    const count = async () => Number(await evaluate(send, HIDDEN).catch(() => 0)) || 0
+    const waiting = await count()
+    if (!waiting || (waiting === stuck && w !== PHONE_W && w !== RICH)) return
+    await evaluate(send, SETTLE)
+    const now = await count()
+    if (now > stuck) notes.push(`${now} block(s) at ${w} stayed invisible after scrolling to each: what they hold is not measured there. Look at widths/${w}.png.`)
+    stuck = Math.max(stuck, now)
+  }
+  /** the phone's header as it stood before the scroll @type {{ header: any, nav: any } | null} */
+  let before = null
   /** @param {number} w @param {boolean} phone */
   const measure = async (w, phone) => {
+    await reveal(w)
     await evaluate(send, 'scrollTo(0, 0)')
     const sec = await read(SECTIONS)
+    const gone = phone && before?.header && (!sec.header || sec.header.box[1] < 0)
+    if (gone) sec.header = before?.header
     const typed = classifyAll(sec)
     const rg = await read(REGIONS)
     const tyRaw = await evaluate(send, TYPE)
@@ -212,7 +238,7 @@ export async function sweep(send, opts) {
       container: rg.container ?? null,
       type: sizesOf(ty.roles),
       followed: Object.keys(followed).length ? await read(ROLE_SIZES(followed)) : {},
-      nav: await read(NAV),
+      nav: gone && before?.nav ? before.nav : await read(NAV),
       pictures: await read(PICTURES),
       shot: null,
     }
@@ -233,7 +259,7 @@ export async function sweep(send, opts) {
       try {
         return await f()
       } catch (e) {
-        notes.push(`${what}: ${String(/** @type {any} */ (e)?.message ?? e).split('\n')[0].slice(0, 120)}`)
+        notes.push(`${what}: ${quote(String(/** @type {any} */ (e)?.message ?? e).split('\n')[0], 120)}`)
         return null
       }
     }
@@ -284,12 +310,46 @@ export async function sweep(send, opts) {
           Object.assign(err, { challenge: ch })
           throw err
         }
-        await evaluate(send, SETTLE) // F-04: capped at 20000px; lazy parts load as at 1440
+        /** what covers the page can open a while after the load: looked for before the scroll and after it */
+        const clear = async () => { const said = await opts.ready?.()?.catch?.((/** @type {any} */ e) => { if (e?.challenge) challenged = true; throw e }); if (said && !notes.includes(String(said))) notes.push(String(said)) }
+        await clear()
+        before = { header: (await read(SECTIONS))?.header ?? null, nav: await read(NAV) }
+        stuck = 0 // another page load: nothing is known to be stuck
+        await evaluate(send, opts.site === false ? SETTLE_ONCE : SETTLE) // F-04: capped at 20000px; lazy parts load as at 1440
+        await clear()
       } else {
         await send('Emulation.setDeviceMetricsOverride', { width: w, height: heightAt(w), deviceScaleFactor: 1, mobile: false })
         await settleDom(send, 3000)
       }
       await measure(w, phone)
+      if (phone && opts.openMenu) {
+        const row = at[at.length - 1]
+        // what the MENU reader takes for a panel before any press is part of the page; a menu can put #menu in the address, which would outlast the reload
+        const shut = await read(MENU), here = await evaluate(send, 'location.href')
+        let why = await opts.openMenu().catch((/** @type {any} */ e) => {
+          if (e?.challenge) challenged = true
+          if (e?.challenge || e?.wall) throw e // a bot check or a wall that opened late: the page is not measured behind it
+          return `it failed (${quote(String(e?.message ?? e).split('\n')[0], 120)})`
+        })
+        // the panel fades or slides in: read until it holds something and two reads agree, 6 s at most
+        let open = null, last = ''
+        for (const t0 = Date.now(); !why && Date.now() - t0 < 6000; await new Promise((r) => setTimeout(r, 350))) {
+          const m = await read(MENU), now = m?.outline?.length && !(shut && JSON.stringify(shut.box) === JSON.stringify(m.box) && shut.links === m.links) ? JSON.stringify(m) : ''
+          if (now) open = m
+          if (now && now === last) break
+          last = now
+        }
+        why = opts.menuDone?.() || why
+        if (open) {
+          row.menu = open
+          if (shots) {
+            const r = await send('Page.captureScreenshot', { format: 'png' })
+            writeFileSync(join(shots, `${w}-menu.png`), Buffer.from(r.data, 'base64'))
+            row.menu.shot = `widths/${w}-menu.png`
+          }
+        } else notes.push(`the phone menu was not captured: ${why || 'no open panel was found after the press'}. Say so in coverage.md.`)
+        await evaluate(send, `location.href !== ${JSON.stringify(here)} && location.href.split('#')[0] === ${JSON.stringify(here)}.split('#')[0] && history.replaceState(history.state, '', ${JSON.stringify(here)})`).catch(() => {})
+      }
     }
   } finally {
     // put the original viewport back, and the desktop page with it when the phone reloaded it
@@ -341,7 +401,7 @@ export function sweepSummary(sw) {
   const at = sw.at?.find((/** @type {any} */ a) => a.width === RICH)
   const roles = Object.entries(sw.fluid?.roles ?? {}).filter(([, r]) => /** @type {any} */ (r).fit)
   return [
-    `Widths: ${sw.widths.join(', ')}${sw.phone?.reloaded ? ` (${sw.phone.width} as a phone, reloaded; the desktop is back)` : ''} → sweep.json, widths/<w>.png`,
+    `Widths: ${sw.widths.join(', ')}${sw.phone?.reloaded ? ` (${sw.phone.width} as a phone, reloaded; the desktop is back${sw.at?.some((/** @type {any} */ a) => a.menu) ? '; its menu opened: widths/375-menu.png' : ''})` : ''} → sweep.json, widths/<w>.png`,
     `Authored breakpoints: ${sw.breakpoints?.authored?.length ? sw.breakpoints.authored.join(', ') : 'none read'}`,
     rows.length ? 'What changes:\n' + rows.map((/** @type {any} */ r) => `- ${r.width}${r.authored.length ? '' : ` (seen between ${r.from} and ${r.to})`}: ${r.changes.join('; ')}`).join('\n') : 'What changes: nothing measured changes between the widths',
     roles.length ? 'Fluid type (fitted over the widths): ' + roles.map(([k, r]) => `${k} ${/** @type {any} */ (r).fit.value ?? /** @type {any} */ (r).fit.description}`).join(' | ') : '',

@@ -240,7 +240,7 @@ test('A-09: a closed face gets the open one built most like it: a serif for a se
   server.routes = routes()
   const dir = canvas()
   const r = await fonts(dir, {}, ['--run', runWith([faceRow('Söhne', { m: { ...m, serif: 268, thin: 60, stem: 120, lower: 559, upper: 693, digits: 552, x: 555, cap: 743 } })])])
-  assert.match(r.out, /Söhne: [^\n]*Open substitute: Merriweather \(closest by its measured letters\)\./)
+  assert.match(r.out, /Söhne: [^\n]*Open substitute: Merriweather \(closest by its measured letters; next: [^)\n]+\)\./)
   assert.deepEqual(candidates('__Inter_Tight_d65c78')[0], 'Inter Tight') // next/font's own name
   assert.ok(candidates('interHeading').includes('inter'))
 })

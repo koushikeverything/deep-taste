@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { blueprintItems, blueprintMarkdown, blueprintPages, elementChecks } from './blueprint.mjs'
 import { landedBar, urlBar } from './robots.mjs'
-import { audit, canvasChecks, copiedPhrases, copyGramsOf, drawnAs, leaks, loadDigest, loadSite, siteChecks } from './audit.mjs'
+import { audit, canvasChecks, copiedPhrases, copyGramsOf, drawnAs, leaks, loadDigest, loadSite, siteChecks, swappedWeights } from './audit.mjs'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { isSystemFont } from './fonts.mjs'
 import { CHECK } from './page.mjs'
@@ -306,7 +306,7 @@ export async function check(file, out, opts = {}) {
         else if (readFileSync(join(dir, 'blueprint.md'), 'utf8') !== blueprintMarkdown(bp, String(readJson(join(runDir, 'app-digest.json'))?.site?.origin ?? ''))) r.problems.push('blueprint.md is not what this run measured (edited, from another run, or written by another version of deep-taste): write it again with `node measure.mjs blueprint <taste/slug> --run <R>`.')
         else if (!/blueprint\.md/.test(html)) r.problems.push('The canvas header does not name blueprint.md, so a builder will miss it: add “Blueprint: blueprint.md · measured layout of each page type; build from it” under Source:.')
         const at = (/** @type {number} */ w) => passes.find((/** @type {any} */ p) => p.width === w)?.pieces ?? []
-        const ec = elementChecks(at(1440), items, at(375))
+        const ec = elementChecks(at(1440), items, at(375), swappedWeights(html))
         r.problems.push(...ec.problems)
         r.warnings.push(...ec.warnings)
       }

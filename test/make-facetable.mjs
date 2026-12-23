@@ -32,7 +32,7 @@ const one = async (name) => {
     }
     faces.push(`@font-face{font-family:"${name}";src:url(${file});font-weight:${w || `${Math.min(...meta.weights)} ${Math.max(...meta.weights)}`}}`)
   }
-  return { name, faces, weights: bold ? [400, 700] : [400] }
+  return { name, faces, weights: bold ? [400, 700] : [400], has: meta.weights }
 }
 const all = []
 for (let i = 0; i < LIST.length; i += 8) all.push(...await Promise.all(LIST.slice(i, i + 8).map(one)))
@@ -49,6 +49,7 @@ await withPage(async (send, events) => {
     ;(table[f.name] ??= {})[w] = r.m
   }
 })
+for (const f of all) table[f.name].wght = f.has // the weights its file really has
 await server.close()
 writeFileSync(join(SKILL, 'lib', 'facetable.json'), '{\n' + Object.entries(table).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n')
 console.log(`${Object.keys(table).length} families, ${readFileSync(join(SKILL, 'lib', 'facetable.json')).length} bytes`)

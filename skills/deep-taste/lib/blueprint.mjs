@@ -24,7 +24,7 @@ const HEX = /^#[0-9a-f]{6}( @\d{1,3}%)?$/i
 const hex = (/** @type {unknown} */ c) => (HEX.test(String(c ?? '')) ? String(c) : null)
 
 // closed lists: a page can name its own elements (<acme-price>) and patch what it reports, so no word of its choosing is printed
-const KINDS = ['text', 'pill', 'button', 'card', 'media', 'rule', 'frame', 'icon'], CASES = ['none', 'uppercase', 'lowercase', 'capitalize'], LINES = ['none', 'underline', 'line-through', 'overline']
+const KINDS = ['text', 'pill', 'button', 'card', 'media', 'rule', 'frame', 'icon', 'logo', 'menu'], CASES = ['none', 'uppercase', 'lowercase', 'capitalize'], LINES = ['none', 'underline', 'line-through', 'overline']
 const ALIGNS = ['start', 'left', 'center', 'right', 'end', 'justify']
 const TAGS = 'h1 h2 h3 h4 h5 h6 p a span div li label button strong em b i small sup sub time code pre blockquote cite q dt dd td th figcaption summary legend address mark img picture video canvas svg iframe object embed'.split(' ')
 const one = (/** @type {string[]} */ list, /** @type {unknown} */ v, /** @type {string} */ none) => (list.includes(String(v)) ? String(v) : none)
@@ -38,7 +38,8 @@ function itemOf(o) {
 }
 
 /** @typedef {{ type: string, at: number, before: number, height: number, repeat: number, surface: string | null, cover: string | null, theme: string, contentWidth: number | null, grid: { columns: number, gap: number | null } | null, items: { key: string, item: Item }[] }} BpSection */
-/** @typedef {{ type: string, snap: string, header: { height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] } | null, desktop: BpSection[], phone: BpSection[] }} BpPage */
+/** @typedef {{ height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] }} BpHeader */
+/** @typedef {{ type: string, snap: string, header: { height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] } | null, desktop: BpSection[], phone: BpSection[], phoneHeader?: BpHeader | null, menu?: { box: number[], surface: string | null, theme: string, items: { key: string, item: Item }[] } | null }} BpPage */
 
 /**
  * The pages of a run with keyed items: the first snapped sample of each page type, then (1.4.2) every other one
@@ -85,18 +86,23 @@ export function blueprintPages(run) {
       })
       return list
     }
-    const h = at(RICH)?.header
+    const keyed = (/** @type {any} */ list, /** @type {string} */ at) => (Array.isArray(list) ? list : []).map(itemOf).filter(Boolean).map((/** @type {any} */ item, /** @type {number} */ k) => ({ key: `${type}${at}.${k + 1}`, item }))
+    /** @returns {BpHeader | null} */
+    const headAt = (/** @type {number} */ w, /** @type {string} */ mark) => { const h = at(w)?.header; return h ? { height: num(h.height) ?? 0, surface: hex(h.surface), transparent: h.transparent === true, items: keyed(h.outline, mark) } : null }
+    const m = at(PHONE_W)?.menu
     out.push({
-      type, snap: String(p.snap),
-      header: h ? { height: num(h.height) ?? 0, surface: hex(h.surface), transparent: h.transparent === true, items: (h.outline ?? []).map(itemOf).filter(Boolean).map((/** @type {Item} */ item, /** @type {number} */ k) => ({ key: `${type}.0.${k + 1}`, item })) } : null,
+      type, snap: String(p.snap), header: headAt(RICH, '.0'),
       desktop: sectionsAt(RICH, ''), phone: sectionsAt(PHONE_W, '@375'),
+      // 1.4.3: the phone's own header, and its menu when the walk opened it
+      phoneHeader: headAt(PHONE_W, '@375.0'),
+      menu: m && Array.isArray(m.box) && m.box.length === 4 && m.box.every((/** @type {unknown} */ v) => num(v) !== null) ? { box: m.box, surface: hex(m.surface), theme: m.theme === 'dark' ? 'dark' : 'light', items: keyed(m.outline, '@375.menu') } : null,
     })
   }
   return out
 }
 
 /** every keyed item of the pages @param {BpPage[]} pages @returns {Map<string, Item>} */
-export const blueprintItems = (pages) => new Map(pages.flatMap((p) => [...(p.header?.items ?? []), ...p.desktop.flatMap((s) => s.items), ...p.phone.flatMap((s) => s.items)]).map((x) => [x.key, x.item]))
+export const blueprintItems = (pages) => new Map(pages.flatMap((p) => [...(p.header?.items ?? []), ...p.desktop.flatMap((s) => s.items), ...p.phone.flatMap((s) => s.items), ...(p.phoneHeader?.items ?? []), ...(p.menu?.items ?? [])]).map((x) => [x.key, x.item]))
 
 /** One item as a line of measures. @param {string} key @param {Item} i @param {string[]} fonts */
 function line(key, i, fonts) {
@@ -108,6 +114,8 @@ function line(key, i, fonts) {
   if (i.align === 'center' || i.align === 'right' || i.align === 'end') bits.push(i.align)
   if (i.kind === 'button' || i.kind === 'pill' || i.kind === 'card') bits.push(i.fill ? `fill ${i.fill}` : 'no fill', i.border ? `border ${i.border.w}px ${i.border.colour}${i.border.all ? '' : ' (rule, not all sides)'}` : 'no border')
   if (i.kind === 'rule' || i.kind === 'frame' || i.kind === 'icon') bits.push(i.fill ?? 'colour not read')
+  if (i.kind === 'logo') bits.push('the logo\'s slot: a neutral mark of this size, never the logo')
+  if (i.kind === 'menu') bits.push(`the menu button${i.fill ? `, drawn in ${i.fill}` : ''}`)
   if (i.kind === 'frame' && i.border) bits.push(`${i.border.w}px line on all four sides`)
   if (i.radius) bits.push(i.radius >= 999 ? 'fully round' : `radius ${i.radius}`)
   if (i.kind === 'card' && i.columns) bits.push(`${i.columns} in a row${i.gap !== null ? `, ${i.gap}px apart` : ''}`)
@@ -128,6 +136,7 @@ export function blueprintMarkdown(pages, origin) {
     `- Desktop is ${RICH} wide, phone ${PHONE_W}. Sizes on the phone are measured, not scaled.`,
     '- ×n: how many items have that look; the box is the first one\'s, and "every N" the step down to the next. A text\'s x and width are its words\' own, not its column\'s. No fill, or no border, means exactly that.',
     '- **rule** is a dividing line, **frame** a line drawn over a box\'s edge, **icon** a small drawn sign: draw them, a page without its lines reads as another site.',
+    '- **logo** and **menu** in a header are the logo\'s slot and the menu button. **Phone menu, open** is the panel that button opens.',
     '- `other-2`, `other-3`: further pages whose type the address does not tell; each has a layout of its own.',
     '- For a page the site does not have, take the nearest section here, and keep its space above, column lines, sizes, fills and borders.',
   ]
@@ -144,9 +153,16 @@ export function blueprintMarkdown(pages, origin) {
   for (const p of pages) {
     const no = p.snap.match(/^0*(\d{1,3})-/)?.[1]
     out.push('', `## ${p.type} · desktop ${RICH}${no ? ` (snap ${no} of the walk)` : ''}`)
-    if (p.header) out.push('', `**Header** · ${p.header.height} tall${p.header.surface ? ` · on ${p.header.surface}${p.header.transparent ? ' (no fill of its own)' : ''}` : ''}`, ...p.header.items.map((x) => line(x.key, x.item, fonts)))
+    const head = (/** @type {BpHeader | null | undefined} */ h) => { if (h) out.push('', `**Header** · ${h.height} tall${h.surface ? ` · on ${h.surface}${h.transparent ? ' (no fill of its own)' : ''}` : ''}`, ...h.items.map((x) => line(x.key, x.item, fonts))) }
+    head(p.header)
     list(p.desktop)
-    if (p.phone.length) { out.push('', `## ${p.type} · phone ${PHONE_W}`); list(p.phone) }
+    if (p.phone.length) {
+      out.push('', `## ${p.type} · phone ${PHONE_W}`)
+      if (p.phoneHeader) head(p.phoneHeader)
+      else out.push('', '**Header** · none was found at this width: read it from the shot')
+      list(p.phone)
+      if (p.menu) out.push('', `**Phone menu, open** · x ${p.menu.box[0]}, y ${p.menu.box[1]}, ${p.menu.box[2]}×${p.menu.box[3]} of a ${PHONE_W}×812 screen · ${p.menu.theme}${p.menu.surface ? ` ground ${p.menu.surface}` : ''}`, ...p.menu.items.map((x) => line(x.key, x.item, fonts)))
+    }
   }
   return out.join('\n') + '\n'
 }
@@ -158,9 +174,10 @@ export function blueprintMarkdown(pages, origin) {
  * A phone key (home@375.…) is held at 375, every other at 1440.
  * @param {{ id: string, els?: any[], sections?: any[] }[]} pieces the pass at 1440 @param {Map<string, Item>} items
  * @param {{ id: string, els?: any[] }[]} [phone] the pass at 375
+ * @param {[number, number][]} [swapped] 1.4.3: the weights the Swaps line sets for a stand-in face, each with the site's
  * @returns {{ problems: string[], warnings: string[] }}
  */
-export function elementChecks(pieces, items, phone = pieces) {
+export function elementChecks(pieces, items, phone = pieces, swapped = []) {
   /** @type {string[]} */
   const problems = [], warnings = []
   const same = (/** @type {string | null} */ want, /** @type {string | null} */ got, o = 1) => {
@@ -182,7 +199,7 @@ export function elementChecks(pieces, items, phone = pieces) {
       const off = []
       if (it.size !== null) {
         if (Math.abs(e.size - it.size) > 1) off.push(`${e.size}px, measured ${it.size}`)
-        if (it.weight !== null && Math.abs(e.weight - it.weight) > 60) off.push(`weight ${e.weight}, measured ${it.weight}`)
+        if (it.weight !== null && Math.abs(e.weight - it.weight) > 60 && !swapped.some(([to, site]) => to === e.weight && site === it.weight)) off.push(`weight ${e.weight}, measured ${it.weight}`)
         if (it.colour && !same(it.colour, e.colour, e.inkAt)) off.push(`ink ${e.colour}, measured ${it.colour}`)
         if ((it.line === 'underline') !== (e.line === 'underline')) off.push(it.line === 'underline' ? 'no underline, measured underlined' : 'underlined, measured with none')
       }

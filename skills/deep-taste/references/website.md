@@ -32,7 +32,9 @@ laid out another way follows as `<type>-2`. A builder reads this file as the lay
 - **Mark what you draw:** a heading, button, pill or card drawn from an item carries its key,
   `data-el="home.3.2"`. `M check` holds each one to the item: size ±1px, weight, ink, underline, fill, border
   and radius. No fill and no border mean exactly that: a transparent pill with an outline is not a filled one.
-- **A menu that opens:** `E click` the opener and snap again, or list it in `coverage.md` as not captured.
+- **On the phone** the first section is the **Header** (its logo slot and menu button are items), and **Phone menu,
+  open** gives the panel behind that button. Draw both.
+- **Another menu that opens** (a mega menu): `E click` the opener and snap again, or list it in `coverage.md` as not captured.
 - Mark at least the main heading, the main button and the card of each section piece. Pick the item the piece
   stands for, from the page type that shows the section best.
 - Put the page's rhythm in a Rules line: the usual space between sections (`96 between sections, 264 before the
@@ -134,8 +136,8 @@ rules.
   as a neutral mark labelled `logo slot · stand-in`, the CTA. Below it, the same header at 375 with its
   menu button, when the nav becomes a menu ("the nav becomes a menu button below <w>").
 - **Announcement bar**, when measured: its height, surface and link, with invented text.
-- **Mega menu and mobile menu**: when the walk snapped them open, one piece each (the menu open over a
-  strip of the page). Otherwise a `coverage.md` line.
+- **Mobile menu**: the snap opens and measures it (`widths/375-menu.png`); one piece, from **Phone menu, open**. **Mega
+  menu**: when the walk snapped it open, one piece (open over a strip of the page). Otherwise a `coverage.md` line.
 - **Footer**: the `footer` section piece: the column structure, link counts and the legal row at its
   height, with invented links.
 
@@ -196,7 +198,7 @@ icons · none recurring
   already snapped still merge. List each page type the stop left out as `page-type <type> · skipped:
   bot challenge`.
 - **Icons:** when the merge lists Recurring icons, run `M icons taste/<slug> --run R` and draw an
-  `Icons · …` piece (`M check` warns when it is missing). With none, write `icons · none recurring`.
+  `Icons · …` piece (`M check` warns when it is missing). A solid mark is drawn solid, one in lines in lines. With none, write `icons · none recurring`.
 
 Add the run's date, the pages swept and the widths. Areas and paths only: no text from the site.
 
