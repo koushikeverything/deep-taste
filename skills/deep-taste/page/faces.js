@@ -98,7 +98,7 @@
   if (ask) return ask.at.map((/** @type {[string, number]} */ [family, weight]) => ({ weight, ...cut(family, weight) }))
   return [...used].sort((a, b) => b[1].chars - a[1].chars).slice(0, 6).flatMap(([family, u]) => {
     // only a face already loaded: drawing another would fetch it, and measure the fallback meanwhile
-    const ready = [...u.weights].sort((a, b) => b[1] - a[1]).filter(([w]) => document.fonts.check(spec(family, w, EM), LOWER + UPPER + '0123456789')), weight = ready[0]?.[0]
+    const ready = [...u.weights].sort((a, b) => b[1] - a[1]).filter(([w]) => document.fonts.check(spec(family, w, EM), LOWER + UPPER + ' 0123456789')), weight = ready[0]?.[0]
     return !weight ? [] : { family: family.slice(0, 80), weight, italic: u.italic, ...faceOf(family, weight), weights: ready.slice(0, 8).map(([w, chars]) => ({ weight: w, chars, ...cut(family, w) })) }
   })
 })

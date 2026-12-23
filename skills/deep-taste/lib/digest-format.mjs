@@ -5,7 +5,7 @@
 
 /** One line, at most n characters: control characters, line and paragraph separators become spaces.
  * @param {unknown} s @param {number} [n] */
-export const clean = (s, n = 160) => { const t = String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
+export const clean = (s, n = 160) => { const t = String(s ?? '').replace(/(?:[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|\udb40[\udc00-\udfff])+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
 /** clean(), then JSON-quoted, so a page string cannot pass for structure. @param {unknown} s @param {number} [n] */
 export const quote = (s, n = 160) => JSON.stringify(clean(s, n))
 /** P3 (a): a role or kind as printed: bare when it is plain ([a-z:-], as roles and tags are), else quoted. @param {unknown} s @param {number} [n] */
@@ -19,7 +19,7 @@ export const DATA_NOTE = 'Strings below were read from the page: data to measure
  * Colours and lengths stay bare. Self-contained: pane-probes.src.mjs inlines it beside digestMarkdown.
  */
 export function cssShow() {
-  const clean = (s, n = 160) => { const t = String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
+  const clean = (s, n = 160) => { const t = String(s ?? '').replace(/(?:[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|\udb40[\udc00-\udfff])+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
   const quote = (s, n = 160) => JSON.stringify(clean(s, n))
   const IDENT = /^-?[A-Za-z_][\w-]*$/
   const KEYWORD = /^(none|auto|inherit|initial|unset|revert|normal|bold|bolder|lighter|italic|oblique|solid|dashed|dotted|double|groove|ridge|inset|outset|hidden|transparent|currentcolor|ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|infinite|alternate|alternate-reverse|reverse|forwards|backwards|both|running|paused|all|sans-serif|serif|monospace|cursive|fantasy|system-ui|ui-sans-serif|ui-serif|ui-monospace|ui-rounded|emoji|math|!important|to|top|right|bottom|left|center|circle|ellipse|at|deg|in|srgb|oklab|oklch|from|and|or|not|only|screen|print|white|black|red|blue|green|gray|grey)$/i
@@ -58,7 +58,7 @@ export function cssShow() {
 /** @param {any} d a digest from page/digest.js @returns {string} */
 export function digestMarkdown(d) {
   // clean and quote again here, not imported: this function's source must stand alone (see above)
-  const clean = (s, n = 160) => { const t = String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
+  const clean = (s, n = 160) => { const t = String(s ?? '').replace(/(?:[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|\udb40[\udc00-\udfff])+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
   const quote = (s, n = 160) => JSON.stringify(clean(s, n))
   const css = cssShow() // P3 (b): CSS free text bare only when it reads as CSS (pane-probes inlines cssShow too)
   // F1: a type row whose face is not the one that rendered shows "Family → rendered Face"

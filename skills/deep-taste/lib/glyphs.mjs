@@ -376,7 +376,7 @@ export function drawnLike(svg, name, look) {
   return svg.replace(/^(<svg\b[^>]*?) stroke-width="[\d.]+"/, `$1 stroke-width="${w}"`)
 }
 
-/** @typedef {Record<string, { line?: { fill: number, grid: string }, solid?: string }>} GlyphTable */
+/** @typedef {Record<string, { line?: { fill: number, grid: string, at?: number[] }, solid?: string }>} GlyphTable */
 /** @type {GlyphTable | undefined} */
 let glyphs8
 /** how common Lucide figures are drawn (test/make-glyphtable.mjs) @returns {GlyphTable} */
@@ -456,10 +456,14 @@ export function sizedLike(svg, name, look, size, table = glyphTable()) {
   const own = Object.hasOwn(table, name) ? table[name].line?.fill : null
   if (!svg || !look || !own || !/ viewBox="0 0 24 24"/.test(svg)) return svg
   const long = Math.max(...size), short = Math.min(...size)
-  const units = (24 * (own / 100) * short) / ((look.fill / 100) * long), v = Math.round(Math.min(60, Math.max(10, units)) * 100) / 100
-  if (Math.abs(v / 24 - 1) < 0.08) return svg
-  const at = Math.round((12 - v / 2) * 100) / 100
-  const out = svg.replace(' viewBox="0 0 24 24"', ` viewBox="${at} ${at} ${v} ${v}"`)
+  const [x0, y0, x1, y1] = table[name].line?.at ?? [1, 1, 23, 23], share = look.line && !look.solid ? Math.min(1 / 6, look.line / 100) : 0
+  // never so near that a side of it is cut: a wide envelope in a low box, a tall figure in a narrow one, each with its line
+  const room = (/** @type {number} */ g, /** @type {number} */ side) => (share ? (g * short) / side / Math.max(0.5, 1 - (share * long) / side) : ((g + 2) * short) / side)
+  const units = Math.max((24 * (own / 100) * short) / ((look.fill / 100) * long), room(x1 - x0, size[0]), room(y1 - y0, size[1]))
+  const v = Math.round(Math.min(60, Math.max(10, units)) * 100) / 100
+  if (Math.abs(v / 24 - 1) < 0.08 && long / short < 1.05) return svg
+  const from = (/** @type {number} */ a, /** @type {number} */ b) => Math.round(((a + b) / 2 - v / 2) * 100) / 100
+  const out = svg.replace(' viewBox="0 0 24 24"', ` viewBox="${from(x0, x1)} ${from(y0, y1)} ${v} ${v}"`)
   if (!look.line || look.solid) return out
   const w = Math.round(Math.min(v / 6, Math.max(v / 32, (look.line / 100) * long * (v / short))) * 100) / 100
   return out.replace(/^(<svg\b[^>]*?) stroke-width="[\d.]+"/, `$1 stroke-width="${w}"`)
@@ -544,13 +548,13 @@ export async function glyphs(target, opts = {}) {
   for (const r of digest.recurring.slice(0, 60)) {
     if (!r || typeof r !== 'object') continue
     const key = String(r.key ?? '')
-    const size = Array.isArray(r.size) ? r.size.map((v) => (Number.isFinite(+v) && +v > 0 && +v <= 512 ? Math.round(+v * 10) / 10 : 16)) : [16, 16]
+    const size = Array.isArray(r.size) ? [r.size[0], r.size[1]].map((v) => (Number.isFinite(+v) && +v >= 1 && +v <= 512 ? Math.round(+v * 10) / 10 : 16)) : [16, 16]
     const set = typeof r.set === 'string' && /^[a-z-]{1,40}$/.test(r.set) ? r.set : null
     const name = iconName(r.name) // P5 (Security P2-2): a name that is not [a-z0-9-]{1,60} is dropped
     /** @type {{ svg: string | null, source: string, licence: string | null, standInFor: string | null, glyph: string | null }} */
     let got = { svg: null, source: 'none', licence: null, standInFor: null, glyph: null }
     // 1. the page's own markup, for an open set
-    if (r.vendorable === true && set && LICENCES[set] && Number.isInteger(r.svg)) {
+    if (r.vendorable === true && set && Object.hasOwn(LICENCES, set) && Number.isInteger(r.svg)) {
       const m = snapIcons(r.snap)?.svgs?.[r.svg]?.markup
       const svg = typeof m === 'string' ? cleanSvg(m, { current: true, width: size[0], height: size[1] }) : null
       if (svg) got = { svg, source: 'page', licence: LICENCES[set], standInFor: null, glyph: name }

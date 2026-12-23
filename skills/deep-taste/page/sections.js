@@ -187,7 +187,11 @@
   const inRow = (d, el) => {
     for (let k = d; k && k !== el; k = k.parentElement) {
       const q = rect(k)
-      if ([...(k.parentElement?.children ?? [])].some((x) => { if (x === k || x.tagName !== k.tagName) return false; const z = shown(x); return !!z && Math.abs(z.top - q.top) < 24 && Math.abs(z.width - q.width) <= q.width * 0.25 && (z.left >= q.right - 2 || z.right <= q.left + 2) })) return true
+      // its nearest neighbours only: a list can hold thousands
+      const near = []
+      for (let x = k.previousElementSibling, i = 0; x && i < 3; x = x.previousElementSibling, i++) near.push(x)
+      for (let x = k.nextElementSibling, i = 0; x && i < 3; x = x.nextElementSibling, i++) near.push(x)
+      if (near.some((x) => { if (x.tagName !== k.tagName) return false; const z = shown(x); return !!z && Math.abs(z.top - q.top) < 24 && Math.abs(z.width - q.width) <= q.width * 0.25 && (z.left >= q.right - 2 || z.right <= q.left + 2) })) return true
     }
     return false
   }
@@ -196,7 +200,7 @@
     const q = k !== headerEl && outOfFlow(k) && cs(k).position === 'absolute' && shown(k)
     if (!q || q.bottom <= r.top || q.top >= r.bottom || q.right <= r.left || q.left >= r.right) return false
     if (!(k.textContent || '').trim() && !k.matches('button, a[href]') && !k.querySelector('button, a[href]')) return false
-    return (q.width >= r.width * 0.5 && q.height >= r.height * 0.5) || (kids.length === 1 && (MEDIA.test(kids[0].k.tagName) || !!kids[0].k.querySelector('img, video, picture, canvas')))
+    return (q.width >= r.width * 0.5 && q.height >= r.height * 0.5) || (kids.length === 1 && (MEDIA.test(kids[0].k.tagName) || (!!kids[0].k.querySelector('img, video, picture, canvas') && !(kids[0].k.textContent || '').trim())))
   })
   const shouldOpen = (el, r) => {
     if (el.matches('main, [role=main]')) return true
@@ -301,7 +305,7 @@
       const s = cs(el, p)
       if (p && (s.content === 'none' || s.content === 'normal')) continue
       const bi = s.backgroundImage
-      if (bi && bi !== 'none') out.push({ where: p || 'self', image: bi, size: s.backgroundSize })
+      if (bi && bi !== 'none' && !/text/.test(s.backgroundClip || s.webkitBackgroundClip || '')) out.push({ where: p || 'self', image: bi, size: s.backgroundSize })
     }
     return out
   }
@@ -317,7 +321,7 @@
       if (q.width < r.width * 0.9 || q.height < r.height * 0.8) continue
       if (!(outOfFlow(d) || /^(img|video|canvas|picture)$/i.test(d.tagName))) {
         // 1.4.4: a block in the flow that covers the band and paints a gradient is its ground (an offers strip)
-        if (/gradient/.test(cs(d).backgroundImage)) layers.push({ where: 'child', image: cs(d).backgroundImage, size: cs(d).backgroundSize })
+        layers.push(...sideBg(d).filter((x) => x.where === 'self' && /gradient/.test(x.image)).map((x) => ({ ...x, where: 'child' })))
         continue
       }
       if (/^(img|picture|video|canvas|svg)$/i.test(d.tagName)) { cover = d.tagName.toLowerCase(); break }
@@ -339,9 +343,10 @@
     // 1.4.4: a plain linear gradient, whole: its angle and its colours, so nobody reads them off a picture
     const plain = !pattern && linear === 1 && !radial && !conic && !urls && !cover ? /(?<!-)linear-gradient\(((?:[^()]|\([^()]*\))*)\)/.exec(all) : null
     const parts = plain ? plain[1].split(/,(?![^(]*\))/).map((x) => x.trim()) : []
+    const turned = parts.length > 0 && /^(?:-?[\d.]+(?:deg|turn|rad)|to )/.test(parts[0])
     const angle = !parts.length ? null : /^-?[\d.]+deg$/.test(parts[0]) ? Math.round(parseFloat(parts[0])) : ({ 'to right': 90, 'to left': 270, 'to top': 0, 'to bottom': 180 })[parts[0]] ?? (/^(?:rgb|color|okl|lab|lch)/.test(parts[0]) ? 180 : null)
     const stops = parts.map((x) => { const m = /^([a-z]+\([^)]*\))(?:\s+(-?[\d.]+)%)?$/.exec(x), c = m && rgba(m[1]); return c && c[3] > 0.95 ? [hexOf(c), m[2] === undefined ? null : Math.round(+m[2])] : null }).filter(Boolean)
-    const line = angle !== null && stops.length >= 2 && stops.length <= 5 && stops.length >= parts.length - 1 ? { angle, stops } : null
+    const line = angle !== null && stops.length >= 2 && stops.length <= 5 && stops.length === parts.length - (turned ? 1 : 0) ? { angle, stops } : null
     return {
       ...(line ? { line } : {}),
       color: fill ? hexOf(fill) : null,
@@ -806,9 +811,10 @@
     return null
   }
   const sections = []
-  // 1.4.4: a strip of offers or a search row above it is not the hero: the first section of some height is
+  // 1.4.4: a strip of offers or a search row above it is not the hero: the first section of some height is, unless the page's title stands in the low one
+  const titled = (els) => els.some((e) => [e, ...desc(e)].some((d) => (d.tagName === 'H1' || px(cs(d).fontSize) >= 32) && ownText(d) && shown(d)))
   const tops = groups.map((els) => unionRect(els)), high = tops.findIndex((q) => q.height >= 120)
-  const top = high > 0 && high <= 3 && tops[high].top + SY < H * 0.6 ? high : 0
+  const top = high > 0 && high <= 3 && tops[high].top + SY < H * 0.6 && !groups.slice(0, high).some(titled) ? high : 0
   groups.forEach((els, i) => {
     const r = unionRect(els)
     const el = els[0]

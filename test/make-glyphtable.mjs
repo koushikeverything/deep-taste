@@ -36,9 +36,10 @@ await withPage(async (send) => {
     const html = some.map((g) => (solid ? g.svg.replace(' fill="none"', ' fill="currentColor"') : g.svg)).map((s) => `<p>${s}</p>`).join('')
     await evaluate(send, `document.body.innerHTML = ${JSON.stringify(html)}; 1`)
     const r = await evaluate(send, ICONS)
+    const at = await evaluate(send, "[...document.querySelectorAll('svg')].map((s) => { const b = s.getBBox(); return [b.x, b.y, b.x + b.width, b.y + b.height].map((v) => Math.round(v * 100) / 100) })")
     const looks = r.items ?? r.icons
     if (looks.length !== some.length) throw new Error(`${looks.length} icons read of ${some.length}`)
-    some.forEach((g, k) => { const l = looks[k].look; if (l?.grid) (table[g.name] ??= {})[solid ? 'solid' : 'line'] = solid ? l.grid : { fill: l.fill, grid: l.grid } })
+    some.forEach((g, k) => { const l = looks[k].look; if (l?.grid) (table[g.name] ??= {})[solid ? 'solid' : 'line'] = solid ? l.grid : { fill: l.fill, grid: l.grid, at: at[k] } })
   }
 })
 writeFileSync(join(SKILL, 'lib', 'glyphtable.json'), '{\n' + Object.entries(table).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n')

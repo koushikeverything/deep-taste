@@ -21,6 +21,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFile
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { canvasRules, decls, resolver } from './audit.mjs'
 import { evaluate, withPage } from './chrome.mjs'
+import { clean, quote } from './digest-format.mjs'
 import { cutsOf } from './page.mjs'
 import { readTasteVars } from './tokens.mjs'
 
@@ -96,7 +97,7 @@ const SUBSTITUTE = {
 /** An open substitute for a family that can't be shipped, and whether it came from the generic family. @param {string} family @param {string[]} rest */
 export function substitute(family, rest) {
   const k = bare(family).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  if (SUBSTITUTE[k]) return { name: SUBSTITUTE[k], guessed: false }
+  if (Object.hasOwn(SUBSTITUTE, k)) return { name: SUBSTITUTE[k], guessed: false }
   const generic = rest.map((f) => f.toLowerCase()).find((f) => SYSTEM.has(f) && /mono|serif|sans/.test(f)) ?? ''
   return { name: /mono/.test(generic) ? 'JetBrains Mono' : /^(ui-)?serif$/.test(generic) ? 'Source Serif 4' : 'Inter', guessed: true }
 }
@@ -174,6 +175,41 @@ export function fitWeights(site, own, variable) {
   })
 }
 
+/**
+ * 1.4.4: the hundreds the site did not show, between those it did, so that a piece which sets one gets a drawn weight, not a browser's
+ * fake bold. Pure. @param {Fit[]} fits @param {number[]} own the stand-in's weights @param {boolean} variable @returns {{ weight: number, set: number }[]}
+ */
+export function between(fits, own, variable) {
+  const at = [...fits].sort((a, b) => a.weight - b.weight), lo = Math.min(...own), hi = Math.max(...own)
+  const out = []
+  for (let w = 100; at.length && w <= 900; w += 100) {
+    if (at.some((f) => f.weight === w)) continue
+    const after = at.findIndex((f) => f.weight > w), a = after < 0 ? at[at.length - 1] : at[after - 1], b = after < 0 ? undefined : at[after]
+    // past the last one measured, a hundred stays a hundred
+    const set = a && b ? a.set + ((b.set - a.set) * (w - a.weight)) / (b.weight - a.weight) : a ? a.set + w - a.weight : /** @type {Fit} */ (b).set + w - /** @type {Fit} */ (b).weight
+    const held = Math.round(Math.min(hi, Math.max(lo, set)))
+    out.push({ weight: w, set: variable ? held : own.reduce((x, y) => (Math.abs(y - held) < Math.abs(x - held) ? y : x)) })
+  }
+  return out
+}
+
+/** A digest's faces, held to what page/faces.js measures: a run's file can be edited, and its numbers go into the canvas. @param {any} list @returns {any[]} */
+export function facesOf(list) {
+  const num = (/** @type {any} */ v, max = 5000) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : null)
+  const weight = (/** @type {any} */ v) => { const w = num(v, 1000); return w && w >= 1 ? Math.round(w) : null }
+  return (Array.isArray(list) ? list : []).slice(0, 12).flatMap((x) => {
+    if (typeof x?.family !== 'string') return []
+    const family = clean(x.family, 80)
+    if (!squash(family)) return []
+    const keys = ['lower', 'upper', 'digits', 'x', 'cap', 'stem', 'thin', 'serif']
+    const m = keys.every((k) => num(x.m?.[k])) ? { ...Object.fromEntries(keys.map((k) => [k, x.m[k]])), mono: x.m.mono === true, ...(Array.isArray(x.m.form) && x.m.form.length === 32 && x.m.form.every((/** @type {any} */ v) => num(v)) ? { form: x.m.form } : {}) } : null
+    /** @type {Map<number, any>} */
+    const cuts = new Map()
+    for (const c of (Array.isArray(x.weights) ? x.weights : []).slice(0, 9)) { const w = weight(c?.weight); if (w && num(c.stem) && num(c.run) && num(c.caps) && !cuts.has(w)) cuts.set(w, { weight: w, chars: num(c.chars, 1e9) ?? 0, stem: c.stem, run: c.run, caps: c.caps }) }
+    return [{ family, weight: weight(x.weight) ?? 400, italic: x.italic === true, opsz: x.opsz === true, m, weights: [...cuts.values()] }]
+  })
+}
+
 /** The weights a font file (or one file per weight) draws at, measured on a blank page of our own. @param {{ body: Buffer, weight: string }[]} files @returns {Promise<Cut[]>} */
 async function cutsIn(files) {
   const ranged = files.length === 1 && /^\d+ \d+$/.test(files[0].weight)
@@ -188,11 +224,15 @@ async function cutsIn(files) {
 
 /** a name's letters and digits alone @param {string} s */
 const squash = (s) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
-/** What the canvas's Swaps line puts in a family's place, lowercase, or ''. @param {string} html @param {string} family */
-function swapTo(html, family) {
+/** What the canvas's Swaps line puts in a family's place, or ''. @param {string} html @param {string} family as the site calls it */
+export function swapTo(html, family) {
   const text = ([...html.matchAll(/<!--([\s\S]*?)-->/g)].map((m) => m[1]).find((t) => /Rules:/.test(t)) ?? '').split(/^[ \t]*Swaps:/m)[1]?.split(/\n[ \t]*[A-Z][A-Za-z]+:/)[0] ?? ''
-  // a site's "GTUltra" is the canvas's "GT Ultra"
-  for (const [, from, to] of text.matchAll(/([^;→]{1,80})→\s*["']?([^:;,("'\n→]{2,40})/g)) if (squash(from).endsWith(squash(family))) return to.trim().toLowerCase()
+  // a site's "GTUltra" or "__GTUltra_a1b2c3" is the canvas's "GT Ultra"; an entry can name several
+  const names = candidates(family).map(squash).filter(Boolean)
+  for (const [, from, to] of text.matchAll(/([^;→]{1,80})→\s*["']?([^:;,("'\n→]{2,60})/g)) {
+    const said = from.split(/,|&|\+|\sand\s|\//).map(squash)
+    if (names.some((n) => said.some((x) => x === n || (n.length >= 4 && x.endsWith(n))))) return to.split(/\s(?:set|at|for|as|because|since|is|with|—|–|-)\s/)[0].trim()
+  }
   return ''
 }
 
@@ -399,6 +439,10 @@ export function addSwap(html, family, entry) {
   return { html: html.slice(0, start) + newText + html.slice(start + text.length), changed: true }
 }
 
+/** a family's name with nothing in it that could end a comment or a tag @param {string} s */
+const plainName = (s) => clean(s, 60).replace(/[^\p{L}\p{M}\p{N} ._+&'-]/gu, '').replace(/--+/g, '-').trim()
+/** a letter-spacing to add, as CSS reads it @param {number} v */
+const em = (v) => `${v > 0 ? '+' : ''}${v}em`
 const css = (s) => '"' + s.replace(/["\\]/g, '') + '"'
 const kb = (n) => (n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(1) + ' MB')
 
@@ -448,7 +492,9 @@ export async function fonts(target, opts = {}) {
   const sameName = (/** @type {string} */ f) => candidates(f)[0].normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
   /** @type {any[]} */
   let measured = []
-  if (existsSync(digestFile)) try { const f = JSON.parse(readFileSync(digestFile, 'utf8'))?.site?.faces; measured = Array.isArray(f) ? f.filter((x) => typeof x?.family === 'string') : [] } catch {}
+  if (existsSync(digestFile)) try { measured = facesOf(JSON.parse(readFileSync(digestFile, 'utf8'))?.site?.faces) } catch {}
+  /** the measured faces whose weights a stand-in was held to */
+  const matched = new Set()
   const faceFor = (/** @type {string[]} */ names) => names.map(sameName).map((x) => x && measured.find((f) => x === sameName(f.family))).find(Boolean) ?? null // the name as used first, then the family's own
   const slanted = canvasRules(html).some((r) => decls(r.body).some(([p, v]) => (p === 'font-style' || p === 'font') && /\b(italic|oblique)\b/.test(v))) || /<(?:em|i|cite|dfn)[\s>]|style\s*=\s*["'][^"']*italic/i.test([...html.matchAll(/<template\b[\s\S]*?<\/template>/gi)].map((x) => x[0]).join(''))
   const { ship, system } = families(usedStacks(html))
@@ -488,13 +534,14 @@ export async function fonts(target, opts = {}) {
       // a closed family that only ever stands behind another is a fallback nobody sees: nothing to swap
       if (!first && !used.some((x) => drewIn.has(sameName(x)))) { lines.push(`${label}: not open, and only named as a fallback; nothing to ship or swap.`); continue }
       const face = faceFor(used)
-      const near = face ? closestFace(face.m, face.weight) : null
+      const near = face?.m ? closestFace(face.m, face.weight) : null
       const sub = near ? { name: near.name, guessed: false } : substitute(used[0], rest)
       const why = found ? `licence ${String(found.meta.license ?? 'unknown').slice(0, 40)} is not OFL, Apache or MIT` : 'not on Fontsource: proprietary or unknown'
       // 1.4.4: a run that measured each weight has them matched when the stand-in is fetched, so the pieces keep the site's numbers
       const byWeight = !!face?.weights?.length
       const reset = near && !byWeight && near.weight !== face.weight ? ` set at weight ${near.weight} where the site says ${face.weight}` : ''
-      const entry = `${used[0]} → ${sub.name}: ${used[0]} is not open-licensed, so it is not shipped${reset ? `,${reset}` : ''}`
+      const name = plainName(used[0]) || 'a font' // it goes into the header's comment
+      const entry = `${name} → ${sub.name}: ${name} is not open-licensed, so it is not shipped${reset ? `,${reset}` : ''}`
       swaps.push({ family: used[0], entry })
       const heavy = near && !byWeight ? swapTooHeavy(html, used[0], face, near) : ''
       if (heavy) lines.push(heavy)
@@ -510,14 +557,14 @@ export async function fonts(target, opts = {}) {
     // site draws with optical sizes, whose headings would else run wide. A family without the file answers 404: the next is tried
     const wide = !!meta.variable && /font-stretch\s*:|["']wdth["']/.test(html)
     const face = faceFor([...used, String(meta.family ?? '')])
-    // 1.4.4: the closed face this family stands in for, measured at each weight the site sets
-    const stood = face ? null : measured.find((f) => { const to = swapTo(html, f.family); return f.weights?.length && !!to && [...used, String(meta.family ?? '')].some((x) => sameName(x) === sameName(to)) }) ?? null
+    // 1.4.4: the closed faces this family stands in for, measured at each weight the site sets
+    const stood = measured.filter((f) => { const to = f !== face && f.weights.length ? swapTo(html, f.family) : ''; return !!to && [...used, String(meta.family ?? '')].some((x) => sameName(x) === sameName(to)) })
     const optical = !!meta.variable && (face?.opsz === true || /["']opsz["']/.test(html))
     const axes = !meta.variable ? [] : [...(wide && optical ? ['standard'] : []), ...(wide ? ['wdth'] : []), ...(optical ? ['opsz'] : []), 'wght']
     const range = weights.length ? `${Math.min(...weights)} ${Math.max(...weights)}` : '100 900'
     // 1.4.2: the italic too, when the canvas sets one (and, where the run says, the site sets this face in it)
     const styles = ['normal', ...(slanted && face?.italic !== false && Array.isArray(meta.styles) && meta.styles.includes('italic') ? ['italic'] : [])]
-    const usedW = stood ? weights : [...new Set([...html.matchAll(/font-weight\s*:\s*(\d{3})|font\s*:\s*(?:italic\s+)?(\d{3})\s/g)].map((m) => +(m[1] ?? m[2])))].filter((w) => weights.includes(w))
+    const usedW = stood.length && !face ? weights : [...new Set([...html.matchAll(/font-weight\s*:\s*(\d{3})|font\s*:\s*(?:italic\s+)?(\d{3})\s/g)].map((m) => +(m[1] ?? m[2])))].filter((w) => weights.includes(w))
     /** @returns {Want[][]} the file sets to try in turn, best first; the last is one file per weight */
     const choices = (/** @type {string} */ style) => [
       ...axes.map((a) => [{ name: `${id}-latin-${a}-${style}.woff2`, url: `${b.cdn}fonts/${id}:vf@${ver}/latin-${a}-${style}.woff2`, weight: range, style, ...(a === 'wdth' || a === 'standard' ? { stretch: '25% 200%' } : {}) }]),
@@ -527,6 +574,8 @@ export async function fonts(target, opts = {}) {
     const got = []
     /** @type {Fit[]} */
     let fits = []
+    /** @type {{ weight: number, set: number }[]} */
+    let others = []
     try {
       for (const style of styles) try { for (const [i, set] of choices(style).entries()) {
         // written once the whole set is here, so a failed download leaves no file without its licence
@@ -544,11 +593,27 @@ export async function fonts(target, opts = {}) {
           files.push({ ...w, size: r.body.length, kept: false })
         }
         // 1.4.4: a stand-in's own weights, matched to the site's by their strokes; of one file per weight, those that match are kept
-        if (stood && files.length && style === 'normal') {
+        if (stood.length && files.length && style === 'normal') {
           const read = files.map((f) => ({ weight: f.weight, body: bodies.find((x) => x.name === f.name)?.body ?? readFileSync(join(dir, f.name)) }))
-          try { fits = fitWeights(stood.weights, await cutsIn(read), read.length === 1 && read[0].weight.includes(' ')) } catch (e) { lines.push(`${label}: its weights could not be matched to ${stood.family}'s (${String(e.message).slice(0, 120)}): compare them by eye.`) }
+          const who = stood.map((f) => quote(f.family, 60)).join(' and '), any = read.length === 1 && read[0].weight.includes(' ')
+          try {
+            const own = await cutsIn(read)
+            if (face) {
+              // the site draws this family too, at its own weights: it cannot be drawn otherwise under the same name
+              for (const f of stood) { lines.push(`${label} also stands for ${quote(f.family, 60)}, and the site draws it itself, so its weights stay as they are. In the pieces that stand for ${quote(f.family, 60)}: ${fitWeights(f.weights, own, any).map((x) => `${x.weight === x.set ? `weight ${x.set}` : `set at weight ${x.set} where the site says ${x.weight}`}${Math.abs(x.track) >= 0.004 ? `, letter-spacing ${em(x.track)}` : ''}`).join('; ')}. Say so on the Swaps line.`); matched.add(f) }
+            } else {
+              // of two faces that set the same weight, the one that sets more text in it
+              /** @type {Map<number, any>} */
+              const cuts = new Map()
+              for (const f of stood) { matched.add(f); for (const c of f.weights) { const was = cuts.get(c.weight); if (!was || c.chars > was.chars) cuts.set(c.weight, c) } }
+              fits = fitWeights([...cuts.values()], own, any)
+              others = between(fits, own.map((c) => c.weight), any)
+              const clash = stood.length > 1 ? fits.filter((x) => stood.some((f) => f.weights.some((/** @type {Cut} */ c) => c.weight === x.weight && Math.abs(apart(c.stem, /** @type {any} */ (cuts.get(x.weight)).stem)) > HEAVY))) : []
+              if (clash.length) lines.push(`⚠ ${label} stands for ${who}, which draw ${clash.map((x) => x.weight).join(', ')} unlike each other: it follows the one with more text there. Give one of them another stand-in.`)
+            }
+          } catch (e) { lines.push(`${label}: its weights could not be matched to ${who} (${String(e.message).slice(0, 120)}): compare them by eye.`) }
         }
-        if (fits.length && files.length > 1) files = files.filter((f) => fits.some((x) => x.set === +f.weight))
+        if (fits.length && files.length > 1) files = files.filter((f) => [...fits, ...others].some((x) => x.set === +f.weight))
         for (const x of bodies) if (files.some((f) => f.name === x.name)) writeInside(dir, x.name, x.body)
         if (files.length) { got.push(...files); break }
       } } catch (e) {
@@ -575,22 +640,26 @@ export async function fonts(target, opts = {}) {
       '',
     ].join('\n'))
     const one = (/** @type {string} */ n, /** @type {typeof got[0]} */ g, /** @type {string} */ weight, extra = '') => `@font-face { font-family: ${css(n)}; src: url("fonts/${g.name}") format("woff2"); font-weight: ${weight};${extra}${g.stretch ? ` font-stretch: ${g.stretch};` : ''} font-style: ${g.style}; font-display: swap; }`
-    if (fits.length && stood) {
-      const em = (/** @type {number} */ v) => `${v > 0 ? '+' : '−'}${Math.abs(v)}em`
+    if (fits.length) {
       // capitals need their own only when they differ from the small letters
       const tracks = fits.map((f) => { const low = Math.abs(f.track) >= 0.004 ? em(f.track) : '', up = Math.abs(f.caps) >= 0.004 && Math.abs(f.caps - f.track) >= 0.004 ? `${em(f.caps)} in capitals` : ''; return low || up ? `${f.weight}: ${[low, up].filter(Boolean).join(', ')}` : '' }).filter(Boolean)
       const off = fits.filter((f) => Math.abs(f.stroke) > HEAVY)
-      const say = `${String(meta.family ?? used[0]).replace(/[^\w .-]/g, '')} is drawn as heavy as the site's face at each weight below: write the site's own weights.${tracks.length ? ` To run as long as the site's, add to its letter-spacing at ${tracks.join('; ')}.` : ''}`
+      const say = `${String(meta.family ?? used[0]).replace(/[^\w .-]/g, '')} is drawn as heavy as the site's face at each weight below: write the site's own weights.${off.length ? ` Not at ${off.map((f) => f.weight).join(', ')}: no weight of it is as ${off[0].stroke > 0 ? 'light' : 'heavy'}.` : ''}${tracks.length ? ` To run as long as the site's, add to its letter-spacing at ${tracks.join('; ')}.` : ''}`
       faces.push(`/* ${say} */`)
-      for (const n of names) for (const f of fits) for (const g of got) {
+      for (const n of names) for (const f of [...fits, ...others].sort((a, b) => a.weight - b.weight)) for (const g of got) {
         const ranged = g.weight.includes(' ')
         if (!ranged && +g.weight !== f.set) continue
         faces.push(one(n, g, String(f.weight), ranged ? ` font-variation-settings: "wght" ${f.set};` : ''))
       }
-      lines.push(`${label} for ${stood.family}: ${fits.map((f) => `the site's ${f.weight} is drawn at ${f.set}`).join(', ')}. ${tracks.length ? `Add to its letter-spacing: ${tracks.join('; ')}.` : 'Its lines run as long as the site\'s.'}${off.length ? ` ⚠ No weight of it matches ${off.map((f) => `${f.weight} (strokes ${Math.abs(f.stroke)}% ${f.stroke > 0 ? 'heavier' : 'lighter'})`).join(', ')}: another family may be nearer.` : ''}`)
+      lines.push(`${label} for ${stood.map((f) => quote(f.family, 60)).join(' and ')}: ${fits.map((f) => `the site's ${f.weight} is drawn at ${f.set}`).join(', ')}. ${tracks.length ? `Add to its letter-spacing: ${tracks.join('; ')}.` : 'Its lines run as long as the site\'s.'}${off.length ? ` ⚠ No weight of it matches ${off.map((f) => `${f.weight} (strokes ${Math.abs(f.stroke)}% ${f.stroke > 0 ? 'heavier' : 'lighter'})`).join(', ')}: another family may be nearer.` : ''}`)
     } else for (const n of names) for (const g of got) faces.push(one(n, g, g.weight))
     shippedNames.push(...[...names, family].map((n) => n.toLowerCase()))
     lines.push(`${label}: ${licence}; ${got.map((g) => `fonts/${g.name} (${kb(g.size)}${g.kept ? ', already there' : ''})`).join(', ')}; licence note fonts/LICENSE-${id}.txt.`)
+  }
+  // a stand-in was named, and nothing came of it: say why, or the text is taken for matched
+  for (const f of measured) {
+    const to = f.weights.length && !matched.has(f) ? swapTo(html, f.family) : ''
+    if (to && !shippedNames.some((n) => sameName(n) === sameName(f.family)) && !lines.some((l) => l.includes(`to ${quote(f.family, 60)}`))) lines.push(`Swaps names ${quote(to, 40)} for ${quote(f.family, 60)}, but no open font of that name was fetched for the canvas: its weights are not matched. Put it in the font stacks and run fonts again.`)
   }
   const wired = wire(html, faces, shippedNames)
   html = wired.html

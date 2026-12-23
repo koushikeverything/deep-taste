@@ -42,27 +42,82 @@ describe('U1: a stand-in font drawn as heavy, and set as long, as the site\'s fa
     for (const [n, f] of Object.entries(shipped)) assert.equal(f[400]?.form?.length, 32, n)
   })
 
-  test('fonts writes one @font-face per weight the site uses, from a run that measured them', { skip: needsChrome }, async () => {
-    const server = await serve({ routes: {
-      '/api/v1/fonts/box-test': () => ({ type: 'application/json', body: JSON.stringify({ id: 'box-test', family: 'Box Test', subsets: ['latin'], weights: [100, 400, 900], styles: ['normal'], defSubset: 'latin', variable: true, version: 'v1', npmVersion: '5.0.0', category: 'sans-serif', license: 'OFL-1.1', type: 'google', source: 'https://example.test/box', variants: {} }) }),
-      '/fontsource/fonts/box-test:vf@5.0.0/latin-wght-normal.woff2': () => ({ type: 'font/woff2', body: readFileSync(join(FIX, 'box-wght.woff2')) }),
-    } })
-    try {
+  describe('through M fonts', { skip: needsChrome }, () => {
+    const M0 = { lower: 500, upper: 600, digits: 550, x: 500, cap: 700, stem: 110, thin: 90, serif: 100, mono: false }
+    const cut = (weight, stem, run, caps = run, chars = 900) => ({ weight, chars, stem, run, caps })
+    const face = (family, weights, o = {}) => ({ family, weight: weights[0]?.weight ?? 400, italic: false, opsz: false, m: M0, weights, ...o })
+    let server
+    before(async () => {
+      server = await serve({ routes: {
+        '/api/v1/fonts/box-test': () => ({ type: 'application/json', body: JSON.stringify({ id: 'box-test', family: 'Box Test', subsets: ['latin'], weights: [100, 400, 900], styles: ['normal'], defSubset: 'latin', variable: true, version: 'v1', npmVersion: '5.0.0', category: 'sans-serif', license: 'OFL-1.1', type: 'google', source: 'https://example.test/box', variants: {} }) }),
+        '/fontsource/fonts/box-test:vf@5.0.0/latin-wght-normal.woff2': () => ({ type: 'font/woff2', body: readFileSync(join(FIX, 'box-wght.woff2')) }),
+      } })
+    })
+    after(() => server.close())
+    const go = async (swaps, faces, family = 'Box Test') => {
       const root = tmp('dt-fit-'), dir = join(root, 'demo'), R = join(root, 'run')
       mkdirSync(dir), mkdirSync(R)
-      const html = '<!doctype html><html><head><title>d</title></head><body><!--\nRules: a\nSwaps: Site Sans → Box Test: not open\nAvoid: b\n--><p style="font-family: \'Box Test\', sans-serif; font-weight: 400">Words</p></body></html>'
-      writeFileSync(join(dir, 'index.html'), html)
-      const m = { lower: 500, upper: 600, digits: 550, x: 500, cap: 700, stem: 110, thin: 90, serif: 100, mono: false }
-      writeFileSync(join(R, 'app-digest.json'), JSON.stringify({ site: { faces: [{ family: 'SiteSans', weight: 400, italic: false, opsz: false, m, weights: [{ weight: 400, chars: 900, stem: 110, run: 570, caps: 550 }, { weight: 700, chars: 90, stem: 155, run: 600, caps: 600 }] }] } }))
+      writeFileSync(join(dir, 'index.html'), `<!doctype html><html><head><title>d</title></head><body><!--\nRules: a\nSwaps: ${swaps}\nAvoid: b\n--><style>p { font-family: "${family}", sans-serif; font-weight: 400 }</style><p>Words</p></body></html>`)
+      writeFileSync(join(R, 'app-digest.json'), JSON.stringify({ site: { faces } }))
       const r = await run(['fonts', dir, '--run', R], { DEEP_TASTE_FONTSOURCE_BASE: server.url })
       assert.equal(r.code, 0, r.out)
-      const css = readFileSync(join(dir, 'index.html'), 'utf8').match(/<style data-taste-fonts>[\s\S]*?<\/style>/)?.[0] ?? ''
-      const set = [...css.matchAll(/font-weight: (\d+); font-variation-settings: "wght" (\d+)/g)].map((x) => [+x[1], +x[2]])
-      assert.deepEqual(set.map((x) => x[0]), [400, 700], css)
-      assert.ok(Math.abs(set[0][1] - 500) <= 15 && Math.abs(set[1][1] - 700) <= 15, css)
-      assert.match(css, /letter-spacing at 400: \+0\.02[0-4]?em/) // strokes are read to half a pixel in 200, the same way on both faces
-      assert.match(r.out, /the site's 400 is drawn at \d+, the site's 700 is drawn at \d+/)
-    } finally { await server.close() }
+      const html = readFileSync(join(dir, 'index.html'), 'utf8'), css = html.match(/<style data-taste-fonts>[\s\S]*?<\/style>/)?.[0] ?? ''
+      return { out: r.out, html, css, set: Object.fromEntries([...css.matchAll(/font-weight: (\d+); font-variation-settings: "wght" (\d+)/g)].map((x) => [+x[1], +x[2]])) }
+    }
+    const near = (a, b) => assert.ok(Math.abs(a - b) <= 15, `${a} is not near ${b}`)
+
+    test('one @font-face per weight, matched to the site\'s, and none left to a browser\'s fake bold', async () => {
+      const r = await go('Site Sans → Box Test: not open', [face('SiteSans', [cut(400, 110, 570, 550), cut(700, 155, 600)])])
+      near(r.set[400], 500), near(r.set[700], 700)
+      assert.deepEqual(Object.keys(r.set).map(Number), [100, 200, 300, 400, 500, 600, 700, 800, 900], r.css)
+      assert.ok(r.set[600] > r.set[500] && r.set[600] < r.set[700], r.css)
+      assert.match(r.css, /letter-spacing at 400: \+0\.02[0-4]?em/) // strokes are read to half a pixel in 200, the same way on both faces
+      assert.match(r.out, /for "SiteSans": the site's 400 is drawn at \d+, the site's 700 is drawn at \d+/)
+    })
+    test('the site\'s name for a face, a second name in the entry, and words after the stand-in\'s', async () => {
+      for (const [name, swaps] of [['__SiteSans_a1b2c3', 'Site Sans → Box Test: not open'], ['Site Sans Variable', 'Site Sans → Box Test set at weight 340 where the site says 400'], ['Site Sans', 'Site Sans, Other → Box Test: x']]) near((await go(swaps, [face(name, [cut(400, 110, 550)])])).set[400], 500)
+    })
+    test('two faces with one stand-in keep both their weights; unlike at the same one, that is said', async () => {
+      const r = await go('Site Sans → Box Test: a; Site Display → Box Test: b', [face('Site Sans', [cut(400, 110, 550)]), face('Site Display', [cut(700, 155, 600)])])
+      near(r.set[400], 500), near(r.set[700], 700)
+      assert.doesNotMatch(r.out, /unlike each other/)
+      const two = await go('Site Sans → Box Test: a; Site Display → Box Test: b', [face('Site Sans', [cut(400, 110, 550)]), face('Site Display', [cut(400, 180, 620, 620, 20)])])
+      near(two.set[400], 500)
+      assert.match(two.out, /which draw 400 unlike each other/)
+    })
+    test('a stand-in the site draws itself keeps its weights, and says which to set; one never fetched is named', async () => {
+      const r = await go('Site Sans → Box Test: a', [face('Box Test', [cut(400, 87.5, 525)]), face('Site Sans', [cut(400, 110, 550)])])
+      assert.match(r.css, /font-weight: 100 900;/)
+      assert.match(r.out, /In the pieces that stand for "Site Sans": set at weight (?:4[89]\d|50\d) where the site says 400/)
+      assert.match((await go('Site Sans → Other Face: a', [face('Site Sans', [cut(400, 110, 550)])])).out, /Swaps names "Other Face" for "Site Sans", but no open font of that name was fetched/)
+    })
+    test('a tracking to take away is CSS a browser reads, and a weight it cannot reach is in the comment', async () => {
+      const r = await go('Site Sans → Box Test: a', [face('Site Sans', [cut(400, 110, 520), cut(900, 300, 650)])])
+      assert.match(r.css, /at 400: -0\.0\d+em/)
+      assert.match(r.css, /Not at 900: no weight of it is as heavy/)
+    })
+    test('a run\'s file cannot put anything but numbers in the canvas, nor a font\'s name end its header', async () => {
+      const bad = '400}</style><script>alert(1)</script><style>x{'
+      const clean = (h) => { assert.doesNotMatch(h, /<script|<img/); assert.equal(h.match(/<\/style>/g).length, 2); for (const [, w] of h.matchAll(/font-weight: ([^;}]*)[;}]/g)) assert.match(w.trim(), /^\d{1,4}( \d{1,4})?$/) }
+      clean((await go('Site Sans → Box Test: a', [face('Site Sans', [cut(bad, 110, 550), cut(400, 110, 550), cut(1e300, 110, 1e300)])])).html)
+      clean((await go('Site Sans → Box Test: a', [face('Site Sans', [], { weight: bad })])).html)
+      const r = await go('none', [], 'x--><img src=x onerror=alert(1)>')
+      assert.doesNotMatch(r.html.split('Avoid:')[0], /<img/)
+      const tags = [...'run this'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')
+      const hid = await go('Site Sans → Box Test: a', [face(tags, [cut(400, 180, 640)]), face('!!!', [cut(400, 180, 640)])])
+      assert.match(hid.css, /font-weight: 100 900;/)
+      assert.doesNotMatch(hid.out + hid.html, /[\u{e0000}-\u{e007f}]/u)
+    })
+  })
+  test('swapTo, facesOf and the page strings: nothing nobody sees, nothing from a prototype', async () => {
+    const { facesOf, substitute, swapTo } = await lib('fonts.mjs'), { clean } = await lib('digest-format.mjs'), { scrub } = await lib('scrub.mjs')
+    const html = '<body><!--\nRules: x\nSwaps: Site Sans → Inter Tight: not open\nFonts: y\n-->'
+    assert.deepEqual([swapTo(html, 'SiteSans'), swapTo(html, '!!!'), swapTo(html, 's'), swapTo(html, 'Other')], ['Inter Tight', '', '', ''])
+    assert.deepEqual(facesOf([{ family: '…' }, null, { family: 'A', weight: 'x', m: { lower: 1 } }]), [{ family: 'A', weight: 400, italic: false, opsz: false, m: null, weights: [] }])
+    const s = 'a\u{e0041}\u{e0042}\u200b\u202eb'
+    assert.deepEqual([clean(s), scrub(s)], ['a b', 'a b'])
+    assert.equal(clean('👩‍💻 ok'), '👩‍💻 ok')
+    for (const n of ['constructor', '__proto__']) assert.equal(substitute(n, []).guessed, true)
   })
 })
 
@@ -95,13 +150,30 @@ describe('U2: sections read as they look', { skip: needsChrome }, () => {
   test('a band is its own ground, not that of the card in the middle of its row', async () => {
     const card = '<div class="card"><h3>Card</h3><p>Words</p></div>'
     const s = await read(`<main><section style="height:500px;padding:60px"><h1>Top</h1></section><section class="band"><div class="row">${card.repeat(3)}</div></section>${rest}</main>`,
-      '.band{padding:20px 0;background:#fff;overflow:hidden}.row{display:flex}.card{flex:0 0 55%;height:480px;background:#e4e0d8;padding:20px}')
+      '.band{padding:20px 0;overflow:hidden}.row{display:flex}.card{flex:0 0 55%;height:480px;background:#e4e0d8;padding:20px}')
     assert.equal(s[1].surface, '#ffffff')
   })
 
   test('a long painted wrapper is opened into its bands, and sections come top to bottom', async () => {
     const s = await read(`<main><div style="background:#f7f5f0;display:flex;flex-direction:column"><section style="order:2;height:1500px;padding:60px"><h2>Second</h2><p>Words</p></section><section style="order:1;height:900px;padding:60px"><h1>First</h1><p>Words</p></section><section style="order:3;height:500px;padding:60px"><h2>Third</h2><p>Words</p></section></div></main>`)
     assert.deepEqual(s.map((x) => x.box[3]), [900, 1500, 500])
+  })
+
+  test('a low band with the page\'s title is the hero; a floating button does not close a wrapper; a list of thousands is quick', async () => {
+    const cards = `<section style="height:900px;padding:40px"><h2>Goods</h2><div style="display:flex;gap:20px">${`<div style="flex:1"><div style="height:200px">${pic}</div><h3>Name</h3><p>Words</p></div>`.repeat(4)}</div></section>`
+    const low = await read(`<header style="height:60px"><a href="/">Home</a></header><main><section style="height:100px;background:#dde"><h1 style="font-size:44px">Title</h1></section>${cards}</main>`)
+    assert.equal(low[0].hero?.headline.size, 44)
+    assert.equal(low.filter((x) => x.hero).length, 1)
+    const chat = await read(`<main><div style="position:relative"><button style="position:absolute;right:10px;top:10px">Chat</button><div><section style="height:430px"><h1>One</h1></section><section style="height:430px;background:#eee"><h2>Two</h2><div style="width:300px;height:200px">${pic}</div></section><section style="height:430px"><h2>Three</h2></section></div></div></main>`)
+    assert.equal(chat.length, 3)
+    const t0 = Date.now()
+    await read(`<main><section style="padding:60px"><h1>Top</h1></section><section>${'<div style="height:30px">Row</div>'.repeat(5000)}</section></main>`)
+    assert.ok(Date.now() - t0 < 15_000, `${Date.now() - t0} ms`)
+  })
+
+  test('a gradient is given only when it is whole, and letters filled with one lend the band none', async () => {
+    const s = await read(`<main><section style="height:400px;background:linear-gradient(red 0%,rgba(0,0,0,.4) 50%,blue 100%)"><h1>Top</h1></section><section style="height:400px;background:linear-gradient(#112233,#445566)"><h2>Two</h2></section><section style="height:400px"><h2 style="font-size:300px;line-height:400px;background:linear-gradient(90deg,#111111,#eeeeee);-webkit-background-clip:text;background-clip:text;color:transparent">Text</h2></section></main>`)
+    assert.deepEqual(s.map((x) => x.background.line), [undefined, { angle: 180, stops: [['#112233', null], ['#445566', null]] }, undefined])
   })
 
   test('the coloured tile a picture stands on is in the blueprint', async () => {
@@ -138,6 +210,18 @@ describe('U3: icons by shape and at their size', () => {
     assert.equal(sizedLike(svg, 'chevron-right', null, [16, 16]), svg)
     assert.equal(sizedLike(svg, 'no-such-figure', look('plus'), [16, 16]), svg)
     assert.equal(sizedLike(svg, 'constructor', look('plus'), [16, 16]), svg)
+  })
+
+  test('no side of a figure is cut in a box that is not square', async () => {
+    const { sizedLike } = await lib('glyphs.mjs')
+    for (const [name, size] of [['mail', [24, 16]], ['user', [14, 20]], ['shopping-bag', [18, 22]], ['chevron-right', [8, 20]]]) for (const line of [5, 8, 12]) {
+      const svg = `<svg width="${size[0]}" height="${size[1]}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>`
+      const out = sizedLike(svg, name, look(name, { fill: 100, line }), size)
+      const [x, y, v] = out.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number), w = +out.match(/stroke-width="([\d.]+)"/)[1], [x0, y0, x1, y1] = table[name].line.at
+      const unit = v / Math.min(...size), pad = [(size[0] * unit - v) / 2, (size[1] * unit - v) / 2]
+      assert.ok(x0 - w / 2 >= x - pad[0] - 0.1 && x1 + w / 2 <= x + v + pad[0] + 0.1, `${name} ${size}: sides ${out}`)
+      assert.ok(y0 - w / 2 >= y - pad[1] - 0.1 && y1 + w / 2 <= y + v + pad[1] + 0.1, `${name} ${size}: top and bottom ${out}`)
+    }
   })
 
   test('an icon with no stand-in gets a plain mark, solid or in lines, with its licence; nothing of the site\'s drawing', async () => {
