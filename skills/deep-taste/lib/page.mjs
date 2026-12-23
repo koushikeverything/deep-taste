@@ -10,7 +10,12 @@ export const load = (name) =>
     .replace(/^(\/\/.*\n)+/, '')
     .trimEnd()
 
-export const SETTLE = load('settle')
+const SETTLE_FN = load('settle')
+export const SETTLE = `(${SETTLE_FN})()`
+/** 1.4.3: the scroll alone, for a signed-in product */
+export const SETTLE_ONCE = `(${SETTLE_FN})(false, true)`
+/** 1.4.3: how many blocks of the page are still waiting to appear; nothing scrolls */
+export const HIDDEN = `(${SETTLE_FN})(true)`
 export const DIGEST = load('digest')
 const CONSENT_FN = load('consent')
 /**
@@ -32,7 +37,10 @@ export const FIELDS = load('fields')
 // R-03: regions and bars, read-only (P7); added to digest.json as `regions` and `bars`
 export const REGIONS = load('regions')
 // loop 4 U2 (R-03, R-04, R-08): sections, hero, header and footer anatomy, read-only; lib/sections.mjs types them
-export const SECTIONS = load('sections')
+const SECTIONS_FN = load('sections')
+export const SECTIONS = `(${SECTIONS_FN})()`
+/** 1.4.3: the menu that is open over the page (page/sections.js), or null */
+export const MENU = `(${SECTIONS_FN})(true)`
 // loop 4 U4 (R-05): text roles (display, h1–h3, body, eyebrow, prose roles), display details and text effects, read-only
 export const TYPE = load('type')
 // loop 4 U5 (R-06, R-07): surface effects and background art; media kinds, treatment, video, drawn heroes, logo walls. Read-only, no pixels

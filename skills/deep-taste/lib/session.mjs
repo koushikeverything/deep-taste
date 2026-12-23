@@ -301,6 +301,11 @@ export async function withTab(run, fn, { pin = true, nav = undefined } = {}) {
     await send('Page.enable')
     await send('Runtime.enable')
     if (pin && s.mode !== 'visible-signin') await send('Emulation.setDeviceMetricsOverride', DESKTOP)
+    // 1.4.3 (A-09): Escape makes a headless Chrome hide its window, for good: the page then gets no animation frame, so whatever it
+    // shows by script (a section on scroll, a menu) stays invisible in every later command. A hidden window has no one to look
+    // away from it: its page is always told it is seen. On a website run only: a signed-in product would hear "seen" and "left" at every command
+    // and may mark things read. A window the user can see is left as it is.
+    if (s.mode === 'headless' && s.site) await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
     return await fn({ send, raw: b.raw, events: b.events, errors: b.errors, s, run, nav })
   } finally {
     setSiteMode(false)

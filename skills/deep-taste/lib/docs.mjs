@@ -35,7 +35,7 @@ const hostOf = (u) => {
     return ''
   }
 }
-/** @typedef {import('./hosts.mjs').Allow} Allow */
+/** @typedef {import('./hosts.mjs').Allow & { barred?: (url: string) => boolean }} Allow barred: addresses the caller leaves out, asked at every hop */
 
 /**
  * @typedef {{ status: number, url: string, type: string, text: string, cut?: boolean }} Got
@@ -112,6 +112,10 @@ export function fetchBounded(allow, { trace = !!process.env.DEEP_TASTE_TRACE } =
       if (!allowedHost(at, allow)) {
         refused.add(at)
         log(`refused ${at} (another domain)`)
+        return null
+      }
+      if (allow.barred?.(at)) {
+        log(`refused ${at} (left out by the caller: robots.txt, or an address that may write)`)
         return null
       }
       // P3 (e): a private, loopback or link-local host only when the user typed that host

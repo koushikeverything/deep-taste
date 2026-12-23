@@ -228,6 +228,7 @@ describe('A-01 / W8: page types from a sitemap', { skip: needsChrome }, () => {
   })
 
   test('A-01: several page types from the sitemap, one or two samples each, capped; other hosts left out', async () => {
+    const from = server.hits.length
     const r = await explore(['pages', run], env)
     assert.equal(r.code, 0, r.err)
     const p = json(join(run, 'pages.json'))
@@ -239,6 +240,9 @@ describe('A-01 / W8: page types from a sitemap', { skip: needsChrome }, () => {
     assert.equal(p.samples.filter((s) => s.type === 'article').length, 2)
     assert.equal(p.types.article.count, 32)
     assert.match(r.out, /Pages from the sitemap \(47 pages in 2 file\(s\)\); 1 on other hosts left out/)
-    assert.ok(!server.hits.some((h) => h.startsWith('/blog/a-long')), 'pages reads the sitemap; it opens no page')
+    // 1.4.3: it reads its picks and a few spares, each once and 32 at most, never the whole of a type (32 articles here)
+    const read = server.hits.slice(from).filter((h) => !/robots|sitemap/.test(h))
+    assert.ok(read.length <= 32 && new Set(read).size === read.length, String(read))
+    assert.ok(read.filter((h) => h.startsWith('/blog/a-long')).length <= 4, String(read))
   })
 })
