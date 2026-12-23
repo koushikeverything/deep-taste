@@ -681,7 +681,9 @@
       })
       const z = shell ? cs(shell) : null, zo = shell ? seenAt(shell) : 1
       // an underline shows on the text inside the element that sets it
-      const lined = up.slice(0, Math.max(1, up.findIndex((e) => /^(a|button|p|li|h[1-6])$/i.test(e.tagName)) + 1)).map((e) => cs(e).textDecorationLine).find((v) => v !== 'none')
+      // (1.4.4: one in a transparent colour, or of no thickness, waits for the pointer: it is not there)
+      const unseenLine = (/** @type {CSSStyleDeclaration} */ v) => /^(transparent|rgba\(.*, 0\)|.*\/ 0\))$/.test(v.textDecorationColor) || v.textDecorationThickness === '0px'
+      const lined = up.slice(0, Math.max(1, up.findIndex((e) => /^(a|button|p|li|h[1-6])$/i.test(e.tagName)) + 1)).map((e) => cs(e)).filter((v) => !unseenLine(v)).map((v) => v.textDecorationLine).find((v) => v !== 'none')
       const line = lined || 'none'
       const head = d.closest('h1, h2, h3, h4, h5, h6')
       const hd = head ? head.tagName.toLowerCase() : ''

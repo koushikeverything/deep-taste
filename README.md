@@ -140,6 +140,9 @@ The agent runs these. You can too.
 - **Icons by shape:** among icons that mean the same, the one drawn like the site's, at the site's size. One with
   no stand-in gets a plain mark, solid or in lines, never a company's logo.
 - **Pages in the order that teaches most,** so a short visit still sees the FAQ and the sign-up form.
+- **A site that keeps its dark theme** is recorded as dark, and `snap` says so, instead of passing for light.
+- **Underlines nobody sees** (clear until the pointer comes) are no longer listed as underlines.
+- **`check` names a piece that is hidden at its own width,** and goes on to the others.
 
 ## What's new in 1.4.3
 

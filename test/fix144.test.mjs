@@ -3,10 +3,10 @@
 // page with the offer was listed too late to be visited.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { FIX, M, SKILL, json, needsChrome, tmp } from './helpers.mjs'
+import { FIX, M, SKILL, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const lib = (f) => import(join(SKILL, 'lib', f))
@@ -133,6 +133,12 @@ describe('U2: sections read as they look', { skip: needsChrome }, () => {
   }
   const rest = '<section style="height:500px;padding:60px"><h2>More of it</h2><p>Some plain words here.</p></section><section style="height:400px;padding:60px;background:#eee"><h2>And more</h2><p>Some plain words here.</p></section>'
 
+  test('an underline that waits for the pointer, in a clear colour or of no thickness, is not listed; one in sight is', async () => {
+    const a = (size, css) => `<p style="font-size:${size}px"><a href="#" style="color:#111;text-decoration:underline;${css}">Words at ${size}</a></p>`
+    const s = await read(`<header style="height:60px"><a href="/">Home</a></header><main><section style="height:500px;padding:60px"><h1>Title</h1>${a(21, 'text-decoration-color:transparent')}${a(23, 'text-decoration-color:rgba(1,2,3,0)')}${a(25, 'text-decoration-thickness:0')}${a(27, '')}${a(29, 'text-decoration-color:rgba(1,2,3,.1)')}${a(31, 'text-decoration-color:oklch(0.5 0.1 20 / 0)')}</section>${rest}</main>`)
+    const line = Object.fromEntries(s.flatMap((x) => x.outline).map((i) => [i.size, i.line]))
+    assert.deepEqual([21, 23, 25, 27, 29, 31].map((n) => line[n]), ['none', 'none', 'none', 'underline', 'underline', 'none'])
+  })
   test('a hero whose words lie over a carousel keeps its headline, its button and one picture', async () => {
     const slide = (n) => `<div class="slide">${pic}<div class="over"><h2>Slide ${n} headline</h2><a href="#" class="btn">Shop now</a></div></div>`
     const s = await read(`<header style="height:60px"><a href="/">Home</a></header><main><div class="strip">Free returns on everything</div><section class="car"><div class="track">${slide('one')}${slide('two')}${slide('three')}</div></section>${rest}</main>`,
@@ -266,4 +272,54 @@ test('U4: pages come in the order that adds most: the FAQ and the offer before a
   assert.equal(samples[0].type, 'about', 'the list given is not changed')
   assert.deepEqual(visitOrder([], new Map()), [])
   assert.equal(visitOrder(samples, new Map()).length, samples.length)
+})
+
+// Benchmark run on 1.4.4: a site that stores the dark theme once it has seen it stayed dark in every later snap, recorded as light.
+describe('U5: a site that keeps the dark theme is recorded as dark', { skip: needsChrome }, () => {
+  const env = { DEEP_TASTE_PROFILES: tmp('dt-profiles-') }, run = join(tmp('dt-kept-'), 'run')
+  const KEEPS = (t) => `<!doctype html><title>${t}</title><style>body{margin:0;background:#fff;color:#111}body.dark{background:#111;color:#eee}</style><body class="light"><main><h1>${t}</h1><p>${'Some words here. '.repeat(40)}</p></main>
+<script>const set = (d) => { document.body.className = d ? 'dark' : 'light' }; set(localStorage.theme === 'dark')
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (e.matches) { localStorage.theme = 'dark'; set(true) } })</script>`
+  const NIGHT = '<!doctype html><title>Night</title><style>body{background:#111;color:#eee}</style><body class="night-page"><h1>Night</h1><p>Dark by design.</p>'
+  /** @type {any} */ const out = {}
+  /** @type {any[]} */ let rows = []
+  /** @type {any} */ let server
+  before(async () => {
+    server = await serve({ routes: {
+      '/robots.txt': () => ({ status: 404, body: '' }),
+      '/': () => ({ body: KEEPS('Home') }), '/b': () => ({ body: KEEPS('Second') }), '/night': () => ({ body: NIGHT }),
+    } })
+    await explore(['open', server.url + '/', run, '--site'], env)
+    out.light = await explore(['snap', run, 'home'], env)
+    out.dark = await explore(['snap', run, 'home', '--theme', 'dark'], env)
+    await explore(['go', run, server.url + '/b'], env)
+    out.after = await explore(['snap', run, 'second'], env)
+    out.asked = await explore(['snap', run, 'second', '--theme', 'light'], env)
+    out.again = await explore(['snap', run, 'second', '--theme', 'dark'], env)
+    await explore(['go', run, server.url + '/night'], env)
+    out.night = await explore(['snap', run, 'night'], env)
+    rows = readFileSync(join(run, 'snaps.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  })
+  after(async () => { await closeRun(run, env); await server?.close() })
+
+  test('each snap carries the theme the page showed, and a kept dark is said', () => {
+    assert.deepEqual(rows.map((r) => r.themeApplied), [null, 'dark', 'dark', 'dark', 'dark', null], JSON.stringify(out, null, 1))
+    assert.match(out.after.out, /This snap is DARK.*open it again/)
+    assert.match(out.asked.out, /This snap is DARK/)
+    assert.doesNotMatch(out.again.out, /no effect|This snap is DARK/)
+    assert.doesNotMatch(out.light.out + out.dark.out + out.night.out, /This snap is DARK/)
+  })
+})
+
+test('U6: check names a piece that is hidden at its own width, and still checks and shoots the rest', { skip: needsChrome }, async () => {
+  const dir = tmp('dt-hid-'), out = tmp('dt-hid-out-'), from = join(FIX, 'canvas-audit-ok')
+  const html = readFileSync(join(from, 'index.html'), 'utf8').replace(/(<template id="fonts"[^>]*>)([\s\S]*?)<\/template>/, '$1<style>@media (max-width: 600px) { .wide-only { display: none } }</style><div class="wide-only">$2</div></template>')
+  assert.match(html, /wide-only/)
+  writeFileSync(join(dir, 'index.html'), html)
+  copyFileSync(join(from, 'canvas.js'), join(dir, 'canvas.js'))
+  const r = await run(['check', join(dir, 'index.html'), out])
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /fonts: nothing to see at its own width \(480px\)/)
+  assert.ok(existsSync(join(out, 'type-scale.png')), 'the pieces after it are shot too')
+  assert.ok(!existsSync(join(out, 'fonts.png')))
 })

@@ -231,6 +231,8 @@ export async function check(file, out, opts = {}) {
         await sleep(300)
         box = await evaluate(send, `(() => { const r = document.querySelector('.tc-frame').getBoundingClientRect(); return { x: r.x, y: r.y, width: Math.ceil(r.width), height: Math.ceil(r.height) } })()`)
       }
+      // 1.4.4: a piece hidden at its own width has nothing to shoot; it is named, and the rest are still checked
+      if (!(box.width > 0 && box.height > 0)) { r.problems.push(`${it.id}: nothing to see at its own width (${Math.max(it.w, 320)}px): a rule of the canvas hides it there (a @media rule?).`); continue }
       const f = join(out, `${it.id}.png`)
       await screenshot(send, f, box)
       shots.push(f)
