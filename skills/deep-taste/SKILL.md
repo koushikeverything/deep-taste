@@ -4,7 +4,7 @@ description: 'Capture a product''s or website''s look and feel as a canvas of it
 compatibility: 'Node 18+ (Node 22+ for app and website walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.4.4"
+  version: "1.4.5"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
@@ -277,7 +277,7 @@ Unicode symbol or emoji in place of an icon: `check` fails on them.
 
 **The logo slot.** The Logo slot line gives the logo's box, colour per theme and place. The header
 piece draws a neutral mark there (a plain shape of that size and colour) labelled
-`logo slot · stand-in`. The real logo stays in `logo.svg`, never in a piece.
+`logo slot · stand-in`; on a website, a wordmark gets an invented name in the open face the blueprint names. The real logo stays in `logo.svg`, never in a piece.
 
 **The persistent shell** (the app digest's "Persistent shell": sidebar rows and footer, account
 row, banners, badges, view bars) gets pieces, or a `coverage.md` line saying why not. Cite an

@@ -103,7 +103,7 @@ export function substitute(family, rest) {
 }
 
 /** a table family's shape at a CSS weight, between its 400 and 700 (or its one weight) @param {any} at @param {number} weight */
-const shapeAt = (at, weight) => {
+export const shapeAt = (at, weight) => {
   const r = at[400], b = at[700], part = b ? Math.min(1.4, Math.max(-0.6, (weight - 400) / 300)) : 0
   const f = /** @type {any} */ ({ mono: r.mono })
   for (const k of ['lower', 'upper', 'digits', 'x', 'cap', 'stem', 'thin', 'serif']) f[k] = r[k] + (b ? (b[k] - r[k]) * part : 0)
@@ -254,7 +254,7 @@ export function swapTooHeavy(html, family, face, near, table = faceTable()) {
   if (Math.abs(off) <= HEAVY) return ''
   return `⚠ Swaps sets ${name} for ${family}: at weight ${at} its strokes are ${Math.abs(off)}% ${off > 0 ? 'heavier' : 'lighter'} than the site's, so all its text looks ${off > 0 ? 'bolder' : 'thinner'}. Use ${near.name}${near.weight !== face.weight ? ` at weight ${near.weight}` : ''}, or set ${name} at a ${off > 0 ? 'lighter' : 'heavier'} weight and say so in Swaps ("set at weight 300").`
 }
-const faceTable = () => JSON.parse(readFileSync(new URL('./facetable.json', import.meta.url), 'utf8'))
+export const faceTable = () => JSON.parse(readFileSync(new URL('./facetable.json', import.meta.url), 'utf8'))
 
 const OPEN = [/^OFL-1\.1(-(RFN|no-RFN))?$/i, /^Apache-2\.0$/i, /^MIT$/i]
 /** The licence as one of OFL-1.1, Apache-2.0 or MIT, or null. @param {unknown} l */

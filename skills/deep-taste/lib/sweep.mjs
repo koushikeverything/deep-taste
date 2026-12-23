@@ -33,6 +33,7 @@ import { join } from 'node:path'
 import { evaluate, sleep, timeout } from './chrome.mjs'
 import { breakpoints } from './breakpoints.mjs'
 import { authored, fit, mediaQueries } from './fluid.mjs'
+import { wordmark } from './wordmark.mjs'
 import { COMPONENTS, COPY, EFFECTS, FACES, HIDDEN, MEDIA, MENU, QUALITY, REGIONS, ROLL_BACK, SECTIONS, SETTLE, SETTLE_ONCE, TYPE, UNROLL, probe } from './page.mjs'
 import { quote } from './digest-format.mjs'
 import { quality } from './quality.mjs'
@@ -235,6 +236,12 @@ export async function sweep(send, opts) {
     const wide = scrub(tyRaw, { str: 400 })
     for (const [k, r] of Object.entries(ty?.roles ?? {})) if (r && wide?.roles?.[k]?.selector) r.selector = wide.roles[k].selector
     const isRich = w === RICH
+    // 1.4.5: what letters a drawn wordmark is set in: measures and names of open families, nothing of the logo itself
+    const logo = isRich && opts.site !== false ? sec.header?.outline?.find((/** @type {any} */ o) => o.kind === 'logo') : null
+    if (logo) {
+      const face = await wordmark(send, [logo.box[0], logo.box[1] + sec.header.box[1], logo.box[2], logo.box[3]]).catch(() => null)
+      if (face) logo.face = face
+    }
     if (isRich) followed = Object.fromEntries(Object.entries(ty.roles ?? {}).filter(([, r]) => r?.selector).map(([k, r]) => [k, r.selector]))
     const row = {
       width: w,
