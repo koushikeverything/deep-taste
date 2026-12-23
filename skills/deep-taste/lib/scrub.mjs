@@ -5,7 +5,8 @@
 // characters) and capped with "…", every array capped, the depth bounded, and anything that is not a plain
 // value (a function, a class instance, a symbol) dropped. Pure.
 
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g
+// 1.4.4: and characters nobody sees (zero-width, direction marks, tags): text an agent would read and the user would not
+const CONTROL = /(?:[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|\udb40[\udc00-\udfff])+/g
 
 /**
  * @param {unknown} value a page script's result (as Runtime.evaluate returned it by value)

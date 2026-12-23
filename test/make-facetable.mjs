@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { SKILL } from './helpers.mjs'
 import { serve } from './server.mjs'
 
-const LIST = `Inter|Inter Tight|DM Sans|Manrope|Montserrat|Nunito Sans|Jost|Space Grotesk|Figtree|Outfit|Plus Jakarta Sans|Work Sans|Poppins|Roboto|Open Sans|Lato|Source Sans 3|IBM Plex Sans|Public Sans|Libre Franklin|Hanken Grotesk|Instrument Sans|Schibsted Grotesk|Bricolage Grotesque|Kumbh Sans|Albert Sans|Urbanist|Sora|Lexend|Archivo|Geist|Mona Sans|Red Hat Display|Be Vietnam Pro|Karla|Rubik|Barlow|Oswald|Bebas Neue|Anton|Syne|Source Serif 4|Playfair Display|Merriweather|Lora|Newsreader|Fraunces|Libre Baskerville|Crimson Pro|EB Garamond|Cormorant Garamond|Libre Caslon Text|DM Serif Display|Instrument Serif|Besley|Bitter|Roboto Slab|Literata|Spectral|PT Serif|Bodoni Moda|JetBrains Mono|IBM Plex Mono|Geist Mono|Space Mono|DM Mono|Fragment Mono|Roboto Mono|Source Code Pro|Fira Code`.split('|')
+const LIST = `Inter|Inter Tight|DM Sans|Manrope|Montserrat|Nunito Sans|Jost|Space Grotesk|Figtree|Outfit|Plus Jakarta Sans|Work Sans|Poppins|Roboto|Open Sans|Lato|Source Sans 3|IBM Plex Sans|Public Sans|Libre Franklin|Hanken Grotesk|Instrument Sans|Schibsted Grotesk|Bricolage Grotesque|Kumbh Sans|Albert Sans|Urbanist|Sora|Lexend|Archivo|Geist|Mona Sans|Red Hat Display|Be Vietnam Pro|Karla|Rubik|Barlow|Oswald|Bebas Neue|Anton|Syne|Source Serif 4|Playfair Display|Merriweather|Lora|Newsreader|Fraunces|Libre Baskerville|Crimson Pro|EB Garamond|Cormorant Garamond|Libre Caslon Text|DM Serif Display|Instrument Serif|Besley|Bitter|Roboto Slab|Literata|Spectral|PT Serif|Bodoni Moda|JetBrains Mono|IBM Plex Mono|Geist Mono|Space Mono|DM Mono|Fragment Mono|Roboto Mono|Source Code Pro|Fira Code|Commissioner|Mulish|Nunito|Quicksand|Raleway|Cabin|Hind|Heebo|Assistant|Noto Sans|Fira Sans|PT Sans|Ubuntu|Oxygen|Overpass|Encode Sans|Exo 2|Titillium Web|Asap|Catamaran|Red Hat Text|Atkinson Hyperlegible|Alegreya Sans|Gantari|Onest|Golos Text|Wix Madefor Text|Reddit Sans|Host Grotesk|Funnel Sans|Afacad|Radio Canada|Anek Latin|Familjen Grotesk|Darker Grotesque|Epilogue|Questrial|Didact Gothic|Barlow Condensed|Barlow Semi Condensed|Roboto Condensed|Archivo Narrow|League Spartan|League Gothic|Unbounded|Dela Gothic One|Alegreya|Cardo|Gelasio|Domine|Zilla Slab|Noto Serif|IBM Plex Serif|Young Serif|Gupter|Rufina|Playfair|Hedvig Letters Serif|Brygada 1918|Petrona|Faustina|Aleo|Arvo|Rokkitt|Inknut Antiqua|Cormorant|Bitter|Marcellus|Cinzel|Prata|Gilda Display|Libre Bodoni|Abril Fatface|Inconsolata|Azeret Mono|Red Hat Mono|Martian Mono|Commit Mono|Sometype Mono`.split('|')
 const dir = resolve(process.argv[2] ?? '')
 if (!process.argv[2] || !existsSync(dir)) {
   console.log('make-facetable: give an existing folder for the downloaded files.') // exit 0: `node --test test/` may load this file
@@ -35,7 +35,8 @@ const one = async (name) => {
   return { name, faces, weights: bold ? [400, 700] : [400], has: meta.weights }
 }
 const all = []
-for (let i = 0; i < LIST.length; i += 8) all.push(...await Promise.all(LIST.slice(i, i + 8).map(one)))
+const names = [...new Set(LIST)]
+for (let i = 0; i < names.length; i += 8) all.push(...(await Promise.all(names.slice(i, i + 8).map((n) => one(n).catch((e) => console.log(`left out: ${n} (${e.message})`))))).filter(Boolean))
 const server = await serve({ root: dir })
 const table = {}
 await withPage(async (send, events) => {
@@ -46,7 +47,8 @@ await withPage(async (send, events) => {
     await evaluate(send, 'document.fonts.ready.then(() => 1)')
     const [r] = await evaluate(send, FACES)
     if (r?.family !== f.name || r.weight !== w) throw new Error(`${f.name} ${w} was not measured`)
-    ;(table[f.name] ??= {})[w] = r.m
+    const { form, ...m } = r.m // the proportions of the regular cut stand for the family
+    ;(table[f.name] ??= {})[w] = w === 400 ? r.m : m
   }
 })
 for (const f of all) table[f.name].wght = f.has // the weights its file really has

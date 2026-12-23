@@ -69,8 +69,8 @@ The agent runs these. You can too.
 | `node measure.mjs crop`, `pick`, `grid` | A region enlarged, exact colours at points, a labelled grid. |
 | `node measure.mjs check <index.html> [<dir>] [--run <R>]` | The quality gate for a canvas: problems to fix, then every piece shot alone. With `--run`, it also holds the canvas to the app's measurements: values no piece uses, rules that forbid a measured value, edges drawn as rings where the app uses borders, type sizes never measured, pieces missing their dark look, shell elements with no piece, recurring icons with no Icons piece or licence line, regions without their surface (or with light and dark swapped), `data-region` elements more than 2px off their measured size, and key-screen components (tables, segmented bars, code blocks) with no piece. Held to a website run, it also checks every section piece's content width, every text role's size (fluid sizes included) and every section's theme at six widths, and that each section type and page type has a piece or a `coverage.md` line. It fails on a Unicode symbol or emoji standing in for an icon, and on the logo drawn inside a piece. |
 | `node measure.mjs blueprint <taste/slug> --run <R>` | Writes `blueprint.md` from a website run: per page type, at 1440 and 375, the space above each section and the position, size, type, colour and border of what is in it. Measures and font names only, never the site's words. The canvas marks its elements with `data-el`, and `check --run` holds them to it. |
-| `node measure.mjs icons <taste/slug> --run <R>` | Turns each icon that recurs across the walk into a file in `icons/`: the product's own glyph when its set is open (Octicons, Lucide), else a Lucide stand-in for the figure it draws or its meaning, else nothing (size only). `icons/icons.json` lists the source and licence of each. Saves the logo as `logo.svg`, a git-ignored reference that is never drawn in a piece. |
-| `node measure.mjs fonts <taste/slug> [--run <R>]` | Checks each font's licence with Fontsource. Open fonts (OFL, Apache, MIT) are downloaded into `fonts/` with their licence and wired up with a local `@font-face`. A proprietary font is never copied; it names an open substitute. With `--run` (or an app digest beside the canvas) it skips a family that never rendered. |
+| `node measure.mjs icons <taste/slug> --run <R>` | Turns each icon that recurs across the walk into a file in `icons/`: the product's own glyph when its set is open (Octicons, Lucide), else a Lucide stand-in for the figure it draws, its meaning or its shape, else a plain mark of its size, solid or in lines. `icons/icons.json` lists the source and licence of each. Saves the logo as `logo.svg`, a git-ignored reference that is never drawn in a piece. |
+| `node measure.mjs fonts <taste/slug> [--run <R>]` | Checks each font's licence with Fontsource. Open fonts (OFL, Apache, MIT) are downloaded into `fonts/` with their licence and wired up with a local `@font-face`. A proprietary font is never copied; it names an open substitute. With `--run` (or an app digest beside the canvas) it skips a family that never rendered, and once a stand-in is in the canvas and on its Swaps line, a second run draws it as heavy as the site's font at every weight and prints the letter-spacing to add. |
 | `node measure.mjs tokens <index.html>` | `tokens.json` (DTCG 2025.10), `tailwind.theme.css` (Tailwind v4), and `tokens.dark.json` plus `taste.resolver.json` when the canvas has dark values. Fluid type sizes (`clamp()`) are kept as written, marked fluid, and become Tailwind `text-*` sizes. |
 | `node explore.mjs classify <url>` | Says whether a link is a website, a sign-in or sign-up page, or the app, and finds the app behind a website. |
 | `node explore.mjs docs <product-url> <R>` | Reads the product's `llms.txt`, help-centre article list or sitemaps into `docs.json`, and seeds `map.md` with one row per module. `docs <R> --search "<term>"` finds an article. |
@@ -128,6 +128,21 @@ The agent runs these. You can too.
 - **Consent banners.** `site` and `open` decline a recognised cookie or consent banner when it has
   a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
   the banner, and never click at all once you're signed in.
+
+## What's new in 1.4.4
+
+- **Stand-in fonts at every weight:** the open font that replaces a closed one is drawn as heavy as the site's
+  at each weight the site uses, and `fonts` prints the letter-spacing that makes its lines run as long. 145 open
+  families to choose from, also by the proportions of their letters.
+- **Heroes with words on a picture** or in a carousel keep their headline and buttons in the blueprint, and
+  long product pages are split into their real sections.
+- **Truer grounds:** a band's colour is its own, not that of a card in it; gradients come with their colours.
+- **Icons by shape:** among icons that mean the same, the one drawn like the site's, at the site's size. One with
+  no stand-in gets a plain mark, solid or in lines, never a company's logo.
+- **Pages in the order that teaches most,** so a short visit still sees the FAQ and the sign-up form.
+- **A site that keeps its dark theme** is recorded as dark, and `snap` says so, instead of passing for light.
+- **Underlines nobody sees** (clear until the pointer comes) are no longer listed as underlines.
+- **`check` names a piece that is hidden at its own width,** and goes on to the others.
 
 ## What's new in 1.4.3
 

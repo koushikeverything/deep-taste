@@ -46,7 +46,7 @@
         const ts = getComputedStyle(te)
         const seenAt = (/** @type {Element | null} */ e) => { let o = 1; for (; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o }
         let line = 'none'
-        for (let e = /** @type {Element | null} */ (te); e; e = e.parentElement) { if (getComputedStyle(e).textDecorationLine.includes('underline')) line = 'underline'; if (e === el) break }
+        for (let e = /** @type {Element | null} */ (te); e; e = e.parentElement) { const d = getComputedStyle(e); if (d.textDecorationLine.includes('underline') && !/^(transparent|rgba\(.*, 0\)|.*\/ 0\))$/.test(d.textDecorationColor) && d.textDecorationThickness !== '0px') line = 'underline'; if (e === el) break }
         const sides = ['Top', 'Right', 'Bottom', 'Left'].filter((k) => parseFloat(cs['border' + k + 'Width']) > 0 && cs['border' + k + 'Style'] !== 'none' && paint(cs['border' + k + 'Color']))
         const box = /** @type {HTMLElement} */ (el), rr = cs.borderTopLeftRadius
         return { key: (el.getAttribute('data-el') || '').trim().slice(0, 60), size: Math.round(parseFloat(ts.fontSize) * 100) / 100, weight: +ts.fontWeight || 400, colour: paint(ts.color), inkAt: seenAt(te), at: seenAt(el), line, fill: paint(cs.backgroundColor), border: sides.length ? { colour: paint(cs['border' + sides[0] + 'Color']), all: sides.length === 4 } : null, radius: (rr.includes('%') ? (parseFloat(rr) / 100) * Math.min(box.offsetWidth, box.offsetHeight) : parseFloat(rr)) || 0, h: box.offsetHeight || 0 }

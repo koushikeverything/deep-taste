@@ -29,15 +29,17 @@ const ALIGNS = ['start', 'left', 'center', 'right', 'end', 'justify']
 const TAGS = 'h1 h2 h3 h4 h5 h6 p a span div li label button strong em b i small sup sub time code pre blockquote cite q dt dd td th figcaption summary legend address mark img picture video canvas svg iframe object embed'.split(' ')
 const one = (/** @type {string[]} */ list, /** @type {unknown} */ v, /** @type {string} */ none) => (list.includes(String(v)) ? String(v) : none)
 
-/** @typedef {{ kind: string, tag: string, box: number[], n: number, size: number | null, lineHeight: number | null, weight: number | null, tracking: number, colour: string | null, align: string, transform: string, line: string, fill: string | null, border: { w: number, colour: string, all: boolean } | null, radius: number | null, columns: number | null, gap: number | null, step: number | null, font: string | null }} Item */
+/** @typedef {{ kind: string, tag: string, box: number[], n: number, size: number | null, lineHeight: number | null, weight: number | null, tracking: number, colour: string | null, align: string, transform: string, line: string, fill: string | null, border: { w: number, colour: string, all: boolean } | null, radius: number | null, columns: number | null, gap: number | null, step: number | null, font: string | null, tile?: { box: number[], fill: string, radius: number } }} Item */
 /** An outline entry as kept in sweep.json, reduced to numbers, hex colours and plain words. @param {any} o @returns {Item | null} */
 function itemOf(o) {
   if (!o || !Array.isArray(o.box) || o.box.length !== 4 || !o.box.every((/** @type {unknown} */ v) => num(v) !== null)) return null
   const border = o.border && hex(o.border.colour) && num(o.border.w) !== null ? { w: o.border.w, colour: o.border.colour, all: !!o.border.all } : null
-  return { kind: one(KINDS, o.kind, 'text'), tag: one(TAGS, o.tag, ''), box: o.box, n: num(o.n) ?? 1, size: num(o.size), lineHeight: num(o.lineHeight), weight: num(o.weight), tracking: num(o.tracking) ?? 0, colour: hex(o.colour), align: one(ALIGNS, o.align, ''), transform: one(CASES, o.transform, 'none'), line: one(LINES, o.line, 'none'), fill: hex(o.fill), border, radius: num(o.radius), columns: num(o.columns), gap: num(o.gap), step: num(o.step), font: /^[\w][\w-]*( [\w-]+){0,4}$/.test(String(o.font ?? '')) ? String(o.font) : null }
+  const boxed = (/** @type {any} */ b) => Array.isArray(b) && b.length === 4 && b.every((/** @type {unknown} */ v) => num(v) !== null)
+  const tile = o.tile && hex(o.tile.fill) && boxed(o.tile.box) ? { box: o.tile.box, fill: o.tile.fill, radius: num(o.tile.radius) ?? 0 } : null
+  return { ...(tile ? { tile } : {}), kind: one(KINDS, o.kind, 'text'), tag: one(TAGS, o.tag, ''), box: o.box, n: num(o.n) ?? 1, size: num(o.size), lineHeight: num(o.lineHeight), weight: num(o.weight), tracking: num(o.tracking) ?? 0, colour: hex(o.colour), align: one(ALIGNS, o.align, ''), transform: one(CASES, o.transform, 'none'), line: one(LINES, o.line, 'none'), fill: hex(o.fill), border, radius: num(o.radius), columns: num(o.columns), gap: num(o.gap), step: num(o.step), font: /^[\w][\w-]*( [\w-]+){0,4}$/.test(String(o.font ?? '')) ? String(o.font) : null }
 }
 
-/** @typedef {{ type: string, at: number, before: number, height: number, repeat: number, surface: string | null, cover: string | null, theme: string, contentWidth: number | null, grid: { columns: number, gap: number | null } | null, items: { key: string, item: Item }[] }} BpSection */
+/** @typedef {{ type: string, at: number, before: number, height: number, repeat: number, surface: string | null, cover: string | null, theme: string, gradient?: string | null, contentWidth: number | null, grid: { columns: number, gap: number | null } | null, items: { key: string, item: Item }[] }} BpSection */
 /** @typedef {{ height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] }} BpHeader */
 /** @typedef {{ type: string, snap: string, header: { height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] } | null, desktop: BpSection[], phone: BpSection[], phoneHeader?: BpHeader | null, menu?: { box: number[], surface: string | null, theme: string, items: { key: string, item: Item }[] } | null }} BpPage */
 
@@ -79,7 +81,7 @@ export function blueprintPages(run) {
         const alike = (/** @type {Item} */ a, /** @type {Item} */ b) => a.kind === b.kind && a.size === b.size && a.weight === b.weight && a.colour === b.colour && a.fill === b.fill && a.border?.colour === b.border?.colour && (Math.abs(a.box[0] - b.box[0]) <= 6 || /^(right|center|end)$/.test(a.align))
         if (last && last.type === s.type && Math.abs(last.height - height) <= 4 && before <= 1 && last.surface === hex(s.surface) && items.length === last.items.length && items.every((/** @type {Item} */ x, /** @type {number} */ k) => alike(last.items[k].item, x))) { last.repeat++; return }
         list.push({
-          type: one([...SECTION_TYPES], s.type, 'other'), at: i + 1, before, height, repeat: 1, surface: hex(s.surface), cover: s.background?.image === true ? 'a picture' : one(['video', 'canvas', 'svg'], s.background?.media, '') || (one(['mesh', 'radial', 'conic', 'linear'], s.background?.gradient, '') && 'a gradient') || null, theme: s.theme === 'dark' ? 'dark' : 'light', contentWidth: num(s.contentWidth),
+          type: one([...SECTION_TYPES], s.type, 'other'), at: i + 1, before, height, repeat: 1, surface: hex(s.surface), cover: s.background?.image === true ? 'a picture' : one(['video', 'canvas', 'svg'], s.background?.media, '') || (one(['mesh', 'radial', 'conic', 'linear'], s.background?.gradient, '') && 'a gradient') || null, theme: s.theme === 'dark' ? 'dark' : 'light', gradient: gradientOf(s.background?.line), contentWidth: num(s.contentWidth),
           grid: s.grid && num(s.grid.columns) ? { columns: s.grid.columns, gap: num(s.grid.gap?.[1]) } : null,
           items: items.map((/** @type {Item} */ item, /** @type {number} */ k) => ({ key: `${type}${mark}.${i + 1}.${k + 1}`, item })),
         })
@@ -104,6 +106,13 @@ export function blueprintPages(run) {
 /** every keyed item of the pages @param {BpPage[]} pages @returns {Map<string, Item>} */
 export const blueprintItems = (pages) => new Map(pages.flatMap((p) => [...(p.header?.items ?? []), ...p.desktop.flatMap((s) => s.items), ...p.phone.flatMap((s) => s.items), ...(p.phoneHeader?.items ?? []), ...(p.menu?.items ?? [])]).map((x) => [x.key, x.item]))
 
+/** 1.4.4: a band's plain gradient as CSS, from numbers and hex colours only @param {any} l @returns {string | null} */
+const gradientOf = (l) => {
+  if (!l || num(l.angle) === null || !Array.isArray(l.stops) || l.stops.length < 2 || l.stops.length > 5) return null
+  const at = l.stops.map((/** @type {any} */ x) => (Array.isArray(x) && /^#[0-9a-f]{6}$/i.test(String(x[0])) ? `${x[0]}${num(x[1]) !== null ? ` ${x[1]}%` : ''}` : null))
+  return at.includes(null) ? null : `linear-gradient(${l.angle}deg, ${at.join(', ')})`
+}
+
 /** One item as a line of measures. @param {string} key @param {Item} i @param {string[]} fonts */
 function line(key, i, fonts) {
   const [x, y, w, h] = i.box
@@ -117,6 +126,7 @@ function line(key, i, fonts) {
   if (i.kind === 'logo') bits.push('the logo\'s slot: a neutral mark of this size, never the logo')
   if (i.kind === 'menu') bits.push(`the menu button${i.fill ? `, drawn in ${i.fill}` : ''}`)
   if (i.kind === 'frame' && i.border) bits.push(`${i.border.w}px line on all four sides`)
+  if (i.tile) bits.push(`on a tile of ${i.tile.fill}, x ${i.tile.box[0]}, y ${i.tile.box[1]}, ${i.tile.box[2]}×${i.tile.box[3]}${i.tile.radius ? `, radius ${i.tile.radius}` : ''}`)
   if (i.radius) bits.push(i.radius >= 999 ? 'fully round' : `radius ${i.radius}`)
   if (i.kind === 'card' && i.columns) bits.push(`${i.columns} in a row${i.gap !== null ? `, ${i.gap}px apart` : ''}`)
   return `- \`${key}\` ${i.kind}${i.tag && i.kind !== 'card' ? ` ${i.tag}` : ''}${i.n > 1 ? ` ×${i.n}${i.step ? ` every ${i.step}` : ''}` : ''}: ${bits.join(' · ')}`
@@ -146,7 +156,7 @@ export function blueprintMarkdown(pages, origin) {
   if (fonts.length) out.push(`- Fonts, as the site names them (use the canvas's Fonts piece and Swaps for the file to load): ${fonts.map((f, i) => `F${i + 1} ${quote(f, 40)}`).join(' · ')}`)
   const list = (/** @type {BpSection[]} */ secs) => {
     secs.forEach((s, i) => {
-      out.push('', `**${s.at}${s.repeat > 1 ? `–${s.at + s.repeat - 1}` : ''}. ${s.type}${s.repeat > 1 ? ` ×${s.repeat} alike` : ''}** · space above ${s.before}${!i && s.before > 200 ? ' (a drawn scene or a picture outside the sections fills it: see the shot)' : ''} · height ${s.height} · ${s.theme}${s.cover ? ` · ${s.cover} covers the ground: read its colour from the shot${s.surface ? `; ${s.surface} is beneath` : ''}` : s.surface ? ` ground ${s.surface}` : ''}${s.contentWidth ? ` · content ${s.contentWidth} wide` : ''}${s.grid ? ` · ${s.grid.columns} columns${s.grid.gap !== null && s.grid.gap >= 0 ? `, gap ${s.grid.gap}` : ''}` : ''}`)
+      out.push('', `**${s.at}${s.repeat > 1 ? `–${s.at + s.repeat - 1}` : ''}. ${s.type}${s.repeat > 1 ? ` ×${s.repeat} alike` : ''}** · space above ${s.before}${!i && s.before > 200 ? ' (a drawn scene or a picture outside the sections fills it: see the shot)' : ''} · height ${s.height} · ${s.theme}${s.gradient ? ` ground ${s.gradient}` : s.cover ? ` · ${s.cover} covers the ground: read its colour from the shot${s.surface ? `; ${s.surface} is beneath` : ''}` : s.surface ? ` ground ${s.surface}` : ''}${s.contentWidth ? ` · content ${s.contentWidth} wide` : ''}${s.grid ? ` · ${s.grid.columns} columns${s.grid.gap !== null && s.grid.gap >= 0 ? `, gap ${s.grid.gap}` : ''}` : ''}`)
       out.push(...s.items.map((x) => line(x.key, x.item, fonts)))
     })
   }

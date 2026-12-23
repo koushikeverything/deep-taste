@@ -206,9 +206,9 @@ export function siteOf(snaps, run) {
   }
 
   // ---- hero, header, footer (1440) ----
-  const heroOn = (/** @type {any} */ s) => rich(s)?.sections?.[0]?.type === 'hero' && rich(s).sections[0].hero
+  const heroOn = (/** @type {any} */ s) => (rich(s)?.sections ?? []).slice(0, 4).find((/** @type {any} */ x) => x.type === 'hero' && x.hero)?.hero
   const heroSnap = swept.find(heroOn)
-  const hero = heroSnap ? { snap: heroSnap.dir, ...rich(heroSnap).sections[0].hero, pages: swept.filter(heroOn).length } : null
+  const hero = heroSnap ? { snap: heroSnap.dir, ...heroOn(heroSnap), pages: swept.filter(heroOn).length } : null
   const headSnap = swept.find((s) => rich(s)?.header)
   const navRow = breakpoints.rows.find((r) => r.changes.some((c) => /^nav: .*menu.* → links/.test(c.text)))
   const header = headSnap ? { snap: headSnap.dir, ...rich(headSnap).header, collapsesBelow: navRow ? navRow.width : null } : null
@@ -221,8 +221,13 @@ export function siteOf(snaps, run) {
   for (const f of swept.flatMap((s) => (Array.isArray(s.sweep.rich?.faces) ? s.sweep.rich.faces : []))) {
     if (typeof f?.family !== 'string' || !f.m) continue
     const k = f.family.toLowerCase(), have = byFace.get(k)
-    if (have) { have.italic ||= f.italic === true; have.pages++ }
-    else byFace.set(k, { family: clean(f.family, 80), weight: n(f.weight), italic: f.italic === true, opsz: f.opsz === true, pages: 1, m: { ...Object.fromEntries(['lower', 'upper', 'digits', 'x', 'cap', 'stem', 'thin', 'serif'].map((x) => [x, n(f.m[x])])), mono: f.m.mono === true } })
+    // 1.4.4: every weight the pages set, each with its strokes and the length of a line
+    const cuts = (Array.isArray(f.weights) ? f.weights : []).slice(0, 8).filter((/** @type {any} */ w) => [w?.weight, w?.chars, w?.stem, w?.run, w?.caps].every(Number.isFinite) && w.stem > 0 && w.run > 0 && w.caps > 0).map((/** @type {any} */ w) => ({ weight: w.weight, chars: w.chars, stem: w.stem, run: w.run, caps: w.caps }))
+    if (have) {
+      have.italic ||= f.italic === true
+      have.pages++
+      for (const w of cuts) { const was = have.weights.find((/** @type {any} */ x) => x.weight === w.weight); if (was) was.chars += w.chars; else if (have.weights.length < 9) have.weights.push(w) }
+    } else byFace.set(k, { weights: cuts, family: clean(f.family, 80), weight: n(f.weight), italic: f.italic === true, opsz: f.opsz === true, pages: 1, m: { ...Object.fromEntries(['lower', 'upper', 'digits', 'x', 'cap', 'stem', 'thin', 'serif'].map((x) => [x, n(f.m[x])])), mono: f.m.mono === true, ...(Array.isArray(f.m.form) && f.m.form.length === 32 && f.m.form.every(Number.isFinite) ? { form: f.m.form } : {}) } })
   }
   const faces = [...byFace.values()].sort((a, b) => b.pages - a.pages).slice(0, 12)
 
@@ -374,7 +379,7 @@ export function siteMarkdown(s) {
     if (swaps.length) out.push(`Read from another element, because the site swaps it at that width: ${swaps.map(([k, r]) => `${word(k)} at ${r.swapped.map((/** @type {number} */ w) => val(w)).join(', ')}`).join('; ')}`)
   }
 
-  if (s.faces?.length) out.push('\n## Faces', 'Web fonts as drawn, in thousandths of the em; `M fonts --run` picks files and substitutes by them.', ...s.faces.map((/** @type {any} */ f) => `- ${quote(f.family, 80)} · weight ${val(f.weight)} · ${f.m.mono ? 'mono' : f.m.serif > 130 ? 'serif' : 'sans'} · x-height ${val(f.m.x)} · stem ${val(f.m.stem)}, thin ${val(f.m.thin)}${f.italic ? ' · italic used' : ''}${f.opsz ? ' · optical sizes' : ''}`))
+  if (s.faces?.length) out.push('\n## Faces', 'Web fonts as drawn, in thousandths of the em; `M fonts --run` picks files and substitutes by them.', ...s.faces.map((/** @type {any} */ f) => `- ${quote(f.family, 80)} · weight ${val(f.weight)} · ${f.m.mono ? 'mono' : f.m.serif > 130 ? 'serif' : 'sans'} · x-height ${val(f.m.x)} · stem ${val(f.m.stem)}, thin ${val(f.m.thin)}${f.italic ? ' · italic used' : ''}${f.opsz ? ' · optical sizes' : ''}${f.weights?.length > 1 ? ` · strokes by weight: ${f.weights.map((/** @type {any} */ w) => `${val(w.weight)} ${val(w.stem)}`).join(', ')}` : ''}`))
 
   if (s.hero) {
     const h = s.hero

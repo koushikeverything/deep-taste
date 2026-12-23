@@ -43,6 +43,31 @@ const ICONS = load('icons')
 const FINGERPRINT = `(() => { const c = (e) => { const s = getComputedStyle(e); return [s.color, s.backgroundColor, s.borderTopColor, s.colorScheme].join(' ') }; return [document.documentElement, document.body, ...[...document.body.querySelectorAll('*')].slice(0, 40)].map(c).join('|') })()`
 
 /**
+ * 1.4.4 (A-09): the theme a site says it is showing, as marked on <html> and <body>: "dark" or "light" among the classes, or in
+ * a data-theme-like attribute. '' when it marks neither. Page strings: compared and kept in snaps.jsonl, never printed.
+ */
+const THEME_MARK = `(() => {
+  const word = /(^|[-_])(dark|light|night|day)([-_]|$)/i
+  return [document.documentElement, document.body].map((e) => [
+    ...[...e.classList].filter((c) => !c.includes(':') && word.test(c)),
+    ...[...e.attributes].filter((a) => /^data-.*(theme|mode|scheme)/i.test(a.name) && word.test(a.value)).map((a) => a.name + '=' + a.value),
+  ].sort().join(' ')).join('|').slice(0, 200).replace(/^\\|$/, '')
+})()`
+
+/**
+ * 1.4.4 (A-09): did the site keep the dark theme an earlier snap --theme dark switched on (it stored it)? Only when its mark is the
+ * one that dark snap had, and a snap before that one had another: a page that is dark by design is not called stuck.
+ * @param {string} run @param {string} mark
+ */
+export function darkKept(run, mark) {
+  const f = join(run, 'snaps.jsonl')
+  if (!mark || !existsSync(f)) return false
+  const rows = readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return {} } })
+  const at = rows.findIndex((r) => r.themeRequested === 'dark' && r.themeApplied === 'dark' && r.mark === mark)
+  return at > 0 && rows.slice(0, at).some((r) => typeof r.mark === 'string' && r.mark !== mark)
+}
+
+/**
  * The digest's icon summary (R-07): the most used styles by context ("16px fill #7b68ee · tab", I1)
  * and how many icons each set has ("custom" when no set was identified). Logos are left out. The 8
  * most used styles, plus every coloured (non-neutral) style however rare (I1).
@@ -847,6 +872,11 @@ export async function snap(run, name, o) {
         themeWarning = `⚠ dark had no effect: this page ignores prefers-color-scheme (its theme is likely an app setting). Ask the user before switching the app's own theme, and set it back after.`
       }
     }
+    const mark = c.s.site ? String(await evaluate(c.send, THEME_MARK).catch(() => '')) : ''
+    if (c.s.site && themeApplied !== 'dark' && darkKept(run, mark)) {
+      themeApplied = 'dark'
+      themeWarning = themeRequested === 'dark' ? '' : '⚠ This snap is DARK, and is recorded as dark: the site kept the dark theme an earlier snap --theme dark switched on. For light snaps, close the run and open it again (a new profile), then snap; take the dark ones last.'
+    }
     // R-02, R-10: every snap has the same viewport, --still and an open dialog included (a no-op where withTab already pinned it)
     await c.send('Emulation.setDeviceMetricsOverride', DESKTOP)
     if (!still) await sleep(800)
@@ -951,7 +981,7 @@ export async function snap(run, name, o) {
       // collapsed)? Report it and the control that would restore it; never click it.
       phoneNote = [phoneNote, await shellChange(c, elements, shellWas)].filter(Boolean).join('\n')
     }
-    appendFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index, name, dir, url: digest.url, pattern: pattern(new URL(digest.url).pathname), title: digest.title, open: st.open, theme: themeRequested, note: o.note || null, ...(c.s.site ? { site: true } : {}), viewport: [vp.w, vp.h], dpr: vp.dpr, still, themeRequested, themeApplied, at: new Date().toISOString(), ...(o.widths ? { widths: [...WIDTHS] } : {}) }) + '\n')
+    appendFileSync(join(run, 'snaps.jsonl'), JSON.stringify({ index, name, dir, url: digest.url, pattern: pattern(new URL(digest.url).pathname), title: digest.title, open: st.open, theme: themeRequested, note: o.note || null, ...(c.s.site ? { site: true } : {}), viewport: [vp.w, vp.h], dpr: vp.dpr, still, themeRequested, themeApplied, ...(mark ? { mark } : {}), at: new Date().toISOString(), ...(o.widths ? { widths: [...WIDTHS] } : {}) }) + '\n')
     // S3, S10: the digest values are page strings: one line each, capped, under the data line
     const top = (rows, n = 4) => (rows || []).slice(0, n).map((r) => clean(r.value, 120)).join(' | ')
     // the theme once: not again when the name already says it ("overview · dark" --theme dark)
