@@ -15,8 +15,9 @@
 //   Works on div-only pages: nothing depends on section tags.
 // - features are counts and measures, never text: lib/sections.mjs:classify turns them into a type.
 // - Page strings appear only as counts or pattern hits (price, ©, question marks); none is returned.
+// - 1.4.3: called with menu, it returns only the menu open over the page, as measures: { box, surface, theme, links, outline } or null.
 // Plain JS, no Node APIs. Loaded by lib/page.mjs and passed to Runtime.evaluate as one expression.
-(() => {
+((menu) => {
   const W = innerWidth, H = innerHeight, SX = scrollX, SY = scrollY
   const html = document.documentElement, body = document.body
   const px = (v) => Math.round(parseFloat(v) * 100) / 100 || 0
@@ -134,6 +135,25 @@
     const r = shown(el)
     return r && topLevel(el, LANDHEAD) && r.top + SY <= 80 && r.width >= W * 0.6
   }) || null
+  // 1.4.3: how surely a button opens the menu: 3 by its name or what it controls, 2 by its id or class, 1 when it only opens something; 0 for another tool of the header
+  const menuSure = (b) => {
+    const name = [b.getAttribute('aria-label') || '', b.getAttribute('title') || '', (b.textContent || '').trim().slice(0, 30)].join(' '), own = [b.id, typeof b.className === 'string' ? b.className : ''].join(' ')
+    const MENUISH = /menu|navigation|\bnav\b|burger|drawer/i, OTHER = /search|cart|\bbag\b|basket|account|profile|log ?in|sign ?in|language|locale|country|currency|theme|wishlist|favou?rite/i
+    if (/\b(?:main |site |mobile )?(?:menu|navigation)\b|burger/i.test(name) && !OTHER.test(name)) return 3
+    if (OTHER.test(name + ' ' + own + ' ' + (b.getAttribute('aria-controls') || ''))) return 0
+    return MENUISH.test(name + ' ' + (b.getAttribute('aria-controls') || '')) ? 3 : MENUISH.test(own) ? 2 : b.hasAttribute('aria-expanded') && !(b.textContent || '').trim() ? 1 : 0
+  }
+  const isMenuButton = (b) => menuSure(b) > 1
+  const menuButtonIn = (el) => [...el.querySelectorAll('button, [role=button], summary, a[href^="#"], a:not([href])')].filter((b) => { const r = shown(b); return r && r.width <= 160 && r.height <= 90 }).map((b) => ({ b, sure: menuSure(b) })).filter((x) => x.sure).sort((x, y) => y.sure - x.sure)[0]?.b ?? null
+  // 1.4.3: the site's mark, linked to its front page
+  const homeMark = (el) => [...el.querySelectorAll('a[href]')].slice(0, 60).find((a) => {
+    if (!shown(a) || !a.querySelector('svg, img') || a.getAttribute('href').includes('#') || isMenuButton(a)) return false
+    try { const u = new URL(a.getAttribute('href'), location.href); return u.hostname.replace(/^www\./, '') === location.hostname.replace(/^www\./, '') && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?$/i.test(u.pathname) } catch { return false }
+  }) || null
+  const barAt = (el) => { const r = shown(el); return r && r.top + SY <= 120 && r.top + SY > -4 && r.width >= W * 0.6 && r.height >= 24 && r.height <= 200 ? r : null }
+  const blocks = () => [...body.querySelectorAll('div, nav, section, header')].slice(0, LIMIT)
+  // no header landmark: the bar that holds the mark and the links, or the button to them. A thin strip of offers above it is not the header
+  if (!headerEl) headerEl = blocks().find((el) => barAt(el) && homeMark(el) && (linksIn(el).length >= 3 || menuButtonIn(el)) && !el.querySelector('h1, main')) || null
   if (!headerEl) {
     // div-only page: the first block at the top, at least 60% wide, at most 200px tall, holding 3+ links
     for (const el of [...body.querySelectorAll('div, nav')].slice(0, LIMIT)) {
@@ -144,6 +164,10 @@
       break
     }
   }
+  // 1.4.3: on a phone the links are in a menu: the bar at the top is the block that holds the menu button, and a link beside it
+  if (!headerEl && W <= 800) headerEl = blocks().find((el) => barAt(el) && el.querySelector('a[href]') && menuButtonIn(el)) || null
+  // the strip above a header that was found by its mark: no section of the page
+  const stripEl = headerEl && !headerEl.matches(LANDHEAD) ? blocks().find((el) => { const q = barAt(el), h = rect(headerEl); return q && !el.contains(headerEl) && !headerEl.contains(el) && q.width >= W * 0.9 && q.height <= 56 && q.bottom <= h.top + 24 && q.top + SY <= 8 && !!(el.textContent || '').trim() }) || null : null
   let footerEl = [...document.querySelectorAll(LANDFOOT)].reverse().find((el) => shown(el) && topLevel(el, LANDFOOT)) || null
   const pageH = Math.max(html.scrollHeight, body.scrollHeight)
 
@@ -184,7 +208,8 @@
   const visit = (el, depth) => {
     for (const { k, r } of blockKids(el)) {
       if (groups.length >= 60) return
-      if (k === headerEl || k === footerEl) continue
+      if (k === headerEl || k === footerEl || k === stripEl) continue
+      if (stripEl && k.contains(stripEl) && r.height <= 200) { visit(k, depth + 1); continue }
       if ((headerEl && k.contains(headerEl)) || (footerEl && k.contains(footerEl))) { visit(k, depth + 1); continue }
       if (headerEl && headerEl.contains(k)) continue
       if (depth < 12 && shouldOpen(k, r)) { visit(k, depth + 1); continue }
@@ -697,6 +722,41 @@
     // the 18 that weigh most, in reading order, with the lines, frames and icons among them
     return [...[...found.values()].sort((a, b) => b.area - a.area).slice(0, 18), ...few('rule', 8), ...few('frame', 3), ...few('icon', 5)].map((f) => f.item).sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
   }
+  /** the marks, and the rest of the header: what is drawn inside a mark is the mark's, not an item of its own */
+  const withMarks = (marks, rest) => {
+    const inside = (o) => marks.some((k) => o.box[0] >= k.box[0] - 2 && o.box[1] >= k.box[1] - 2 && o.box[0] + o.box[2] <= k.box[0] + k.box[2] + 2 && o.box[1] + o.box[3] <= k.box[1] + k.box[3] + 2)
+    return [...marks, ...rest.filter((o) => !(/^(media|icon)$/.test(o.kind) && o.n === 1 && inside(o)))]
+  }
+  /** 1.4.3: the header's logo slot and menu button, as boxes: a wide wordmark is no icon and too low to be a picture */
+  const headMarks = (r) => {
+    const el = /** @type {Element} */ (headerEl), out = []
+    const at = (q) => [Math.round(q.left + SX), Math.round(q.top - r.top), Math.round(q.width), Math.round(q.height)]
+    const inkOf = (e) => { const c = rgba(cs(e).color); return c ? hexOf(c) : null }
+    const mark = [...(homeMark(el)?.querySelectorAll('svg, img') ?? [])].find((m) => { const q = shown(m); return q && q.width >= 12 && q.height >= 8 && q.height <= 160 })
+    if (mark) out.push({ kind: 'logo', tag: '', box: at(rect(mark)), n: 1, fill: null })
+    const b = W <= 800 ? menuButtonIn(el) : null
+    if (b) out.push({ kind: 'menu', tag: '', box: at(rect(b)), n: 1, fill: inkOf(b), radius: Math.min(999, px(cs(b).borderTopLeftRadius)) })
+    return out
+  }
+  if (menu) {
+    // the topmost layer under the middle of the screen, or under its upper part, that holds links and is no part of the page's flow
+    for (const y of [0.5, 0.3, 0.75]) for (const x of [0.5, 0.8, 0.2]) {
+      let best = null
+      for (let e = document.elementFromPoint(W * x, H * y); e && e !== body && e !== html; e = e.parentElement) {
+        const q = shown(e)
+        if (q && (outOfFlow(e) || e.matches('dialog, [role=dialog], [popover]') || (headerEl && headerEl.contains(e))) && q.width >= W * 0.4 && q.height >= H * 0.25 && linksIn(e).length + [...e.querySelectorAll('button')].filter((b) => shown(b)).length >= 3 && !e.querySelector('main, [role=main]') && !(headerEl && e !== headerEl && e.contains(headerEl) && e.scrollHeight > H * 1.5)) best = e
+      }
+      let clear = 1
+      for (let e = best; e && e !== html; e = e.parentElement) clear *= +cs(e).opacity
+      if (!best || clear < 0.95) continue // still fading in
+      // the panel as seen: what runs past the screen is not in the picture
+      const q = rect(best), top = Math.max(0, q.top), bottom = Math.min(H, q.bottom)
+      const r = { top, bottom, left: q.left, right: q.right, width: q.width, height: bottom - top }
+      const paint = [best, ...desc(best)].find((d) => ownFill(d) && rect(d).height >= r.height * 0.6 && rect(d).width >= r.width * 0.8) || best
+      return { box: [Math.round(q.left), Math.round(top), Math.round(q.width), Math.round(bottom - top)], surface: surfaceOf(paint), theme: lum(fromHex(surfaceOf(paint))) < 0.4 ? 'dark' : 'light', links: linksIn(best).length, outline: outlineOf([best], r).filter((o) => o.box[1] < r.height) }
+    }
+    return null
+  }
   const sections = []
   groups.forEach((els, i) => {
     const r = unionRect(els)
@@ -731,14 +791,22 @@
   // ---- header anatomy (R-08) ----
   let header = null
   if (headerEl) {
-    const r = rect(headerEl)
+    // 1.4.3: a header can be no taller than its strip while the bar with the logo and the menu hangs below it: the bar counts
+    const own = rect(headerEl)
+    // only when the header's own box lacks them: a closed mega menu hangs there too
+    const inOwn = (d) => { const q = d && shown(d); return !!q && q.bottom <= own.bottom + 4 }
+    const seen = (e) => { let o = 1; for (let k = e; k && k !== body; k = k.parentElement) o *= +cs(k).opacity; return o > 0.05 }
+    const whole = inOwn(homeMark(headerEl)) || linksIn(headerEl).filter(inOwn).length >= 3
+    const hung = whole ? [] : desc(headerEl).filter((d) => outOfFlow(d) && d.querySelector('a[href]') && barAt(d) && seen(d)).map(rect).filter((q) => q.bottom > own.bottom + 4 && q.top <= own.bottom + 40)
+    const below = hung.length ? Math.max(...hung.map((q) => q.bottom)) : own.bottom
+    const r = { top: own.top, left: own.left, right: own.right, width: own.width, bottom: below, height: below - own.top }
     const s = cs(headerEl)
     let announcement = null
     const rows = blockKids(headerEl)
     const prev = headerEl.previousElementSibling
     const prevR = prev && shown(prev)
     // the bar: a thin full-width first row above the nav row, or a thin full-width block just before the header
-    const bar = rows.length >= 2 && rows[0].r.height <= 56 && rows[0].r.width >= r.width * 0.9 && rows[1].r.top >= rows[0].r.bottom - 1 && !rows[0].k.matches('nav, [role=navigation]') && !rows[0].k.querySelector('nav, [role=navigation]') ? rows[0] : prevR && prevR.height <= 56 && prevR.width >= W * 0.9 && prevR.top + SY < 60 ? { k: prev, r: prevR } : null
+    const bar = rows.length >= 2 && rows[0].r.height <= 56 && rows[0].r.width >= r.width * 0.9 && rows[1].r.top >= rows[0].r.bottom - 1 && !rows[0].k.matches('nav, [role=navigation]') && !rows[0].k.querySelector('nav, [role=navigation]') ? rows[0] : prevR && prevR.height <= 56 && prevR.width >= W * 0.9 && prevR.top + SY < 60 ? { k: prev, r: prevR } : stripEl ? { k: stripEl, r: rect(stripEl) } : null
     if (bar) announcement = { height: Math.round(bar.r.height), surface: surfaceOf(bar.k), theme: lum(fromHex(surfaceOf(bar.k))) < 0.4 ? 'dark' : 'light', link: !!bar.k.querySelector('a[href]'), dismiss: !!bar.k.querySelector('button') }
     const navRoot = headerEl.querySelector('nav, [role=navigation]') || headerEl
     const ctas = [...headerEl.querySelectorAll('a[href], button')].filter((b) => shown(b) && BUTTONISH(b) && !!ownFill(b))
@@ -753,7 +821,7 @@
       navItems: items.length,
       cta: ctas.length ? ctaOf(ctas[ctas.length - 1], surfaceOf(headerEl)) : null,
       logo,
-      outline: outlineOf([headerEl], r),
+      outline: withMarks(headMarks(r), outlineOf([headerEl], r)).sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]),
       surface: surfaceOf(headerEl),
       transparent: !ownFill(headerEl) && !headerEl.querySelector(':scope > *') ? true : !ownFill(headerEl),
       theme: lum(fromHex(surfaceOf(headerEl))) < 0.4 ? 'dark' : 'light',
@@ -771,4 +839,4 @@
     }
   }
   return { page: { width: W, height: pageH, viewport: [W, H] }, header, sections, footer }
-})()
+})

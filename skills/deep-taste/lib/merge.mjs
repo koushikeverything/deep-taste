@@ -27,7 +27,7 @@ import { shellPlaces } from './shellplace.mjs'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATA_NOTE, clean, cssShow, kind, quote } from './digest-format.mjs'
-import { DRAWN } from './glyphs.mjs'
+import { DRAWN, iconLook } from './glyphs.mjs'
 import { isSiteRun, siteMarkdown, siteOf } from './site-digest.mjs'
 
 export { siteOf }
@@ -189,7 +189,7 @@ function recurringOf(snaps) {
     for (const i of list) {
       if (!i || typeof i !== 'object' || i.logo) continue
       const key = iconKey(i)
-      const r = rows.get(key) ?? { key, set: null, name: null, meaning: null, drawn: null, on: new Set(), count: 0, styles: new Map(), shape: new Map(), containers: new Map(), contexts: new Map(), vendorable: false, copy: null, copyVendorable: false }
+      const r = rows.get(key) ?? { key, set: null, name: null, meaning: null, drawn: null, look: null, on: new Set(), count: 0, styles: new Map(), shape: new Map(), containers: new Map(), contexts: new Map(), vendorable: false, copy: null, copyVendorable: false }
       r.count++
       r.on.add(s.dir)
       const style = clean(i.style, 80)
@@ -208,6 +208,7 @@ function recurringOf(snaps) {
       r.name ??= iconName(i.name) // check S-P2-2: [a-z0-9-]{1,60} or nothing
       r.meaning ??= typeof i.meaning === 'string' && MEANING.test(i.meaning) ? i.meaning : null // P5: lookup words only
       r.drawn ??= DRAWN.has(i.drawn) ? i.drawn : null // 1.4.2: the figure its shapes draw
+      r.look ??= iconLook(i.look) // 1.4.3: solid or in lines, how heavy, how much of its box
       r.vendorable ||= i.vendorable === true
       const svgs = Array.isArray(s.iconsJson.svgs) ? s.iconsJson.svgs : []
       if (Number.isInteger(i.svg) && i.svg >= 0 && i.svg < svgs.length && (!r.copy || (i.vendorable && !r.copyVendorable))) { r.copy = { snap: s.dir, svg: i.svg }; r.copyVendorable = i.vendorable === true }
@@ -222,7 +223,7 @@ function recurringOf(snaps) {
       const style = commonest(r.styles)
       const c = commonest(r.containers)
       const contexts = Object.fromEntries([...r.contexts].sort((a, b) => [...b[1].values()].reduce((x, y) => x + y, 0) - [...a[1].values()].reduce((x, y) => x + y, 0)).slice(0, 8).map(([k, m]) => [k, commonest(m)]))
-      return { key: r.key, set: r.set, name: r.name, meaning: r.meaning, drawn: r.drawn, screens: r.on.size, count: r.count, style, ...r.shape.get(style), contexts, container: c ? JSON.parse(c) : null, vendorable: r.vendorable, snap: r.copy?.snap ?? null, svg: r.copy?.svg ?? null }
+      return { key: r.key, set: r.set, name: r.name, meaning: r.meaning, drawn: r.drawn, ...(r.look ? { look: r.look } : {}), screens: r.on.size, count: r.count, style, ...r.shape.get(style), contexts, container: c ? JSON.parse(c) : null, vendorable: r.vendorable, snap: r.copy?.snap ?? null, svg: r.copy?.svg ?? null }
     })
 }
 
@@ -651,7 +652,7 @@ export async function merge(run) {
     shell.length ? `\n## Persistent shell (on half the light screens or more: each needs a piece, or a coverage.md line citing its place, such as \"sidebar row 3\", and saying why not)\n` + shell.map((r, i) => `- ${places[i]} · ${kind(r.kind)} ${quote(r.label, 60)} · box ${r.box[0]},${r.box[1]} ${r.box[2]}×${r.box[3]} · ${r.screens}/${r.N} screens`).join('\n') + '\n' : '',
     icons.styles.length ? '\n## Icons (size · paint · stroke · colour · context; coloured styles always listed)\n' + icons.styles.filter((r, n) => n < 16 || coloured(r.value)).slice(0, 40).map((r) => `- ${clean(r.value)}  ×${r.weight} · ${r.screens}/${N} screens`).join('\n') + `\nSets: ${Object.entries(icons.sets).map(([k, v]) => `${clean(k, 40)} ${v}`).join(', ')} (glyphs are copied only from an allow-listed open set: each snap's icons.json says vendorable)\n` : '',
     // check S-P2-2: keys are page words, JSON-quoted; DX R-01: the colour per context; DX P2: the logo's place
-    recurring.length ? '\n## Recurring icons (on 2 screens or more, or twice on one: each needs a glyph in the Icons piece; `node measure.mjs icons` fetches them)\n| key | size | paint | colour | by context | container | screens | source |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n' + recurring.map((r) => `| ${quote(r.key, 64).replace(/\|/g, '/')} | ${r.size ? r.size.join('×') : '?'} | ${r.paint ?? '?'}${r.stroke ? ' ' + r.stroke : ''} | ${r.color ?? '?'} | ${Object.entries(r.contexts ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') || '—'} | ${r.container ? `${r.container.fill ?? 'no fill'} r${r.container.radius} ${r.container.box?.[2]}×${r.container.box?.[3]}` : '—'} | ${r.screens}/${N} | ${r.vendorable ? 'open set (page markup)' : r.set === 'octicons' && r.name ? 'Octicons by name' : r.set && r.name || r.meaning ? 'stand-in by name' : 'size only (F-01)'} |`).join('\n') + '\n' : '',
+    recurring.length ? '\n## Recurring icons (on 2 screens or more, or twice on one: each needs a glyph in the Icons piece; `node measure.mjs icons` fetches them)\n| key | size | paint | colour | by context | container | screens | source |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n' + recurring.map((r) => `| ${quote(r.key, 64).replace(/\|/g, '/')} | ${r.size ? r.size.join('×') : '?'} | ${r.look ? (r.look.solid ? 'solid' : `lines${r.stroke ? ' ' + r.stroke : r.look.line && r.size ? ' ' + Math.round(r.look.line * Math.max(...r.size)) / 100 : ''}`) : `${r.paint ?? '?'}${r.stroke ? ' ' + r.stroke : ''}`} | ${r.color ?? '?'} | ${Object.entries(r.contexts ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') || '—'} | ${r.container ? `${r.container.fill ?? 'no fill'} r${r.container.radius} ${r.container.box?.[2]}×${r.container.box?.[3]}` : '—'} | ${r.screens}/${N} | ${r.vendorable ? 'open set (page markup)' : r.set === 'octicons' && r.name ? 'Octicons by name' : r.set && r.name || r.meaning ? 'stand-in by name' : 'size only (F-01)'} |`).join('\n') + '\n' : '',
     Object.keys(logo).length ? '\n## Logo slot\n' + Object.entries(logo).map(([t, l]) => `- Logo slot (${t}): ${l.kind} · box ${l.slot.box?.[0]},${l.slot.box?.[1]} ${l.slot.box?.[2]}×${l.slot.box?.[3]} · colour ${l.slot.color ?? 'none measured'} · ${logoPlace(l.slot.box, logoRegions(l.snap, t)) ?? 'place unknown'} · ${dirShow(l.snap)} (reference only: the canvas draws a neutral mark here, never the logo)`).join('\n') + '\n' : '',
     layoutsMarkdown(layouts),
     components.length ? '\n## Components (each kind seen on a key screen needs a piece, or a coverage.md line saying why not)\n' + components.map((c) => `- ${c.kind} · ${c.count} on ${c.screens}/${c.N} screens${c.kind === 'table' ? ' · header cells ' + (c.headAlign ?? '?') : ''}${c.kind === 'bar' ? ` · ${c.height}px tall · ${c.segments} segments` : ''}${c.kind === 'code' ? ' · fill ' + (c.fill ?? 'none') + ' · radius ' + (c.radius ?? '0') : ''} · ${c.snaps.slice(0, 8).map(dirShow).join(', ')}`).join('\n') + '\n' : '',

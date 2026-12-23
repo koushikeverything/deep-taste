@@ -12,7 +12,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, read
 import { join } from 'node:path'
 import { evaluate, markRendered, screenshot, sleep, timeout } from './chrome.mjs'
 import { DATA_NOTE, clean, cssShow, digestMarkdown, kind, quote } from './digest-format.mjs'
-import { DIGEST, REGIONS, SETTLE, consent, load, probe } from './page.mjs'
+import { DIGEST, REGIONS, SECTIONS, SETTLE, SETTLE_ONCE, consent, load, probe } from './page.mjs'
 import { DESKTOP, GO_PENDING, PHONE, challengeMessage, challengeWall, challengedRefusal, describe, hiddenWall, navigate, pageState, pageTargets, readSession, recordChallenge, saveSession, settle, siteNavRefusal, siteRun, siteWall, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
 import { WIDTHS, sweep, sweepSummary } from './sweep.mjs'
@@ -626,6 +626,69 @@ const hideConsent = async (c) => {
   if (c.s.site) await evaluate(c.send, consent(true)).catch(() => '')
 }
 
+/**
+ * 1.4.3: on a website run, a box over the whole page (a country choice, an offer) that comes back when the phone pass reloads the page
+ * hides what is measured: Escape once, which E presses without a code too, then, if it stays, hidden with CSS as a cookie banner is
+ * (the reload that ends the pass brings the page back as it was). Nothing in it is clicked. Returns a note, or ''.
+ * Only a plain box: a bot check (F-01) or a sign-in box (F-06) that opens late stops the snap, and a box that asks for anything (a form, a
+ * payment, an age) is left as it is.
+ * @param {Tab} c
+ */
+async function clearCover(c) {
+  if (!c.s.site) return ''
+  const look = async () => {
+    const st = await evaluate(c.send, probe('challengeState')).catch(() => null)
+    const kind = await evaluate(c.send, COVER(false)).catch(() => '')
+    if (st?.challenge || kind === 'challenge') {
+      const ch = st?.challenge ? st : { ...st, challenge: true, signals: ['a box over the page asks to prove you are human'] }
+      throw Object.assign(new Error(challengeMessage(ch, 'snap --widths', true)), { challenge: ch })
+    }
+    if (kind === 'wall') throw Object.assign(new Error('a sign-in box covers the page at 375. It was not closed or hidden. List this page as skipped (F-06)'), { wall: true })
+    return kind
+  }
+  const kind = await look()
+  if (kind === 'form') return 'a box that asks for something (a form, a sign-in, a payment, an age) covers the page at 375: it was left as it is, and what it covers may be missing. Look at widths/375.png.'
+  if (kind !== 'box') return ''
+  // Escape is no control's own shortcut here (as in E key)
+  const owned = (await evaluate(c.send, probe('controls', true))).list.some((/** @type {any} */ k) => k.verb && (k.keys || []).includes(canonKey('Escape')))
+  if (!owned) await pressKey(c, 'Escape')
+  for (let i = 0; !owned && i < 8; i++) { await sleep(150); if (!(await look())) return '' }
+  if ((await look()) !== 'box' || (await evaluate(c.send, COVER(true)).catch(() => '')) !== 'box') return ''
+  return 'a box covered the page at 375 and did not close on Escape: it was hidden with CSS while the phone was measured (nothing was clicked).'
+}
+/**
+ * 1.4.3: is a fixed layer with something to press over the whole screen, named as a dialog or not? Which: 'challenge' (a bot check), 'wall' (a password or a
+ * code), 'form' (a field to write in, a frame that can't be read, or words that ask to sign in, pay or give an age), 'box' (none of these), or ''. hide: a 'box', and only that, is hidden with CSS and the page's scroll freed
+ * @param {boolean} hide
+ */
+export const COVER = (hide) => `(() => {
+  let over = null
+  for (const [x, y] of [[0.5, 0.5], [0.06, 0.2], [0.94, 0.8]]) {
+    let hit = null
+    for (let e = document.elementFromPoint(innerWidth * x, innerHeight * y); e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      const r = e.getBoundingClientRect()
+      if (getComputedStyle(e).position === 'fixed' && r.width >= innerWidth * 0.95 && r.height >= innerHeight * 0.95) hit = e
+    }
+    if (!hit || (over && hit !== over)) return ''
+    over = hit
+  }
+  // a drawn scene behind the words is no box over them
+  if ([...over.querySelectorAll('canvas, video')].some((e) => { const r = e.getBoundingClientRect(); return r.width * r.height > innerWidth * innerHeight * 0.5 })) return ''
+  // a page that lives in a fixed frame of its own is no box over it: there must be more page outside the layer than words in it
+  // (a card in the layer can have a header and a footer of its own, but not the page's main part)
+  const said = (over.innerText || '').trim().length, all = (document.body.innerText || '').trim().length
+  if (over.querySelector('main, [role=main]') || !over.querySelector('button, a[href], input, select, [role=button]') || all - said < Math.max(200, said)) return ''
+  const text = (over.innerText || '').slice(0, 4000)
+  if (/captcha|\\b(?:are|re) (?:you )?(?:a )?(?:human|robot)|not a (?:robot|bot)|press (?:&|and) hold|unusual traffic|checking your browser|access (?:to this page )?(?:has been )?denied/i.test(text) || over.querySelector('[id*=captcha i], [class*=captcha i], iframe[src*=captcha i], iframe[src*="challenges." i]')) return 'challenge'
+  if (over.querySelector('input[type=password], input[autocomplete=one-time-code]')) return 'wall'
+  if (/\\b(?:sign|log) ?in to\\b|\\bsubscribe to (?:continue|read|keep)|\\b(?:years? (?:old|of age)|your age|date of birth|birth date|over (?:18|21))\\b/i.test(text) || over.querySelector('iframe, textarea, [contenteditable=true], input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=number], input[type=search], input[type=url], input[type=date]') || !text.trim()) return 'form'
+  if (${hide}) { over.style.setProperty('display', 'none', 'important'); for (const e of [document.documentElement, document.body]) if (/hidden|clip/.test(getComputedStyle(e).overflowY)) e.style.setProperty('overflow', 'visible', 'important') }
+  return 'box'
+})()`
+
+// 1.4.3: under 25 words and 2 pictures outside the header, the navigation and the footer
+const NEARLY_EMPTY = `(() => { const out = (e) => e.closest('header, nav, footer, [role=banner], [role=navigation], [role=contentinfo], dialog, [role=dialog]'); const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 24 && r.height > 24 }; let words = 0; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n && words < 25; n = w.nextNode()) { const p = n.parentElement; if (p && !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName) && !out(p) && p.getClientRects().length) words += (n.data.match(/[\\p{L}\\p{N}]+/gu) || []).length } return words < 25 && [...document.querySelectorAll('img, picture, video, canvas, iframe, svg')].filter((e) => !out(e) && seen(e)).length < 2 })()`
+
 // The open layers as controls() reports them, read without touching look's numbers
 const OPEN_LAYERS = `[...new Set([...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [role=menu], [role=listbox], [role=tooltip], [popover]:popover-open')].filter(${LAYER_SHOWN}).map((e) => e.getAttribute('role') || e.tagName.toLowerCase()))]`
 // U9 Figma #7, #8: the open layers that float over the page (absolute, fixed, a popover or a modal
@@ -793,7 +856,7 @@ export async function snap(run, name, o) {
     // A-09: a website's first screen is taken before the scroll: a header that hides on scroll, or a drawn scene that
     // stops painting, is missing after it
     const first = !still && c.s.site ? await c.send('Page.captureScreenshot', { format: 'png' }) : null
-    const height = still ? 0 : await evaluate(c.send, SETTLE)
+    const height = still ? 0 : await evaluate(c.send, c.s.site ? SETTLE : SETTLE_ONCE)
     if (!still && height > 940) {
       const slices = Math.min(8, Math.ceil(height / 900))
       for (let i = 0; i < slices; i++) {
@@ -832,7 +895,7 @@ export async function snap(run, name, o) {
       /** @type {any} */
       let sw
       try {
-        sw = await sweep(c.send, { events: c.events, dir, original: DESKTOP, userAgent: (on) => phoneAgent(c, on, userAgent), site: !!c.s.site })
+        sw = await sweep(c.send, { events: c.events, dir, original: DESKTOP, userAgent: (on) => phoneAgent(c, on, userAgent), site: !!c.s.site, ready: async () => { await hideConsent(c); return clearCover(c) }, ...(c.s.site && !still && !menuHeld(run) ? phoneMenu(c) : {}) })
       } catch (e) {
         // check round 1, W2: no half snap: the snap folder goes (sweep.json, widths/ and all) and snaps.jsonl
         // gets no line. A challenge on the phone reload is a stop (challenge.json), never a retry
@@ -841,6 +904,7 @@ export async function snap(run, name, o) {
           recordChallenge(run, String(err.challenge.url ?? ''))
           throw new WidthsFailed(`${err.message}\nThe widths pass failed (a bot challenge on the phone reload at 375); the snap folder was removed, nothing of this snap was kept.`)
         }
+        if (err?.wall) throw new WidthsFailed(`The widths pass stopped: ${err.message}. The snap folder was removed, nothing of this snap was kept.`)
         throw new WidthsFailed(`The widths pass failed (${clean(String(err?.message ?? err).split('\n')[0], 200)}); snap again, or snap without --widths. The snap folder was removed, nothing of this snap was kept.`)
       }
       writeFileSync(join(dir, 'sweep.json'), JSON.stringify(sw, null, 2))
@@ -868,7 +932,7 @@ export async function snap(run, name, o) {
         recordChallenge(run, String(ch.url ?? ''))
         throw new WidthsFailed(`${challengeMessage(ch, 'snap --phone', !!c.s.site)}\nThe phone pass stopped at its reload; the snap folder was removed, nothing of this snap was kept.`)
       }
-      const mh = await evaluate(c.send, SETTLE)
+      const mh = await evaluate(c.send, c.s.site ? SETTLE : SETTLE_ONCE)
       for (let i = 0; i < Math.min(2, Math.ceil(mh / 844)); i++) {
         const f = join(dir, `phone-${i + 1}.png`)
         await screenshot(c.send, f, { x: 0, y: i * 844, width: 390, height: Math.min(844, mh - i * 844) })
@@ -892,6 +956,9 @@ export async function snap(run, name, o) {
     const themeNote = themeRequested && !slug(name).split('-').includes(themeRequested) ? ' · ' + themeRequested : ''
     console.log(`${DATA_NOTE}\nSnap ${index} · ${clean(name, 100)}${still ? ' (still: as it is, no scroll or hover)' : ''}${themeNote}\n${clean(digest.url, CAP.url)}`)
     if (themeWarning) console.log(themeWarning)
+    if (c.s.site && !still && (await evaluate(c.send, NEARLY_EMPTY).catch(() => false))) console.log(`⚠ This page holds next to nothing besides its header and footer: it says little about the site. Snap another page of its type from pages.md, or a page the site links to, and say in coverage.md that this one is empty.`)
+    if (c.s.site && !st.open.length && (await evaluate(c.send, COVER(false)).catch(() => false))) console.log(`⚠ A box covers the whole page: the shots show it, not the page. If it is not what you meant to measure, close it (E key ${'R'} Escape) and snap again.`)
+    if (c.s.site && o.widths && !o.still && st.open.length) console.log(`⚠ A ${st.open.map((/** @type {string} */ x) => clean(x, 20)).join(', ')} was open: the page behind it was not scrolled, so parts that appear on scroll may be missing. If it is not what you meant to measure, close it (E key ${'R'} Escape) and snap again.`)
     if (busyNote) console.log(busyNote)
     const css = cssShow() // P3 (b): a family is free text, bare only when it is one identifier
     console.log(`type: ${(digest.type || []).slice(0, 3).map((r) => css.typeRow(clean(r.value, 120))).join(' | ')}\nink: ${top(digest.ink)}\nfills: ${top(digest.fill)}\nradii: ${top(digest.radius)}` + (digest.icons.styles.length ? `\nicons: ${top(digest.icons.styles, 3)}` : ''))
@@ -908,6 +975,61 @@ export async function snap(run, name, o) {
       throw e
     }
   })
+}
+
+/** 1.4.3: was the phone menu's button pressed in this run already (menu.json, written before the press)? Once is enough, opened or not. @param {string} run */
+const menuHeld = (run) => existsSync(join(run, 'menu.json')) || existsSync(join(run, 'snaps')) && readdirSync(join(run, 'snaps')).some((d) => existsSync(join(run, 'snaps', d, 'widths', '375-menu.png')))
+
+/**
+ * 1.4.3 (A-09): opens the header's menu at the phone width, held to what E click is held to: the control must be view-only
+ * (viewWhy: S17), no link to another page, hit where it is, and the page's own press is watched by the one-shot listener. It never takes an
+ * approval code: a menu button that would need one stays closed. Returns '' when pressed, else why not.
+ * @param {Tab} c
+ */
+async function openPhoneMenu(c) {
+  const find = async () => {
+    const head = (await evaluate(c.send, SECTIONS))?.header, b = head?.outline?.find((/** @type {any} */ o) => o.kind === 'menu')?.box
+    if (!b) return null
+    const box = [b[0], b[1] + head.box[1] - (await evaluate(c.send, 'scrollY')), b[2]]
+    const { list } = await evaluate(c.send, probe('controls', false))
+    return list.find((/** @type {any} */ k) => Math.abs(k.box[0] - box[0]) <= 2 && Math.abs(k.box[1] - box[1]) <= 2 && Math.abs(k.box[2] - box[2]) <= 2) ?? null
+  }
+  await clearCover(c)
+  let k = await find()
+  if (!k) {
+    // a header that hides on the way down comes back on the way up, and is read at the top
+    await evaluate(c.send, "scrollTo({ top: 500, behavior: 'instant' })")
+    await sleep(300)
+    for (let i = 0; i < 6; i++) { await evaluate(c.send, "scrollBy({ top: -90, behavior: 'instant' })"); await sleep(120) }
+    await sleep(500)
+    k = await find()
+  }
+  if (!k) return 'no menu button was found in the header'
+  if (k.secret || k.why) return `its button is not view-only (${k.why ? quote(k.why, 80) : 'a sign-in field'})`
+  if (k.href && !/^#/.test(k.href)) return 'its button is a link to another page'
+  const at = await evaluate(c.send, probe('refInfo', k.n)), was = await evaluate(c.send, 'location.href')
+  await press(c, k, at, false)
+  writeFileSync(join(c.run, 'menu.json'), JSON.stringify({ pressed: new Date().toISOString() }))
+  await mouseClick(c, at.x, at.y)
+  const g = await evaluate(c.send, probe('clickGuard')).catch(() => ({ blocked: 'the page went away' }))
+  if (g.blocked) return `the press was stopped (${quote(g.blocked, 80)})`
+  await settle(c, 3000)
+  await sleep(500) // the panel's own movement
+  const plain = (/** @type {string} */ u) => u.split('#')[0]
+  return plain(await evaluate(c.send, 'location.href')) === plain(was) ? '' : 'its button left the page'
+}
+
+/**
+ * openPhoneMenu for the sweep. done: called when the menu is read; a page the press tried to open was blocked by the navigation guard, which is a
+ * note of this optional press and no failure of the snap: says so and takes it off the command's list.
+ * @param {Tab} c
+ */
+const phoneMenu = (c) => {
+  let from = 0
+  return {
+    openMenu: () => { from = c.nav?.blocked.length ?? 0; return openPhoneMenu(c) },
+    menuDone: () => (c.nav?.blocked.splice(from).length ? 'its button tried to open another page, which was blocked' : ''),
+  }
 }
 
 /** check round 1, W2: the widths (or phone) pass of a snap failed: snap removes its folder. */

@@ -4,7 +4,7 @@ description: 'Capture a product''s or website''s look and feel as a canvas of it
 compatibility: 'Node 18+ (Node 22+ for app and website walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.4.2"
+  version: "1.4.3"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
@@ -129,18 +129,23 @@ A website run is the walk on public pages, with no sign-in. Read
    `E merge R` and write the canvas from them. List each stopped page in `coverage.md` as
    `page-type <type> · skipped: bot challenge`.
 2. `E pages R` picks one or two pages per page type (16 at most) from the sitemap, or from the nav
-   and footer links: `R/pages.md`.
+   and footer links: `R/pages.md`. It reads each pick first: one with next to nothing on it is left out
+   (the file says which), and a page with an FAQ or a sign-up form is preferred.
 3. Each page: `E go R <url>`, then `E snap R <name> --widths`: the page at 375, 768, 1024, 1280,
    1440 and 1920, with its sections, breakpoints and fluid type. Section types are suggestions:
    confirm each on the `widths/` shots. A type that is wrong: draw the piece under the right type
    and add `section <digest type> · drawn as <type>: <why>` to `coverage.md`; `check` then holds
-   that piece to the digest type's widths. Open a mega menu, the 375 menu or a FAQ item with
-   `E click` and snap again.
+   that piece to the digest type's widths. The header and its open menu at 375 are captured for you
+   (`widths/375-menu.png`), or the snap says why not. A box over the page (a country picker): `E key R
+   Escape`, or click its close, then snap; one that stays is hidden with CSS unless it asks
+   for something, and the snap says which. Open a
+   mega menu or a FAQ item with `E click` and snap again.
 4. `E merge R` adds the **Website** part to `R/app-digest.md`: page types, sections by type, the
    breakpoint table, fluid type, hero, header and footer, surfaces, imagery, components, the cookie
    banner and voice. Then `E close R`.
 5. **Icons.** When the merge lists Recurring icons, run `M icons taste/<slug> --run R` and draw an
-   `Icons · …` piece, as in 1W step 6 (`check` warns when one is missing). With none, add
+   `Icons · …` piece, as in 1W step 6 (`check` warns when one is missing). Draw each as it says: solid or
+   in lines, how much of its box it fills, and the box behind it. With none, add
    `icons · none recurring` to `coverage.md`.
 6. `M blueprint taste/<slug> --run R` writes `blueprint.md`: every section's space above, height, columns,
    texts, buttons and cards as measured, at 1440 and 375. Draw from it and mark what you draw with
@@ -355,7 +360,8 @@ First `M fonts taste/<slug> --run R`: for each font the canvas uses, it checks t
 and, when it is open (OFL, Apache, MIT), downloads the file into `fonts/` with its licence and a
 local `@font-face`, the italic too when the canvas sets one. A proprietary font is never copied: it
 names an open substitute for `Swaps:`. With `--run R` it takes the file with optical sizes when the site
-draws them, picks the substitute by its measured letters, and skips a family that never rendered.
+draws them, picks the substitute by its measured letters, names the weight whose strokes match, and skips a
+family that never rendered. Choosing another face yourself? Keep its strokes as heavy: it warns past 12%.
 
 Then `M check taste/<slug>/index.html <tmp> --run R` (whole product; one screen: leave out
 `--run`). It fails on placeholders; rule and piece counts; rules

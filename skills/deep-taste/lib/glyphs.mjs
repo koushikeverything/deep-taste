@@ -218,6 +218,20 @@ export const lookupWords = (s) => [...new Set(String(s ?? '').toLowerCase().spli
 
 /** 1.4.2: the figures page/icons.js reads off an icon's shapes, each the Lucide name of the same figure. */
 export const DRAWN = new Set(['chevron-right', 'chevron-left', 'chevron-down', 'chevron-up', 'arrow-right', 'arrow-left', 'arrow-down', 'arrow-up', 'arrow-up-right', 'arrow-down-right', 'x', 'plus', 'minus', 'check', 'menu'])
+/**
+ * 1.4.3: page/icons.js's look, held to its shape: numbers in range, words from the closed list; else null.
+ * @param {any} l @returns {{ solid: boolean, line: number | null, fill: number, even: boolean, top: 'point' | 'dip' | 'flat' | null } | null}
+ */
+export const iconLook = (l) => {
+  if (!l || typeof l !== 'object' || typeof l.solid !== 'boolean' || !Number.isFinite(l.fill) || l.fill < 1 || l.fill > 100) return null
+  return { solid: l.solid, line: Number.isFinite(l.line) && l.line > 0 && l.line <= 30 ? l.line : null, fill: Math.round(l.fill), even: l.even === true, top: ['point', 'dip', 'flat'].includes(l.top) ? l.top : null }
+}
+// 1.4.3 (A-09): one word, two pictures: the drawing's own symmetry and top say which
+const SAID_BY_TOP = /** @type {Record<string, string>} */ ({ point: 'star', dip: 'heart', flat: 'bookmark' })
+const LIKED = new Set('favorite favorites favourite favourites wishlist wish like liked likes save saved'.split(' '))
+const LOGIN = new Set('login signin account profile'.split(' '))
+// Lucide figures that are still themselves when filled
+const FILLS = new Set(['star', 'heart', 'bookmark', 'user', 'play', 'pause', 'circle', 'square', 'bell'])
 // 1.4.2 (A-09): a company's mark has no stand-in: a near word ("tube" for YouTube) or a fruit would be wrong
 const BRANDS = new Set('youtube tiktok facebook instagram twitter linkedin pinterest snapchat whatsapp telegram discord reddit bluesky mastodon tumblr vimeo twitch dribbble behance github gitlab bitbucket figma spotify soundcloud google microsoft amazon android paypal mastercard amex klarna wechat weibo'.split(' '))
 // names that are words too: a mark only when nothing else is said ("Medium", "Follow us on Medium"), not "medium priority"
@@ -242,14 +256,21 @@ const forms = (w) => [w, ...(/ies$/.test(w) ? [w.slice(0, -3) + 'y'] : /[^s]s$/.
  * when that is a name; else a single word that is a name, the last word first; else the name whose
  * tags (and name parts) share the most words, ties to the earlier tags (a tag listed first is what the
  * icon shows), then to the shorter name, then by name. Null when nothing shares a word.
- * @param {string[]} words @param {Record<string, unknown>} tags tags.json
+ * 1.4.3: look, when known, settles the words that are drawn two ways: a mirrored "log in" is a person, a mirrored
+ * cart a bag, and a favourite goes by its top.
+ * @param {string[]} words @param {Record<string, unknown>} tags tags.json @param {ReturnType<typeof iconLook>} [look]
  */
-export function matchLucide(words, tags) {
+export function matchLucide(words, tags, look = null) {
   let w = words.filter((x) => /^[a-z]{2,20}$/.test(x))
   if (w.some((x) => !FILLER.has(x))) w = w.filter((x) => !FILLER.has(x))
   if (!w.length || !tags || typeof tags !== 'object') return null
   if (isBrand(words)) return null
   const has = (n) => Object.hasOwn(tags, n) && /^[a-z0-9-]{1,60}$/.test(n)
+  if (look?.even) {
+    const joined = w.map((x, i) => x + (w[i + 1] ?? ''))
+    const pick = look.top && w.some((x) => LIKED.has(x)) ? SAID_BY_TOP[look.top] : [...w, ...joined].some((x) => LOGIN.has(x)) ? 'user' : w.includes('cart') ? 'shopping-bag' : null
+    if (pick && has(pick)) return pick
+  }
   for (const last of forms(w[w.length - 1])) if (has([...w.slice(0, -1), last].join('-'))) return [...w.slice(0, -1), last].join('-')
   for (const [word, names] of DOES) if (w.includes(word)) for (const n of names) if (has(n)) return n
   if (w.includes('save') && w.length > 1) { const n = w.some((x) => KEPT.has(x)) ? 'bookmark' : 'save'; if (has(n)) return n }
@@ -341,6 +362,18 @@ export function canvasFolder(taste) {
   const real = realpathSync(at), home = realpathSync(cwd)
   if (!real.startsWith(home + sep)) throw new Error(`${taste} leads outside the working folder; refusing to write there.`)
   return true
+}
+
+/**
+ * 1.4.3: a Lucide stand-in (24 units, lines of 2) drawn as the site draws: its line weight, within what the shapes bear, and filled when
+ * the site's is solid and the figure still reads filled.
+ * @param {string | null} svg from cleanSvg @param {string} name @param {ReturnType<typeof iconLook>} look
+ */
+export function drawnLike(svg, name, look) {
+  if (!svg || !look) return svg
+  if (look.solid) return FILLS.has(name) ? svg.replace(/^(<svg\b[^>]*?) fill="none"/, '$1 fill="currentColor"') : svg
+  const w = look.line ? Math.round(Math.min(3, Math.max(1, look.line * 0.24)) * 4) / 4 : 2
+  return svg.replace(/^(<svg\b[^>]*?) stroke-width="[\d.]+"/, `$1 stroke-width="${w}"`)
 }
 
 /** P3: a key as a file name: [a-z0-9-], 60 at most. @param {string} key */
@@ -441,12 +474,13 @@ export async function glyphs(target, opts = {}) {
     }
     // 3. a Lucide stand-in by meaning words (or the name's words)
     const words = lookupWords(typeof r.meaning === 'string' && r.meaning ? r.meaning : name ? name.replace(/[-_]/g, ' ') : '')
+    const look = iconLook(r.look)
     const drawn = DRAWN.has(r.drawn) ? String(r.drawn) : null // 1.4.2: the figure itself, before any word about it
     if (!got.svg && (drawn || words.length) && !offline) {
       const tags = await lucide()
-      const pick = tags ? (drawn && Object.hasOwn(tags, drawn) ? drawn : matchLucide(words, tags)) : null
+      const pick = tags ? (drawn && Object.hasOwn(tags, drawn) ? drawn : matchLucide(words, tags, look)) : null
       const buf = pick ? await fetchPkg('lucide', `icons/${pick}.svg`, `lucide-${VERSIONS.lucide}-${pick}.svg`) : null
-      const svg = buf ? cleanSvg(buf.toString('utf8'), { current: true, width: size[0], height: size[1] }) : null
+      const svg = pick && buf ? drawnLike(cleanSvg(buf.toString('utf8'), { current: true, width: size[0], height: size[1] }), pick, look) : null
       if (pick && svg) got = { svg, source: 'lucide', licence: 'ISC', standInFor: set === 'lucide' && name === pick ? null : set && name ? `${set}:${name}` : drawn ? `a drawn ${drawn}` : words.join(' '), glyph: pick }
     }
     // what it would have been with the sets reachable (F-02 counts these when offline)
@@ -472,7 +506,7 @@ export async function glyphs(target, opts = {}) {
     let file = null
     if (got.svg) { writeInside(dir, `${slug}.svg`, got.svg); file = `icons/${slug}.svg` }
     const container = r.container && typeof r.container === 'object' ? { fill: typeof r.container.fill === 'string' && HEXC.test(r.container.fill) ? r.container.fill : null, radius: Number.isFinite(+r.container.radius) ? +r.container.radius : 0, box: Array.isArray(r.container.box) ? r.container.box.slice(0, 4).map((v) => (Number.isFinite(+v) ? +v : 0)) : null } : null
-    const contexts = contextsOf(r.contexts)
+    const contexts = contextsOf(r.contexts), look = iconLook(r.look)
     const row = {
       key: key.toLowerCase().replace(/[^a-z0-9:. -]+/g, '-').slice(0, 64),
       file, source: got.source,
@@ -481,11 +515,12 @@ export async function glyphs(target, opts = {}) {
       style: typeof r.style === 'string' ? r.style.slice(0, 80) : null, size, paint: typeof r.paint === 'string' && /^(fill|stroke|fill\+stroke)$/.test(r.paint) ? r.paint : null,
       color: typeof r.color === 'string' && HEXC.test(r.color) ? r.color : null, stroke: Number.isFinite(+r.stroke) && r.stroke !== null ? +r.stroke : null,
       ...(Object.keys(contexts).length ? { contexts } : {}),
+      ...(look ? { look } : {}),
       container, screens: Number.isFinite(+r.screens) ? +r.screens : 0,
     }
     rows.push(row)
     const byContext = Object.keys(contexts).length ? ` · by context ${Object.entries(contexts).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''
-    lines.push(`${quote(row.key, 64)}: ${file ? `${file} (${got.source === 'page' ? 'the page\'s own markup' : got.source === 'octicons' ? `Octicons ${got.glyph}` : `Lucide ${got.glyph}, stand-in for ${quote(got.standInFor, 80)}`}; ${got.licence})` : 'none: draw a box of the measured size and paint (F-01: size only)'}${byContext}`)
+    lines.push(`${quote(row.key, 64)}: ${file ? `${file} (${got.source === 'page' ? 'the page\'s own markup' : got.source === 'octicons' ? `Octicons ${got.glyph}` : `Lucide ${got.glyph}, stand-in for ${quote(got.standInFor, 80)}`}; ${got.licence})` : look ? `none: draw a neutral ${look.solid ? 'solid mark' : `mark in lines of ${Math.round((look.line ?? 8) * Math.max(...size)) / 100}px`}, ${look.fill}% of its ${size.join('×')} box long (F-01: size only)` : 'none: draw a box of the measured size and paint (F-01: size only)'}${file && got.source === 'lucide' && look?.solid && !FILLS.has(String(got.glyph)) ? ' · the site draws it solid' : ''}${container ? ` · in a ${container.box ? `${container.box[2]}×${container.box[3]} ` : ''}box, ${container.fill ? `filled ${container.fill}` : 'no fill'}, ${container.box && container.radius * 2 >= Math.min(container.box[2], container.box[3]) ? 'fully round' : `radius ${container.radius}`}` : ''}${byContext}`)
   }
 
   // R-02: the logo, a reference beside the canvas: never drawn into a piece

@@ -99,29 +99,66 @@ export function substitute(family, rest) {
   return { name: /mono/.test(generic) ? 'JetBrains Mono' : /^(ui-)?serif$/.test(generic) ? 'Source Serif 4' : 'Inter', guessed: true }
 }
 
+/** a table family's shape at a CSS weight, between its 400 and 700 (or its one weight) @param {any} at @param {number} weight */
+const shapeAt = (at, weight) => {
+  const r = at[400], b = at[700], part = b ? Math.min(1.4, Math.max(-0.6, (weight - 400) / 300)) : 0
+  const f = /** @type {any} */ ({ mono: r.mono })
+  for (const k of ['lower', 'upper', 'digits', 'x', 'cap', 'stem', 'thin', 'serif']) f[k] = r[k] + (b ? (b[k] - r[k]) * part : 0)
+  return f
+}
+/** strokes this much apart (%) read as another weight */
+const HEAVY = 12
+const apart = (/** @type {number} */ a, /** @type {number} */ b) => Math.round((a / b - 1) * 100)
+
 /**
  * 1.4.2 (A-09): the open family whose letters are built most like a measured face (page/faces.js), out of
  * facetable.json: mono with mono, serif with serif, then letter widths, x-height, stroke weight and contrast.
- * wider: how much its lowercase runs wider (or, negative, narrower) than the measured face, in %.
+ * 1.4.3: a face can draw far heavier or lighter than its CSS weight says: each family is tried at the weight whose strokes
+ * match, given back as weight. A face without small letters (they are its capitals) is compared by its capitals alone.
+ * wider: how much its lowercase (its capitals, for such a face) runs wider (or, negative, narrower), in %; stroke: how much heavier its strokes are, in %.
  * @param {any} m the measured shape @param {number} weight @param {Record<string, any>} [table]
- * @returns {{ name: string, wider: number } | null}
+ * @returns {{ name: string, wider: number, weight: number, stroke: number, capitals: boolean, next: string[] } | null}
  */
 export function closestFace(m, weight, table = faceTable()) {
-  const KEYS = /** @type {const} */ ({ lower: 3, upper: 2, digits: 1, x: 2, stem: 1 })
-  if (!m || !Object.keys(KEYS).every((k) => Number.isFinite(m[k]) && m[k] > 0)) return null
+  if (!m || !['lower', 'upper', 'digits', 'x', 'stem'].every((k) => Number.isFinite(m[k]) && m[k] > 0)) return null
+  const capitals = !m.mono && m.cap > 0 && Math.abs(m.lower / m.upper - 1) < 0.02 && m.x / m.cap > 0.96
+  const KEYS = /** @type {Record<string, number>} */ (capitals ? { upper: 4, digits: 1, cap: 2, stem: 2 } : { lower: 3, upper: 2, digits: 1, x: 2, stem: 2 })
   const contrast = (/** @type {any} */ f) => (f.stem ? Math.min(1.2, f.thin / f.stem) : 1)
-  let best = null, least = Infinity
+  const rows = []
   for (const [name, at] of Object.entries(table)) {
-    const r = at[400], b = at[700]
-    const part = b ? Math.min(1.4, Math.max(-0.6, (weight - 400) / 300)) : 0
-    const f = /** @type {any} */ ({ mono: r.mono })
-    for (const k of ['lower', 'upper', 'digits', 'x', 'stem', 'thin', 'serif']) f[k] = r[k] + (b ? (b[k] - r[k]) * part : 0)
+    // its own weight, unless the strokes are then clearly off: the weight, in hundreds, that brings them nearest
+    let set = weight, f = shapeAt(at, weight)
+    if (at[700] && Math.abs(apart(f.stem, m.stem)) > HEAVY) {
+      for (let w = 300; w <= 800; w += 100) { const g = shapeAt(at, w); if (Math.abs(g.stem - m.stem) < Math.abs(f.stem - m.stem)) { f = g; set = w } }
+    }
     if (f.mono !== !!m.mono || (!f.mono && f.serif > 130 !== m.serif > 130)) continue
     let far = Math.abs(contrast(f) - contrast(m)) * 0.6
     for (const [k, w] of Object.entries(KEYS)) far += (Math.abs(f[k] - m[k]) / m[k]) * w
-    if (far < least) { least = far; best = { name, wider: Math.round((f.lower / m.lower - 1) * 100) } }
+    rows.push({ far, name, wider: capitals ? apart(f.upper, m.upper) : apart(f.lower, m.lower), weight: set, stroke: apart(f.stem, m.stem) })
   }
-  return best
+  rows.sort((a, b) => a.far - b.far)
+  if (!rows.length) return null
+  const { far: _, ...best } = rows[0]
+  return { ...best, capitals, next: rows.slice(1, 3).map((r) => r.name) }
+}
+
+/**
+ * 1.4.3: the stand-in a canvas already names for a family, when its strokes are clearly off the measured face's: what to say, else ''.
+ * @param {string} html @param {string} family @param {{ m: any, weight: number }} face @param {{ name: string, weight: number }} near @param {Record<string, any>} [table]
+ */
+export function swapTooHeavy(html, family, face, near, table = faceTable()) {
+  const fold = (/** @type {string} */ s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const text = fold(([...html.matchAll(/<!--([\s\S]*?)-->/g)].map((m) => m[1]).find((t) => /Rules:/.test(t)) ?? '').split(/^[ \t]*Swaps:/m)[1] ?? '')
+  const from = text.indexOf(fold(family))
+  if (from < 0) return ''
+  const to = /^[^→;\n]{0,40}→\s*["']?([^:;,("'\n]{2,40})/.exec(text.slice(from + family.length))?.[1].trim() ?? ''
+  const name = Object.keys(table).filter((n) => to.startsWith(n.toLowerCase())).sort((a, b) => b.length - a.length)[0]
+  if (!name || name === near.name) return ''
+  // the weight the entry itself sets, when it says one
+  const at = +(/^[^;\n]*?\bweight (\d{3})\b/.exec(text.slice(from))?.[1] ?? face.weight)
+  const off = apart(shapeAt(table[name], at).stem, face.m.stem)
+  if (Math.abs(off) <= HEAVY) return ''
+  return `⚠ Swaps sets ${name} for ${family}: at weight ${at} its strokes are ${Math.abs(off)}% ${off > 0 ? 'heavier' : 'lighter'} than the site's, so all its text looks ${off > 0 ? 'bolder' : 'thinner'}. Use ${near.name}${near.weight !== face.weight ? ` at weight ${near.weight}` : ''}, or set ${name} at a ${off > 0 ? 'lighter' : 'heavier'} weight and say so in Swaps ("set at weight 300").`
 }
 const faceTable = () => JSON.parse(readFileSync(new URL('./facetable.json', import.meta.url), 'utf8'))
 
@@ -400,9 +437,12 @@ export async function fonts(target, opts = {}) {
       const near = face ? closestFace(face.m, face.weight) : null
       const sub = near ? { name: near.name, guessed: false } : substitute(used[0], rest)
       const why = found ? `licence ${String(found.meta.license ?? 'unknown').slice(0, 40)} is not OFL, Apache or MIT` : 'not on Fontsource: proprietary or unknown'
-      const entry = `${used[0]} → ${sub.name}: ${used[0]} is not open-licensed, so it is not shipped`
+      const reset = near && near.weight !== face.weight ? ` set at weight ${near.weight} where the site says ${face.weight}` : ''
+      const entry = `${used[0]} → ${sub.name}: ${used[0]} is not open-licensed, so it is not shipped${reset ? `,${reset}` : ''}`
       swaps.push({ family: used[0], entry })
-      lines.push(`${label}: ${why}; not downloaded. Open substitute: ${sub.name}${near ? ` (closest by its measured letters${Math.abs(near.wider) >= 2 ? `; they run ${Math.abs(near.wider)}% ${near.wider > 0 ? 'wider' : 'narrower'}` : ''})` : sub.guessed ? ' (by its generic family)' : ''}.`)
+      const heavy = near ? swapTooHeavy(html, used[0], face, near) : ''
+      if (heavy) lines.push(heavy)
+      lines.push(`${label}: ${why}; not downloaded. Open substitute: ${sub.name}${near ? ` (closest by its measured letters${Math.abs(near.wider) >= 2 ? `; they run ${Math.abs(near.wider)}% ${near.wider > 0 ? 'wider' : 'narrower'}` : ''}${Math.abs(near.stroke) >= 3 ? `; strokes ${Math.abs(near.stroke)}% ${near.stroke > 0 ? 'heavier' : 'lighter'}` : ''}${near.next.length ? `; next: ${near.next.join(', ')}` : ''})${reset ? `; the face draws ${near.weight > face.weight ? 'heavier' : 'lighter'} than its weight says:${reset}` : ''}${near.capitals ? '; it has capitals only: set text-transform: uppercase' : ''}` : sub.guessed ? ' (by its generic family)' : ''}.`)
       continue
     }
     dir ??= fontsDir(taste)
