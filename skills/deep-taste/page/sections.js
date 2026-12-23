@@ -179,17 +179,37 @@
     if (px(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none') return false
     return px(s.paddingTop) + px(s.paddingBottom) < 16 || r.height > H * 2.5
   }
-  const blockKids = (el) => [...el.children].map((k) => ({ k, r: shown(k) })).filter(({ k, r }) => r && r.height >= 24 && !(outOfFlow(k) && k !== headerEl))
+  // 1.4.4: a display: contents wrapper has no box of its own: what it holds stands in its place
+  const kidsOf = (el, n = 0) => [...el.children].flatMap((k) => (n < 6 && !SKIP.test(k.tagName) && cs(k).display === 'contents' ? kidsOf(k, n + 1) : [k]))
+  const blockKids = (el) => kidsOf(el).map((k) => ({ k, r: shown(k) })).filter(({ k, r }) => r && r.height >= 24 && !(outOfFlow(k) && k !== headerEl))
   const headingIn = (el) => el.matches('h1, h2, h3, h4, h5, h6, [role=heading]') || !!el.querySelector('h1, h2, h3, h4, h5, h6, [role=heading]')
+  /** 1.4.4: one of a row: a box of its kind beside it (a slide, a card), up to the section el; its fill and width are not the band's */
+  const inRow = (d, el) => {
+    for (let k = d; k && k !== el; k = k.parentElement) {
+      const q = rect(k)
+      if ([...(k.parentElement?.children ?? [])].some((x) => { if (x === k || x.tagName !== k.tagName) return false; const z = shown(x); return !!z && Math.abs(z.top - q.top) < 24 && Math.abs(z.width - q.width) <= q.width * 0.25 && (z.left >= q.right - 2 || z.right <= q.left + 2) })) return true
+    }
+    return false
+  }
+  // 1.4.4: words or a button laid over the box (a hero's text on its picture): opened, only the picture would be left
+  const laidOver = (el, r, kids) => r.height <= H * 1.6 && [...el.children].some((k) => {
+    const q = k !== headerEl && outOfFlow(k) && cs(k).position === 'absolute' && shown(k)
+    if (!q || q.bottom <= r.top || q.top >= r.bottom || q.right <= r.left || q.left >= r.right) return false
+    if (!(k.textContent || '').trim() && !k.matches('button, a[href]') && !k.querySelector('button, a[href]')) return false
+    return (q.width >= r.width * 0.5 && q.height >= r.height * 0.5) || (kids.length === 1 && (MEDIA.test(kids[0].k.tagName) || !!kids[0].k.querySelector('img, video, picture, canvas')))
+  })
   const shouldOpen = (el, r) => {
     if (el.matches('main, [role=main]')) return true
     const kids = blockKids(el)
+    if (laidOver(el, r, kids)) return false
     // a text flow (an article body) is one section: most of its children are prose elements
     const prose = kids.filter(({ k }) => /^(p|h[1-6]|ul|ol|dl|pre|blockquote|figure|table|hr)$/i.test(k.tagName)).length
     if (kids.length >= 3 && prose >= kids.length * 0.5 && !el.querySelector(':scope > section')) return false
-    if (kids.length === 1) return isWrapper(el, r) && kids[0].r.height >= r.height * 0.85
+    if (kids.length === 1) return isWrapper(el, r) && !MEDIA.test(kids[0].k.tagName) && kids[0].r.height >= r.height * 0.85
     const bands = kids.filter(({ r: q }) => q.width >= r.width * 0.9)
     if (bands.length < 2) return false
+    // 1.4.4: slides, side by side or on top of one another, are one section
+    if (bands.every(({ r: q }) => Math.abs(q.top - bands[0].r.top) < Math.min(q.height, bands[0].r.height) * 0.5)) return false
     // theme changes inside: two bands that paint different colours
     const fills = new Set(bands.filter(({ k, r: q }) => q.height >= 120 && ownFill(k)).map(({ k }) => surfaceOf(k)))
     if (fills.size >= 2) return true
@@ -199,7 +219,9 @@
         const a = bands[i - 1], b = bands[i]
         if (b.r.top - a.r.bottom >= 96 && a.r.height >= 120 && b.r.height >= 120 && headingIn(a.k) && headingIn(b.k)) return true
       }
-      return false
+      // 1.4.4: a painted box over many screens that holds unlike tall bands is the page's ground, not a section
+      const tall = bands.filter(({ r: q }) => q.height >= 300).map(({ r: q }) => q.height)
+      return r.height > H * 2.5 && tall.length >= 2 && Math.max(...tall) > Math.min(...tall) * 1.25
     }
     return bands.filter(({ k, r: q }) => q.height >= 120 || ownFill(k) || /^(section|article|aside|header|footer)$/i.test(k.tagName)).length >= 2
   }
@@ -236,6 +258,8 @@
     return { top: t, left: l, bottom: b, right: rr, width: rr - l, height: b - t }
   }
   const paintOf = (els) => surfaceOf(els[0])
+  // 1.4.4: as seen, top to bottom: a phone layout can put the last block first
+  groups.sort((a, b) => { const p = unionRect(a), q = unionRect(b); return Math.abs(p.top - q.top) < 4 ? 0 : p.top - q.top })
   // merge: intro + next block; a short trailing block (a "see all" row) into the one before
   for (let i = 0; i < groups.length - 1; i++) {
     const a = groups[i], b = groups[i + 1]
@@ -291,7 +315,11 @@
     for (const d of desc(el).slice(0, 400)) {
       const q = rect(d)
       if (q.width < r.width * 0.9 || q.height < r.height * 0.8) continue
-      if (!(outOfFlow(d) || /^(img|video|canvas|picture)$/i.test(d.tagName))) continue
+      if (!(outOfFlow(d) || /^(img|video|canvas|picture)$/i.test(d.tagName))) {
+        // 1.4.4: a block in the flow that covers the band and paints a gradient is its ground (an offers strip)
+        if (/gradient/.test(cs(d).backgroundImage)) layers.push({ where: 'child', image: cs(d).backgroundImage, size: cs(d).backgroundSize })
+        continue
+      }
       if (/^(img|picture|video|canvas|svg)$/i.test(d.tagName)) { cover = d.tagName.toLowerCase(); break }
       layers.push(...sideBg(d).map((x) => ({ ...x, where: 'child' })))
       const ref = (String(cs(d).filter).match(/url\(["']?[^#)]*#([^"')]+)/) || [])[1]
@@ -308,7 +336,14 @@
     const pattern = noise ? 'noise' : (repeating || small) ? (radial && !linear ? 'dots' : 'grid') : null
     const gradient = radial >= 2 ? 'mesh' : radial ? 'radial' : conic ? 'conic' : linear ? 'linear' : null
     const fill = ownFill(el)
+    // 1.4.4: a plain linear gradient, whole: its angle and its colours, so nobody reads them off a picture
+    const plain = !pattern && linear === 1 && !radial && !conic && !urls && !cover ? /(?<!-)linear-gradient\(((?:[^()]|\([^()]*\))*)\)/.exec(all) : null
+    const parts = plain ? plain[1].split(/,(?![^(]*\))/).map((x) => x.trim()) : []
+    const angle = !parts.length ? null : /^-?[\d.]+deg$/.test(parts[0]) ? Math.round(parseFloat(parts[0])) : ({ 'to right': 90, 'to left': 270, 'to top': 0, 'to bottom': 180 })[parts[0]] ?? (/^(?:rgb|color|okl|lab|lch)/.test(parts[0]) ? 180 : null)
+    const stops = parts.map((x) => { const m = /^([a-z]+\([^)]*\))(?:\s+(-?[\d.]+)%)?$/.exec(x), c = m && rgba(m[1]); return c && c[3] > 0.95 ? [hexOf(c), m[2] === undefined ? null : Math.round(+m[2])] : null }).filter(Boolean)
+    const line = angle !== null && stops.length >= 2 && stops.length <= 5 && stops.length >= parts.length - 1 ? { angle, stops } : null
     return {
+      ...(line ? { line } : {}),
       color: fill ? hexOf(fill) : null,
       gradient: pattern && pattern !== 'noise' && !(radial >= 2) ? null : gradient,
       image: urls > 0 && !noise ? true : cover === 'img' || cover === 'picture' ? true : false,
@@ -330,7 +365,7 @@
     if (ownFill(el) || cs(el).backgroundImage !== 'none') return { el, r }
     for (const d of desc(el).slice(0, 300)) {
       const q = rect(d)
-      if (q.height >= r.height * 0.6 && q.width >= r.width * 0.5 && ownFill(d) && surfaceOf(d) !== surfaceOf(el)) return { el: d, r: q }
+      if (q.height >= r.height * 0.6 && q.width >= r.width * 0.5 && ownFill(d) && surfaceOf(d) !== surfaceOf(el) && !inRow(d, el)) return { el: d, r: q }
     }
     return null
   }
@@ -342,6 +377,7 @@
       const l = q.left - r.left, rm = r.right - q.right
       if (Math.abs(l - rm) > 2) continue
       if (d !== el && q.width >= r.width - 1) continue
+      if (d !== el && inRow(d, el)) continue // the card or slide in the middle of a row is as centred as the column
       const s = cs(d)
       const inner = q.width - px(s.paddingLeft) - px(s.paddingRight)
       if (!best || inner < best) if (d === el || q.height >= r.height * 0.3) best = inner
@@ -522,9 +558,11 @@
   }
   const heroOf = (els, r, surface) => {
     const el = els[0]
-    const texts = els.flatMap((e) => [e, ...desc(e)]).filter((d) => ownText(d) && shown(d))
-    const h1 = els.map((e) => e.querySelector('h1')).find(Boolean)
-    const head = h1 && shown(h1) ? h1 : texts.sort((a, b) => px(cs(b).fontSize) - px(cs(a).fontSize))[0]
+    // 1.4.4: of a carousel, the slide on screen: not one waiting beside it, or faded out
+    const seen = (d) => { const q = shown(d); if (!q || q.left >= W || q.right <= 0) return false; let o = 1; for (let k = d; k && k !== body; k = k.parentElement) o *= +cs(k).opacity; return o > 0.05 }
+    const texts = els.flatMap((e) => [e, ...desc(e)]).filter((d) => ownText(d) && seen(d))
+    const h1 = els.flatMap((e) => [...e.querySelectorAll('h1')]).find(seen)
+    const head = h1 ? h1 : texts.sort((a, b) => px(cs(b).fontSize) - px(cs(a).fontSize))[0]
     if (!head) return null
     const hs = cs(head), hr = rect(head)
     const lh = hs.lineHeight === 'normal' ? px(hs.fontSize) * 1.2 : px(hs.lineHeight)
@@ -538,7 +576,7 @@
       const sl = Math.max(1, Math.round(sr.height / slh))
       sub = { size: px(ss.fontSize), lines: sl, measure: Math.round((after.textContent || '').replace(/\s+/g, ' ').trim().length / sl), colour: hexOf(rgba(ss.color) || [0, 0, 0]) }
     }
-    const ctas = els.flatMap((e) => [...e.querySelectorAll('a[href], button, [role=button]')]).filter((b) => shown(b) && BUTTONISH(b)).slice(0, 4).map((b) => ctaOf(b, surface))
+    const ctas = els.flatMap((e) => [...e.querySelectorAll('a[href], button, [role=button]')]).filter((b) => seen(b) && BUTTONISH(b)).slice(0, 4).map((b) => ctaOf(b, surface))
     const primary = ctas.find((c) => c.kind === 'filled') || null
     const secondary = ctas.find((c) => c !== primary) || null
     const first = Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0))
@@ -615,7 +653,15 @@
         if (q.width < 40 || q.height < 40) continue
         // of a run of cards, the first one's picture stands for the rest
         if (cards.length >= 2 && cards.slice(1).some((c) => c.contains(d))) continue
-        put(['m', tag, Math.round(q.width / 8), Math.round(q.height / 8)].join('|'), { kind: 'media', tag, box: at(q), radius: roundOf(d, s) || roundOf(d.parentElement, cs(d.parentElement)) }, q.width * q.height)
+        // 1.4.4: the coloured tile a picture stands on, when the band around it is another colour
+        let tile = null
+        for (let e = d.parentElement, i = 0; e && !els.includes(e) && i < 6; e = e.parentElement, i++) {
+          const b = rect(e)
+          if (b.width > Math.max(q.width * 1.8, q.width + 80) || b.width >= r.width * 0.9) break
+          const f = hexA(cs(e).backgroundColor, seenAt(e))
+          if (f) { if (surfaceOf(e) !== surfaceOf(els[0])) tile = { box: at(b), fill: f, radius: roundOf(e, cs(e)) }; break }
+        }
+        put(['m', tag, Math.round(q.width / 8), Math.round(q.height / 8)].join('|'), { kind: 'media', tag, box: at(q), radius: roundOf(d, s) || roundOf(d.parentElement, cs(d.parentElement)), ...(tile ? { tile } : {}) }, q.width * q.height)
         continue
       }
       const size = px(s.fontSize)
@@ -719,8 +765,10 @@
       }
     }
     const few = (kind, n) => [...fine.values()].filter((f) => f.item.kind === kind).sort((a, b) => b.area - a.area).slice(0, n)
-    // the 18 that weigh most, in reading order, with the lines, frames and icons among them
-    return [...[...found.values()].sort((a, b) => b.area - a.area).slice(0, 18), ...few('rule', 8), ...few('frame', 3), ...few('icon', 5)].map((f) => f.item).sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
+    // those that weigh most, 18 in a section of a screen or so, in reading order, with the lines, frames and icons among them
+    // 1.4.4: a section of several screens holds more looks than one of one: a product page's buying column went missing
+    const most = Math.min(48, Math.round(18 * Math.max(1, r.height / (H * 1.5))))
+    return [...[...found.values()].sort((a, b) => b.area - a.area).slice(0, most), ...few('rule', 8), ...few('frame', 3), ...few('icon', 5)].map((f) => f.item).sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
   }
   /** the marks, and the rest of the header: what is drawn inside a mark is the mark's, not an item of its own */
   const withMarks = (marks, rest) => {
@@ -758,6 +806,9 @@
     return null
   }
   const sections = []
+  // 1.4.4: a strip of offers or a search row above it is not the hero: the first section of some height is
+  const tops = groups.map((els) => unionRect(els)), high = tops.findIndex((q) => q.height >= 120)
+  const top = high > 0 && high <= 3 && tops[high].top + SY < H * 0.6 ? high : 0
   groups.forEach((els, i) => {
     const r = unionRect(els)
     const el = els[0]
@@ -777,15 +828,15 @@
       contentWidth: contentWidthOf(els.length > 1 ? els[els.length - 1] : el, rect(els.length > 1 ? els[els.length - 1] : el)),
       grid: els.map(gridOf).filter(Boolean).sort((a, b) => b.items - a.items)[0] || null,
       dividers: dividersOf(el, r),
-      features: featuresOf(els, r, i, groups.length),
+      features: { ...featuresOf(els, r, i, groups.length), first: i === top },
       outline: outlineOf(els, r),
     }
     sections.push(s)
   })
   // R-04: hero extras on the first section, when it starts within the first screen
-  if (sections.length && sections[0].box[1] < H) {
-    const hero = heroOf(groups[0], unionRect(groups[0]), sections[0].surface)
-    if (hero) sections[0].hero = hero
+  if (sections.length && sections[top].box[1] < H) {
+    const hero = heroOf(groups[top], tops[top], sections[top].surface)
+    if (hero) sections[top].hero = hero
   }
 
   // ---- header anatomy (R-08) ----

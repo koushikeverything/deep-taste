@@ -289,6 +289,32 @@ export function holdSamples(samples, spares, facts, cap = CAP) {
   return { samples: out, left }
 }
 
+/**
+ * 1.4.4 (A-09): the picks in the order to visit them. A run rarely takes all 16: an offers page listed seventh was never opened, and
+ * its look was guessed. After home, each next page is the one that adds most: a type not seen yet, an FAQ, a sign-up form, pictures;
+ * a second page of a type, and pages that say little about a look, come last. Pure.
+ * @template {{ type: string, url: string }} T @param {T[]} samples @param {Map<string, Facts | null>} facts @returns {T[]}
+ */
+export function visitOrder(samples, facts) {
+  const left = [...samples], out = /** @type {T[]} */ ([])
+  const seen = { types: new Set(), faq: false, signup: false }
+  const gain = (/** @type {T} */ x) => {
+    const f = facts.get(x.url), small = /^(?:docs|changelog|careers|legal|404)$/.test(x.type)
+    return (seen.types.has(x.type) ? 0 : x.type === 'legal' || x.type === '404' ? 0.5 : small ? 1.5 : x.type === 'other' ? 2 : 3) + (f?.faq && !seen.faq ? 2.5 : 0) + (f?.signup && !seen.signup && !/^product-/.test(x.type) ? 2 : 0) + (f && f.pictures >= 5 ? 0.4 : 0)
+  }
+  const home = left.findIndex((x) => x.type === 'home')
+  while (left.length) {
+    // ties keep the order they were picked in
+    const at = !out.length && home >= 0 ? home : left.reduce((best, x, i) => (gain(x) > gain(left[best]) + 1e-9 ? i : best), 0)
+    const [x] = left.splice(at, 1), f = facts.get(x.url)
+    out.push(x)
+    seen.types.add(x.type)
+    seen.faq ||= !!f?.faq
+    seen.signup ||= !!f?.signup && !/^product-/.test(x.type)
+  }
+  return out
+}
+
 /** the next pages worth reading: those the site itself links to, the ones that speak of an offer or questions first; then others of the picks' types */
 const spareOf = (/** @type {string} */ origin, /** @type {any[]} */ found, /** @type {any[]} */ samples) => {
   const used = new Set(samples.map((x) => flat(x.url)))
@@ -383,7 +409,8 @@ export async function pages(run) {
   const next = bare.flatMap((x) => found.filter((f) => !taken.has(flat(f.url)) && typed(f.url) === x.type).slice(0, 2)).map((f) => ({ type: typed(f.url), url: f.url, pattern: pattern(new URL(f.url).pathname), ...(/** @type {any} */ (f).text ? { text: /** @type {any} */ (f).text } : {}) }))
   await readAll(next)
   if (refused) facts.clear() // half the picture is none: the picks stand as they are
-  const { samples, left } = holdSamples(picked.samples, [...next, ...spares], facts)
+  const { samples: held, left } = holdSamples(picked.samples, [...next, ...spares], facts), samples = visitOrder(held, facts)
+  const has = (/** @type {string} */ u) => { const f = facts.get(u); return [f?.faq && 'an FAQ', f?.signup && 'a sign-up form'].filter(Boolean).join(' and ') }
   if (refused) console.log(`Note: the site answered HTTP ${refused} to a page read, so no more were read and the picks were not checked for empty pages.`)
   const typeNames = Object.keys(types).filter((t) => t !== 'other')
   const out = { origin, source: how, from: from || undefined, considered: found.length, otherHosts: leftOut || undefined, cap: CAP, types, samples, ...(left.length ? { bare: left } : {}) }
@@ -398,8 +425,9 @@ export async function pages(run) {
     '',
     '| # | type | sample | pattern | found |' ,
     '| --- | --- | --- | --- | --- |',
-    ...samples.map((x, i) => `| ${i + 1} | ${x.type} | ${cell(x.url, 300)}${x.text ? ' ' + cell(x.text, 60) : ''} | ${cell(x.pattern, 120)} | ${types[x.type]?.count ?? (x.type === 'home' ? 1 : 0)} |`),
+    ...samples.map((x, i) => `| ${i + 1} | ${x.type} | ${cell(x.url, 300)}${x.text ? ' ' + cell(x.text, 60) : ''}${has(x.url) ? ` (has ${has(x.url)})` : ''} | ${cell(x.pattern, 120)} | ${types[x.type]?.count ?? (x.type === 'home' ? 1 : 0)} |`),
     '',
+    'In the order to visit them: each next page adds the most that the ones before it did not show. If you take fewer, take them from the top, skipping none.',
     'Visit each with go, snap it, and list a page behind a sign-in as skipped (F-06).',
     '',
   ].join('\n')
@@ -408,7 +436,7 @@ export async function pages(run) {
   console.log(`${typeNames.length} page type(s) found besides home: ${typeNames.join(', ') || 'none'}.`)
   console.log(DATA_NOTE)
   if (left.length) console.log(`Left out, with next to nothing on them: ${left.map((x) => `${x.type} ${clean(x.url, 300)}`).join(', ')}`)
-  const has = (/** @type {string} */ u) => { const f = facts.get(u); return [f?.faq && 'an FAQ', f?.signup && 'a sign-up form'].filter(Boolean).join(' and ') }
+  console.log('In the order to visit them; if you take fewer, take them from the top.')
   for (const x of samples) console.log(`${x.type.padEnd(16)} ${clean(x.url, 300)}${x.text ? '  ' + quote(x.text, 60) : ''}${has(x.url) ? `  (has ${has(x.url)})` : ''}`)
   console.log(`\n${join(run, 'pages.md')}\n${join(run, 'pages.json')}`)
 }

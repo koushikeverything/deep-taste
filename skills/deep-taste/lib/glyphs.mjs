@@ -220,18 +220,18 @@ export const lookupWords = (s) => [...new Set(String(s ?? '').toLowerCase().spli
 export const DRAWN = new Set(['chevron-right', 'chevron-left', 'chevron-down', 'chevron-up', 'arrow-right', 'arrow-left', 'arrow-down', 'arrow-up', 'arrow-up-right', 'arrow-down-right', 'x', 'plus', 'minus', 'check', 'menu'])
 /**
  * 1.4.3: page/icons.js's look, held to its shape: numbers in range, words from the closed list; else null.
- * @param {any} l @returns {{ solid: boolean, line: number | null, fill: number, even: boolean, top: 'point' | 'dip' | 'flat' | null } | null}
+ * @param {any} l @returns {{ solid: boolean, line: number | null, fill: number, even: boolean, top: 'point' | 'dip' | 'flat' | null, grid?: string } | null}
  */
 export const iconLook = (l) => {
   if (!l || typeof l !== 'object' || typeof l.solid !== 'boolean' || !Number.isFinite(l.fill) || l.fill < 1 || l.fill > 100) return null
-  return { solid: l.solid, line: Number.isFinite(l.line) && l.line > 0 && l.line <= 30 ? l.line : null, fill: Math.round(l.fill), even: l.even === true, top: ['point', 'dip', 'flat'].includes(l.top) ? l.top : null }
+  return { solid: l.solid, line: Number.isFinite(l.line) && l.line > 0 && l.line <= 30 ? l.line : null, fill: Math.round(l.fill), even: l.even === true, top: ['point', 'dip', 'flat'].includes(l.top) ? l.top : null, ...(/^\d{64}$/.test(String(l.grid)) ? { grid: String(l.grid) } : {}) }
 }
 // 1.4.3 (A-09): one word, two pictures: the drawing's own symmetry and top say which
 const SAID_BY_TOP = /** @type {Record<string, string>} */ ({ point: 'star', dip: 'heart', flat: 'bookmark' })
 const LIKED = new Set('favorite favorites favourite favourites wishlist wish like liked likes save saved'.split(' '))
 const LOGIN = new Set('login signin account profile'.split(' '))
 // Lucide figures that are still themselves when filled
-const FILLS = new Set(['star', 'heart', 'bookmark', 'user', 'play', 'pause', 'circle', 'square', 'bell'])
+export const FILLS = new Set(['star', 'heart', 'bookmark', 'user', 'play', 'pause', 'circle', 'square', 'bell'])
 // 1.4.2 (A-09): a company's mark has no stand-in: a near word ("tube" for YouTube) or a fruit would be wrong
 const BRANDS = new Set('youtube tiktok facebook instagram twitter linkedin pinterest snapchat whatsapp telegram discord reddit bluesky mastodon tumblr vimeo twitch dribbble behance github gitlab bitbucket figma spotify soundcloud google microsoft amazon android paypal mastercard amex klarna wechat weibo'.split(' '))
 // names that are words too: a mark only when nothing else is said ("Medium", "Follow us on Medium"), not "medium priority"
@@ -376,6 +376,95 @@ export function drawnLike(svg, name, look) {
   return svg.replace(/^(<svg\b[^>]*?) stroke-width="[\d.]+"/, `$1 stroke-width="${w}"`)
 }
 
+/** @typedef {Record<string, { line?: { fill: number, grid: string }, solid?: string }>} GlyphTable */
+/** @type {GlyphTable | undefined} */
+let glyphs8
+/** how common Lucide figures are drawn (test/make-glyphtable.mjs) @returns {GlyphTable} */
+const glyphTable = () => (glyphs8 ??= JSON.parse(readFileSync(new URL('./glyphtable.json', import.meta.url), 'utf8')))
+/** figures that mean the same: which one a site draws is told by its shape */
+const ALIKE = [
+  'shopping-bag handbag shopping-cart shopping-basket', 'user user-round circle-user circle-user-round', 'message-circle message-square message-circle-more',
+  'circle-question-mark message-circle-question-mark info', 'globe earth languages', 'mail mail-open', 'settings sliders-horizontal sliders-vertical', 'funnel list-filter sliders-horizontal sliders-vertical',
+  'menu text-align-justify equal text-align-start', 'play circle-play', 'phone smartphone', 'store building house', 'share share-2', 'file file-text', 'tag tags percent', 'layout-grid grid-2x2 grid-3x3', 'book book-open',
+].map((s) => s.split(' '))
+const BUYING = ALIKE[0]
+/**
+ * 1.4.4 (A-09): of these figures, the one drawn most like the site's icon, by the ink in each of 8 × 8 squares: how far off it is
+ * (0 alike, 1 nothing in common), else null. Pure.
+ * @param {{ grid?: string, solid?: boolean } | null} look @param {string[]} names @param {GlyphTable} [table]
+ * @returns {{ name: string, off: number } | null}
+ */
+export function nearestGlyph(look, names, table = glyphTable()) {
+  if (!look?.grid) return null
+  const a = [...look.grid].map(Number)
+  let best = null
+  for (const name of names) {
+    const t = Object.hasOwn(table, name) ? table[name] : null, grid = (look.solid && t?.solid) || t?.line?.grid
+    if (!grid) continue
+    // a line one square aside is the same line: each square is held to the nearest of its neighbours too, at a cost
+    const b = [...grid].map(Number)
+    const miss = (/** @type {number[]} */ p, /** @type {number[]} */ q) => p.reduce((sum, v, i) => {
+      let least = Math.abs(v - q[i])
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = (i % 8) + dx, y = (i >> 3) + dy; if (x >= 0 && x < 8 && y >= 0 && y < 8) least = Math.min(least, Math.abs(v - q[y * 8 + x]) + 1) }
+      return sum + least
+    }, 0)
+    const all = a.reduce((x, y) => x + y, 0) + b.reduce((x, y) => x + y, 0), off = all ? (miss(a, b) + miss(b, a)) / all : 1
+    if (!best || off < best.off) best = { name, off }
+  }
+  return best
+}
+/** nearer than this, and clearly nearer than the next figure, a nameless icon is that figure */
+const SURE = 0.2
+
+/**
+ * 1.4.4: the figure a label led to, held to the drawing: of figures that mean the same, the one drawn like it; a "quick add" that draws a
+ * bag, not a plus, is the bag. An icon with no words about it is named only when one figure fits it closely.
+ * @param {string | null} pick from matchLucide @param {ReturnType<typeof iconLook>} look @param {string | null} drawn @param {(n: string) => boolean} has @param {GlyphTable} [table]
+ */
+export function heldToShape(pick, look, drawn, has, table = glyphTable()) {
+  if (!look?.grid || drawn || (look.solid && pick)) return pick // a figure in lines says little about a solid one
+  // the label names a simple figure (a plus, a cross) that page/icons.js would have read, had it been drawn
+  if (pick === 'plus') { const n = nearestGlyph(look, [pick, 'circle-plus', ...BUYING].filter(has), table); return n && n.name !== pick && n.off < 0.45 ? n.name : pick }
+  const group = pick ? ALIKE.find((g) => g.includes(pick)) : null
+  if (group) return nearestGlyph(look, group.filter(has), table)?.name ?? pick
+  if (pick) return pick
+  const known = Object.keys(table).filter((n) => has(n) && (!look.solid || !!table[n].solid || n.startsWith('ellipsis')))
+  const first = nearestGlyph(look, known, table)
+  if (!first || first.off > (look.solid ? SURE / 2 : SURE)) return null
+  const next = nearestGlyph(look, known.filter((n) => n !== first.name && !ALIKE.some((g) => g.includes(n) && g.includes(first.name))), table)
+  return !next || next.off - first.off > 0.05 ? first.name : null
+}
+
+/**
+ * 1.4.4: a file for an icon that has no stand-in (a company's mark, an unknown sign): a plain rounded shape of the measured size, solid
+ * or in lines as the site draws it, so a row of solid marks stays a row of solid marks. Never the site's drawing.
+ * @param {[number, number]} size @param {NonNullable<ReturnType<typeof iconLook>>} look
+ */
+export function neutralMark(size, look) {
+  const [w, h] = size, long = Math.max(4, (Math.max(w, h) * look.fill) / 100), side = Math.min(long, w, h), r = (/** @type {number} */ v) => Math.round(v * 100) / 100
+  const line = look.solid ? 0 : Math.min(side / 4, Math.max(1, ((look.line ?? 8) * Math.max(w, h)) / 100))
+  const box = `x="${r((w - side + line) / 2)}" y="${r((h - side + line) / 2)}" width="${r(side - line)}" height="${r(side - line)}" rx="${r(side * 0.28)}"`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" ${look.solid ? 'fill="currentColor"' : `fill="none" stroke="currentColor" stroke-width="${r(line)}"`}><rect ${box}/></svg>\n`
+}
+
+/**
+ * 1.4.4: a 24-unit Lucide file framed so that its figure fills as much of the icon's box as the site's does, its lines as heavy: at
+ * their own size, chevrons came out a third of the site's.
+ * @param {string | null} svg @param {string} name @param {ReturnType<typeof iconLook>} look @param {[number, number]} size @param {GlyphTable} [table]
+ */
+export function sizedLike(svg, name, look, size, table = glyphTable()) {
+  const own = Object.hasOwn(table, name) ? table[name].line?.fill : null
+  if (!svg || !look || !own || !/ viewBox="0 0 24 24"/.test(svg)) return svg
+  const long = Math.max(...size), short = Math.min(...size)
+  const units = (24 * (own / 100) * short) / ((look.fill / 100) * long), v = Math.round(Math.min(60, Math.max(10, units)) * 100) / 100
+  if (Math.abs(v / 24 - 1) < 0.08) return svg
+  const at = Math.round((12 - v / 2) * 100) / 100
+  const out = svg.replace(' viewBox="0 0 24 24"', ` viewBox="${at} ${at} ${v} ${v}"`)
+  if (!look.line || look.solid) return out
+  const w = Math.round(Math.min(v / 6, Math.max(v / 32, (look.line / 100) * long * (v / short))) * 100) / 100
+  return out.replace(/^(<svg\b[^>]*?) stroke-width="[\d.]+"/, `$1 stroke-width="${w}"`)
+}
+
 /** P3: a key as a file name: [a-z0-9-], 60 at most. @param {string} key */
 export const keySlug = (key) => String(key).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'icon'
 
@@ -476,12 +565,13 @@ export async function glyphs(target, opts = {}) {
     const words = lookupWords(typeof r.meaning === 'string' && r.meaning ? r.meaning : name ? name.replace(/[-_]/g, ' ') : '')
     const look = iconLook(r.look)
     const drawn = DRAWN.has(r.drawn) ? String(r.drawn) : null // 1.4.2: the figure itself, before any word about it
-    if (!got.svg && (drawn || words.length) && !offline) {
+    if (!got.svg && (drawn || words.length || look?.grid) && !offline) {
       const tags = await lucide()
-      const pick = tags ? (drawn && Object.hasOwn(tags, drawn) ? drawn : matchLucide(words, tags, look)) : null
+      const said = tags ? (drawn && Object.hasOwn(tags, drawn) ? drawn : matchLucide(words, tags, look)) : null
+      const pick = tags && !isBrand(words) ? heldToShape(said, look, drawn, (n) => Object.hasOwn(tags, n)) : said
       const buf = pick ? await fetchPkg('lucide', `icons/${pick}.svg`, `lucide-${VERSIONS.lucide}-${pick}.svg`) : null
-      const svg = pick && buf ? drawnLike(cleanSvg(buf.toString('utf8'), { current: true, width: size[0], height: size[1] }), pick, look) : null
-      if (pick && svg) got = { svg, source: 'lucide', licence: 'ISC', standInFor: set === 'lucide' && name === pick ? null : set && name ? `${set}:${name}` : drawn ? `a drawn ${drawn}` : words.join(' '), glyph: pick }
+      const svg = pick && buf ? sizedLike(drawnLike(cleanSvg(buf.toString('utf8'), { current: true, width: size[0], height: size[1] }), pick, look), pick, look, /** @type {[number, number]} */ (size)) : null
+      if (pick && svg) got = { svg, source: 'lucide', licence: 'ISC', standInFor: set === 'lucide' && name === pick ? null : set && name ? `${set}:${name}` : drawn ? `a drawn ${drawn}` : words.join(' ') || 'an unnamed icon', glyph: pick }
     }
     // what it would have been with the sets reachable (F-02 counts these when offline)
     const want = set === 'octicons' && name ? 'octicons' : drawn || words.length ? 'lucide' : null
@@ -499,28 +589,31 @@ export async function glyphs(target, opts = {}) {
   const lines = []
   const rows = []
   const used = new Set()
-  for (const { r, key, size, got } of resolved) {
+  for (let { r, key, size, got } of resolved) {
     let slug = keySlug(key), n = 2
     while (used.has(slug)) slug = `${keySlug(key).slice(0, 56)}-${n++}`
     used.add(slug)
     let file = null
+    const look = iconLook(r.look)
+    // 1.4.4: no stand-in: a plain mark of its size, solid or in lines, to draw it by (not offline: those are fetched later)
+    if (!got.svg && look && !offline) got = { svg: neutralMark(/** @type {[number, number]} */ (size), look), source: 'neutral', licence: 'deep-taste', standInFor: null, glyph: null }
     if (got.svg) { writeInside(dir, `${slug}.svg`, got.svg); file = `icons/${slug}.svg` }
     const container = r.container && typeof r.container === 'object' ? { fill: typeof r.container.fill === 'string' && HEXC.test(r.container.fill) ? r.container.fill : null, radius: Number.isFinite(+r.container.radius) ? +r.container.radius : 0, box: Array.isArray(r.container.box) ? r.container.box.slice(0, 4).map((v) => (Number.isFinite(+v) ? +v : 0)) : null } : null
-    const contexts = contextsOf(r.contexts), look = iconLook(r.look)
+    const contexts = contextsOf(r.contexts)
     const row = {
       key: key.toLowerCase().replace(/[^a-z0-9:. -]+/g, '-').slice(0, 64),
       file, source: got.source,
-      licence: got.licence ? `${got.licence}${got.source === 'octicons' ? ` (@primer/octicons ${VERSIONS.octicons})` : got.source === 'lucide' ? ` (lucide-static ${VERSIONS.lucide})` : ''}` : null,
+      licence: got.source === 'neutral' ? 'deep-taste (a plain mark, drawn by M icons)' : got.licence ? `${got.licence}${got.source === 'octicons' ? ` (@primer/octicons ${VERSIONS.octicons})` : got.source === 'lucide' ? ` (lucide-static ${VERSIONS.lucide})` : ''}` : null,
       standInFor: got.standInFor, glyph: got.glyph,
       style: typeof r.style === 'string' ? r.style.slice(0, 80) : null, size, paint: typeof r.paint === 'string' && /^(fill|stroke|fill\+stroke)$/.test(r.paint) ? r.paint : null,
       color: typeof r.color === 'string' && HEXC.test(r.color) ? r.color : null, stroke: Number.isFinite(+r.stroke) && r.stroke !== null ? +r.stroke : null,
       ...(Object.keys(contexts).length ? { contexts } : {}),
-      ...(look ? { look } : {}),
+      ...(look ? { look: { ...look, grid: undefined } } : {}),
       container, screens: Number.isFinite(+r.screens) ? +r.screens : 0,
     }
     rows.push(row)
     const byContext = Object.keys(contexts).length ? ` · by context ${Object.entries(contexts).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''
-    lines.push(`${quote(row.key, 64)}: ${file ? `${file} (${got.source === 'page' ? 'the page\'s own markup' : got.source === 'octicons' ? `Octicons ${got.glyph}` : `Lucide ${got.glyph}, stand-in for ${quote(got.standInFor, 80)}`}; ${got.licence})` : look ? `none: draw a neutral ${look.solid ? 'solid mark' : `mark in lines of ${Math.round((look.line ?? 8) * Math.max(...size)) / 100}px`}, ${look.fill}% of its ${size.join('×')} box long (F-01: size only)` : 'none: draw a box of the measured size and paint (F-01: size only)'}${file && got.source === 'lucide' && look?.solid && !FILLS.has(String(got.glyph)) ? ' · the site draws it solid' : ''}${container ? ` · in a ${container.box ? `${container.box[2]}×${container.box[3]} ` : ''}box, ${container.fill ? `filled ${container.fill}` : 'no fill'}, ${container.box && container.radius * 2 >= Math.min(container.box[2], container.box[3]) ? 'fully round' : `radius ${container.radius}`}` : ''}${byContext}`)
+    lines.push(`${quote(row.key, 64)}: ${file && got.source === 'neutral' ? `${file} (a neutral ${look?.solid ? 'solid mark' : 'mark in lines'} of its size: no stand-in for it, draw it as the file does)` : file ? `${file} (${got.source === 'page' ? 'the page\'s own markup' : got.source === 'octicons' ? `Octicons ${got.glyph}` : `Lucide ${got.glyph}, stand-in for ${quote(got.standInFor, 80)}`}; ${got.licence})` : look ? `none: draw a neutral ${look.solid ? 'solid mark' : `mark in lines of ${Math.round((look.line ?? 8) * Math.max(...size)) / 100}px`}, ${look.fill}% of its ${size.join('×')} box long (F-01: size only)` : 'none: draw a box of the measured size and paint (F-01: size only)'}${file && got.source === 'lucide' && look?.solid && !FILLS.has(String(got.glyph)) ? ' · the site draws it solid' : ''}${container ? ` · in a ${container.box ? `${container.box[2]}×${container.box[3]} ` : ''}box, ${container.fill ? `filled ${container.fill}` : 'no fill'}, ${container.box && container.radius * 2 >= Math.min(container.box[2], container.box[3]) ? 'fully round' : `radius ${container.radius}`}` : ''}${byContext}`)
   }
 
   // R-02: the logo, a reference beside the canvas: never drawn into a piece
@@ -558,5 +651,5 @@ export async function glyphs(target, opts = {}) {
   if (offline) notes.push(`⚠ jsdelivr could not be reached (${offline}). ${lostOct} Octicons and ${lostLuc} Lucide icon${lostLuc === 1 ? '' : 's'} are size-only boxes for now (F-02); the page's own markup is still written. Add \`icons · offline: ${lostOct + lostLuc} size only\` to coverage.md, and run \`node measure.mjs icons ${taste} --run ${runShown}\` again when online.`)
   if (notes.length) console.log(notes.join('\n'))
   console.log(lines.length ? lines.join('\n') : 'No recurring icons in the app digest.')
-  console.log(`\n${join(dir, 'icons.json')}: ${rows.filter((x) => x.file).length} of ${rows.length} icons drawn (${['page', 'octicons', 'lucide', 'none'].map((s) => `${rows.filter((x) => x.source === s).length} ${s}`).join(', ')}).`)
+  console.log(`\n${join(dir, 'icons.json')}: ${rows.filter((x) => x.file).length} of ${rows.length} icons drawn (${['page', 'octicons', 'lucide', 'neutral', 'none'].map((s) => `${rows.filter((x) => x.source === s).length} ${s}`).join(', ')}).`)
 }

@@ -4,7 +4,7 @@ description: 'Capture a product''s or website''s look and feel as a canvas of it
 compatibility: 'Node 18+ (Node 22+ for app and website walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.4.3"
+  version: "1.4.4"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
@@ -108,8 +108,8 @@ they exist. The full walk, its ground rules and every command are in
    screens on it, its bars and its content container) and "Components". Then `E close R`.
 6. **Icons.** `M icons taste/<slug> --run R` writes each recurring icon to `taste/<slug>/icons/`:
    the page's own glyph when its set is open (Octicons, Lucide …), else a Lucide stand-in for the figure
-   it draws (arrow, tick, plus …) or by its meaning, else nothing (size only: a company's mark, or no
-   clear match; draw a plain shape); `icons/icons.json` says which, with the licence.
+   it draws (arrow, tick, plus …) or by its meaning and shape, else a plain mark of its size, solid or in
+   lines (`neutral`: a company's mark, or no clear match); `icons/icons.json` says which, with the licence.
    It also saves the logo as `logo.svg`, a git-ignored reference. Offline, it says so and carries on:
    add the `icons · offline` line it prints to `coverage.md`.
 
@@ -130,7 +130,8 @@ A website run is the walk on public pages, with no sign-in. Read
    `page-type <type> · skipped: bot challenge`.
 2. `E pages R` picks one or two pages per page type (16 at most) from the sitemap, or from the nav
    and footer links: `R/pages.md`. It reads each pick first: one with next to nothing on it is left out
-   (the file says which), and a page with an FAQ or a sign-up form is preferred.
+   (the file says which), and a page with an FAQ or a sign-up form is preferred. Visit them in its
+   order: it puts what adds most first, so if you take fewer, take them from the top.
 3. Each page: `E go R <url>`, then `E snap R <name> --widths`: the page at 375, 768, 1024, 1280,
    1440 and 1920, with its sections, breakpoints and fluid type. Section types are suggestions:
    confirm each on the `widths/` shots. A type that is wrong: draw the piece under the right type
@@ -269,8 +270,9 @@ context to grey. One screen (no `M icons`): draw each icon as inline SVG in the 
 (the digest's Icons line: size, stroke or fill, colour). An icon that sits in a tile,
 badge or circle (`container`) is drawn with it: fill, radius and size. One `Icons · …` piece shows
 every recurring icon in its colours and states. A stand-in (`source: lucide`) is listed in
-`coverage.md` as `stand-in for <key>`; every file gets its licence line there, `<file> · <licence>`. An icon with no file
-(`none`) is a box of the measured size and paint, listed as `unnamed icon, size only`. Never a
+`coverage.md` as `stand-in for <key>`; every file gets its licence line there, `<file> · <licence>`. A `neutral` file
+is drawn as it is, listed as `<key> · neutral mark`. An icon with no file (`none`) is a box of the
+measured size and paint, listed as `unnamed icon, size only`. Never a
 Unicode symbol or emoji in place of an icon: `check` fails on them.
 
 **The logo slot.** The Logo slot line gives the logo's box, colour per theme and place. The header
@@ -360,9 +362,10 @@ First `M fonts taste/<slug> --run R`: for each font the canvas uses, it checks t
 and, when it is open (OFL, Apache, MIT), downloads the file into `fonts/` with its licence and a
 local `@font-face`, the italic too when the canvas sets one. A proprietary font is never copied: it
 names an open substitute for `Swaps:`. With `--run R` it takes the file with optical sizes when the site
-draws them, picks the substitute by its measured letters, names the weight whose strokes match, and skips a
-family that never rendered. Choosing another face or weight yourself? Keep its strokes
-as heavy (it warns past 12%), and say it on the Swaps line as `fonts` does, `set at weight 340 where the site says 400`: `check` reads that.
+draws them, picks the substitute by its measured letters, and skips a family that never rendered. Put the
+substitute (its choice or yours) in the font stacks and on the Swaps line, then **run it again**: it fetches
+that font and draws it as heavy as the site's at each weight, so write the site's own weights, and add the
+letter-spacing it prints (also a comment in the `<style data-taste-fonts>` it writes).
 
 Then `M check taste/<slug>/index.html <tmp> --run R` (whole product; one screen: leave out
 `--run`). It fails on placeholders; rule and piece counts; rules

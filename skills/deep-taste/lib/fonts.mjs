@@ -20,6 +20,8 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { canvasRules, decls, resolver } from './audit.mjs'
+import { evaluate, withPage } from './chrome.mjs'
+import { cutsOf } from './page.mjs'
 import { readTasteVars } from './tokens.mjs'
 
 // CSS generic families and keywords, then platform UI and core faces. Lowercase, quotes removed.
@@ -122,7 +124,9 @@ const apart = (/** @type {number} */ a, /** @type {number} */ b) => Math.round((
 export function closestFace(m, weight, table = faceTable()) {
   if (!m || !['lower', 'upper', 'digits', 'x', 'stem'].every((k) => Number.isFinite(m[k]) && m[k] > 0)) return null
   const capitals = !m.mono && m.cap > 0 && Math.abs(m.lower / m.upper - 1) < 0.02 && m.x / m.cap > 0.96
-  const KEYS = /** @type {Record<string, number>} */ (capitals ? { upper: 4, digits: 1, cap: 2, stem: 2 } : { lower: 3, upper: 2, digits: 1, x: 2, stem: 2 })
+  // 1.4.4: with letter proportions measured, they say more of a face than its strokes, which `fonts` sets to match
+  const formed = !capitals && !m.mono && Array.isArray(m.form)
+  const KEYS = /** @type {Record<string, number>} */ (capitals ? { upper: 4, digits: 1, cap: 2, stem: 2 } : { lower: 3, upper: 2, digits: 1, x: 2, stem: formed ? 1 : 2 })
   const contrast = (/** @type {any} */ f) => (f.stem ? Math.min(1.2, f.thin / f.stem) : 1)
   const rows = []
   for (const [name, at] of Object.entries(table)) {
@@ -136,12 +140,60 @@ export function closestFace(m, weight, table = faceTable()) {
     if (f.mono !== !!m.mono || (!f.mono && f.serif > 130 !== m.serif > 130)) continue
     let far = Math.abs(contrast(f) - contrast(m)) * 0.6
     for (const [k, w] of Object.entries(KEYS)) far += (Math.abs(f[k] - m[k]) / m[k]) * w
+    if (formed) far += Array.isArray(at[400].form) ? Math.sqrt(m.form.reduce((/** @type {number} */ s, /** @type {number} */ v, /** @type {number} */ i) => s + ((v - at[400].form[i]) / 100) ** 2, 0) / m.form.length) * 4 : 0.4
     rows.push({ far, name, wider: capitals ? apart(f.upper, m.upper) : apart(f.lower, m.lower), weight: set, stroke: apart(f.stem, m.stem) })
   }
   rows.sort((a, b) => a.far - b.far)
   if (!rows.length) return null
   const { far: _, ...best } = rows[0]
   return { ...best, capitals, next: rows.slice(1, 3).map((r) => r.name) }
+}
+
+/** @typedef {{ weight: number, stem: number, run: number, caps: number }} Cut one weight of a face as drawn (page/faces.js) */
+/** @typedef {{ weight: number, set: number, stroke: number, track: number, caps: number }} Fit a site's weight, the stand-in's own weight that matches it, how much heavier (%) its strokes still are, and what to add to the letter-spacing (em) */
+/**
+ * 1.4.4 (A-09): which weight of a stand-in draws as heavy as the site's face does at each weight it uses. A site's "400" can
+ * be a light cut: at the same number the stand-in's text came out bolder and tighter on every page. Pure.
+ * @param {Cut[]} site the closed face, by weight @param {Cut[]} own the stand-in at the weights it has @param {boolean} variable any weight between them can be set
+ * @returns {Fit[]} by weight, lightest first
+ */
+export function fitWeights(site, own, variable) {
+  const at = [...own].filter((c) => c.stem > 0).sort((a, b) => a.weight - b.weight)
+  if (!at.length) return []
+  return [...site].sort((a, b) => a.weight - b.weight).map((s) => {
+    let best = at.reduce((a, b) => (Math.abs(b.stem - s.stem) < Math.abs(a.stem - s.stem) ? b : a))
+    if (variable) for (let i = 1; i < at.length; i++) {
+      const [a, b] = [at[i - 1], at[i]]
+      if (a.stem === b.stem || s.stem < Math.min(a.stem, b.stem) || s.stem > Math.max(a.stem, b.stem)) continue
+      const part = (s.stem - a.stem) / (b.stem - a.stem), mix = (/** @type {'weight' | 'stem' | 'run' | 'caps'} */ k) => a[k] + (b[k] - a[k]) * part
+      best = { weight: Math.round(mix('weight')), stem: s.stem, run: mix('run'), caps: mix('caps') }
+      break
+    }
+    const em = (/** @type {number} */ v) => Math.round(v) / 1000
+    return { weight: s.weight, set: best.weight, stroke: apart(best.stem, s.stem), track: em(s.run - best.run), caps: em(s.caps - best.caps) }
+  })
+}
+
+/** The weights a font file (or one file per weight) draws at, measured on a blank page of our own. @param {{ body: Buffer, weight: string }[]} files @returns {Promise<Cut[]>} */
+async function cutsIn(files) {
+  const ranged = files.length === 1 && /^\d+ \d+$/.test(files[0].weight)
+  const [lo, hi] = ranged ? files[0].weight.split(' ').map(Number) : [0, 0]
+  /** @type {[string, number][]} */
+  const at = ranged ? Array.from({ length: Math.floor((hi - lo) / 50) + 1 }, (_, i) => ['F0', lo + i * 50]) : files.map((f, i) => [`F${i}`, +f.weight])
+  return withPage(async (/** @type {any} */ send) => {
+    for (const [i, f] of files.entries()) await evaluate(send, `new FontFace('F${i}', 'url(data:font/woff2;base64,${f.body.toString('base64')})', { weight: '${f.weight}' }).load().then((f) => { document.fonts.add(f); return 1 })`)
+    return evaluate(send, cutsOf(at))
+  })
+}
+
+/** a name's letters and digits alone @param {string} s */
+const squash = (s) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+/** What the canvas's Swaps line puts in a family's place, lowercase, or ''. @param {string} html @param {string} family */
+function swapTo(html, family) {
+  const text = ([...html.matchAll(/<!--([\s\S]*?)-->/g)].map((m) => m[1]).find((t) => /Rules:/.test(t)) ?? '').split(/^[ \t]*Swaps:/m)[1]?.split(/\n[ \t]*[A-Z][A-Za-z]+:/)[0] ?? ''
+  // a site's "GTUltra" is the canvas's "GT Ultra"
+  for (const [, from, to] of text.matchAll(/([^;→]{1,80})→\s*["']?([^:;,("'\n→]{2,40})/g)) if (squash(from).endsWith(squash(family))) return to.trim().toLowerCase()
+  return ''
 }
 
 /**
@@ -339,7 +391,7 @@ export function addSwap(html, family, entry) {
   if (lines.length !== 1) return null
   const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   const field = text.slice(lines[0].index).split(/\n[ \t]*[A-Z][A-Za-z]+:/)[0]
-  if (fold(field).includes(fold(family))) return { html, changed: false }
+  if (fold(field).includes(fold(family)) || (squash(family).length >= 4 && squash(field).includes(squash(family)))) return { html, changed: false }
   const [whole, label, value] = lines[0]
   const next = label + (/^none\.?$/i.test(value.trim()) || !value.trim() ? entry : value.replace(/\s+$/, '') + '; ' + entry)
   const newText = text.slice(0, lines[0].index) + next + text.slice(lines[0].index + whole.length)
@@ -439,12 +491,14 @@ export async function fonts(target, opts = {}) {
       const near = face ? closestFace(face.m, face.weight) : null
       const sub = near ? { name: near.name, guessed: false } : substitute(used[0], rest)
       const why = found ? `licence ${String(found.meta.license ?? 'unknown').slice(0, 40)} is not OFL, Apache or MIT` : 'not on Fontsource: proprietary or unknown'
-      const reset = near && near.weight !== face.weight ? ` set at weight ${near.weight} where the site says ${face.weight}` : ''
+      // 1.4.4: a run that measured each weight has them matched when the stand-in is fetched, so the pieces keep the site's numbers
+      const byWeight = !!face?.weights?.length
+      const reset = near && !byWeight && near.weight !== face.weight ? ` set at weight ${near.weight} where the site says ${face.weight}` : ''
       const entry = `${used[0]} → ${sub.name}: ${used[0]} is not open-licensed, so it is not shipped${reset ? `,${reset}` : ''}`
       swaps.push({ family: used[0], entry })
-      const heavy = near ? swapTooHeavy(html, used[0], face, near) : ''
+      const heavy = near && !byWeight ? swapTooHeavy(html, used[0], face, near) : ''
       if (heavy) lines.push(heavy)
-      lines.push(`${label}: ${why}; not downloaded. Open substitute: ${sub.name}${near ? ` (closest by its measured letters${Math.abs(near.wider) >= 2 ? `; they run ${Math.abs(near.wider)}% ${near.wider > 0 ? 'wider' : 'narrower'}` : ''}${Math.abs(near.stroke) >= 3 ? `; strokes ${Math.abs(near.stroke)}% ${near.stroke > 0 ? 'heavier' : 'lighter'}` : ''}${near.next.length ? `; next: ${near.next.join(', ')}` : ''})${reset ? `; the face draws ${near.weight > face.weight ? 'heavier' : 'lighter'} than its weight says:${reset}` : ''}${near.capitals ? '; it has capitals only: set text-transform: uppercase' : ''}` : sub.guessed ? ' (by its generic family)' : ''}.`)
+      lines.push(`${label}: ${why}; not downloaded. Open substitute: ${sub.name}${near ? ` (closest by its measured letters${Math.abs(near.wider) >= 2 ? `; they run ${Math.abs(near.wider)}% ${near.wider > 0 ? 'wider' : 'narrower'}` : ''}${Math.abs(near.stroke) >= 3 ? `; strokes ${Math.abs(near.stroke)}% ${near.stroke > 0 ? 'heavier' : 'lighter'}` : ''}${near.next.length ? `; next: ${near.next.join(', ')}` : ''})${reset ? `; the face draws ${near.weight > face.weight ? 'heavier' : 'lighter'} than its weight says:${reset}` : ''}${near.capitals ? '; it has capitals only: set text-transform: uppercase' : ''}` : sub.guessed ? ' (by its generic family)' : ''}.${byWeight ? ` Put it (or one you like better) in the canvas's font stacks and on the Swaps line, and run fonts again: it is then fetched and drawn as heavy as the site's at each of ${face.weights.map((/** @type {any} */ w) => w.weight).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b).join(', ')}.` : ''}`)
       continue
     }
     dir ??= fontsDir(taste)
@@ -456,12 +510,14 @@ export async function fonts(target, opts = {}) {
     // site draws with optical sizes, whose headings would else run wide. A family without the file answers 404: the next is tried
     const wide = !!meta.variable && /font-stretch\s*:|["']wdth["']/.test(html)
     const face = faceFor([...used, String(meta.family ?? '')])
+    // 1.4.4: the closed face this family stands in for, measured at each weight the site sets
+    const stood = face ? null : measured.find((f) => { const to = swapTo(html, f.family); return f.weights?.length && !!to && [...used, String(meta.family ?? '')].some((x) => sameName(x) === sameName(to)) }) ?? null
     const optical = !!meta.variable && (face?.opsz === true || /["']opsz["']/.test(html))
     const axes = !meta.variable ? [] : [...(wide && optical ? ['standard'] : []), ...(wide ? ['wdth'] : []), ...(optical ? ['opsz'] : []), 'wght']
     const range = weights.length ? `${Math.min(...weights)} ${Math.max(...weights)}` : '100 900'
     // 1.4.2: the italic too, when the canvas sets one (and, where the run says, the site sets this face in it)
     const styles = ['normal', ...(slanted && face?.italic !== false && Array.isArray(meta.styles) && meta.styles.includes('italic') ? ['italic'] : [])]
-    const usedW = [...new Set([...html.matchAll(/font-weight\s*:\s*(\d{3})|font\s*:\s*(?:italic\s+)?(\d{3})\s/g)].map((m) => +(m[1] ?? m[2])))].filter((w) => weights.includes(w))
+    const usedW = stood ? weights : [...new Set([...html.matchAll(/font-weight\s*:\s*(\d{3})|font\s*:\s*(?:italic\s+)?(\d{3})\s/g)].map((m) => +(m[1] ?? m[2])))].filter((w) => weights.includes(w))
     /** @returns {Want[][]} the file sets to try in turn, best first; the last is one file per weight */
     const choices = (/** @type {string} */ style) => [
       ...axes.map((a) => [{ name: `${id}-latin-${a}-${style}.woff2`, url: `${b.cdn}fonts/${id}:vf@${ver}/latin-${a}-${style}.woff2`, weight: range, style, ...(a === 'wdth' || a === 'standard' ? { stretch: '25% 200%' } : {}) }]),
@@ -469,10 +525,13 @@ export async function fonts(target, opts = {}) {
     ]
     /** @type {(Want & { size: number, kept: boolean })[]} */
     const got = []
+    /** @type {Fit[]} */
+    let fits = []
     try {
       for (const style of styles) try { for (const [i, set] of choices(style).entries()) {
         // written once the whole set is here, so a failed download leaves no file without its licence
-        const files = [], bodies = []
+        let files = []
+        const bodies = []
         for (const w of set) {
           const p = join(dir, w.name)
           if (existsSync(p) && readFileSync(p).subarray(0, 4).toString('latin1') === 'wOF2') { files.push({ ...w, size: readFileSync(p).length, kept: true }); continue }
@@ -484,7 +543,13 @@ export async function fonts(target, opts = {}) {
           bodies.push({ name: w.name, body: r.body })
           files.push({ ...w, size: r.body.length, kept: false })
         }
-        for (const x of bodies) writeInside(dir, x.name, x.body)
+        // 1.4.4: a stand-in's own weights, matched to the site's by their strokes; of one file per weight, those that match are kept
+        if (stood && files.length && style === 'normal') {
+          const read = files.map((f) => ({ weight: f.weight, body: bodies.find((x) => x.name === f.name)?.body ?? readFileSync(join(dir, f.name)) }))
+          try { fits = fitWeights(stood.weights, await cutsIn(read), read.length === 1 && read[0].weight.includes(' ')) } catch (e) { lines.push(`${label}: its weights could not be matched to ${stood.family}'s (${String(e.message).slice(0, 120)}): compare them by eye.`) }
+        }
+        if (fits.length && files.length > 1) files = files.filter((f) => fits.some((x) => x.set === +f.weight))
+        for (const x of bodies) if (files.some((f) => f.name === x.name)) writeInside(dir, x.name, x.body)
         if (files.length) { got.push(...files); break }
       } } catch (e) {
         if (style === 'normal' || /^Refused|symbolic link|leads outside/.test(e.message)) throw e
@@ -509,7 +574,21 @@ export async function fonts(target, opts = {}) {
       `Fetched by deep-taste \`M fonts\` on ${new Date().toISOString().slice(0, 10)}.`,
       '',
     ].join('\n'))
-    for (const n of names) for (const g of got) faces.push(`@font-face { font-family: ${css(n)}; src: url("fonts/${g.name}") format("woff2"); font-weight: ${g.weight};${g.stretch ? ` font-stretch: ${g.stretch};` : ''} font-style: ${g.style}; font-display: swap; }`)
+    const one = (/** @type {string} */ n, /** @type {typeof got[0]} */ g, /** @type {string} */ weight, extra = '') => `@font-face { font-family: ${css(n)}; src: url("fonts/${g.name}") format("woff2"); font-weight: ${weight};${extra}${g.stretch ? ` font-stretch: ${g.stretch};` : ''} font-style: ${g.style}; font-display: swap; }`
+    if (fits.length && stood) {
+      const em = (/** @type {number} */ v) => `${v > 0 ? '+' : '−'}${Math.abs(v)}em`
+      // capitals need their own only when they differ from the small letters
+      const tracks = fits.map((f) => { const low = Math.abs(f.track) >= 0.004 ? em(f.track) : '', up = Math.abs(f.caps) >= 0.004 && Math.abs(f.caps - f.track) >= 0.004 ? `${em(f.caps)} in capitals` : ''; return low || up ? `${f.weight}: ${[low, up].filter(Boolean).join(', ')}` : '' }).filter(Boolean)
+      const off = fits.filter((f) => Math.abs(f.stroke) > HEAVY)
+      const say = `${String(meta.family ?? used[0]).replace(/[^\w .-]/g, '')} is drawn as heavy as the site's face at each weight below: write the site's own weights.${tracks.length ? ` To run as long as the site's, add to its letter-spacing at ${tracks.join('; ')}.` : ''}`
+      faces.push(`/* ${say} */`)
+      for (const n of names) for (const f of fits) for (const g of got) {
+        const ranged = g.weight.includes(' ')
+        if (!ranged && +g.weight !== f.set) continue
+        faces.push(one(n, g, String(f.weight), ranged ? ` font-variation-settings: "wght" ${f.set};` : ''))
+      }
+      lines.push(`${label} for ${stood.family}: ${fits.map((f) => `the site's ${f.weight} is drawn at ${f.set}`).join(', ')}. ${tracks.length ? `Add to its letter-spacing: ${tracks.join('; ')}.` : 'Its lines run as long as the site\'s.'}${off.length ? ` ⚠ No weight of it matches ${off.map((f) => `${f.weight} (strokes ${Math.abs(f.stroke)}% ${f.stroke > 0 ? 'heavier' : 'lighter'})`).join(', ')}: another family may be nearer.` : ''}`)
+    } else for (const n of names) for (const g of got) faces.push(one(n, g, g.weight))
     shippedNames.push(...[...names, family].map((n) => n.toLowerCase()))
     lines.push(`${label}: ${licence}; ${got.map((g) => `fonts/${g.name} (${kb(g.size)}${g.kept ? ', already there' : ''})`).join(', ')}; licence note fonts/LICENSE-${id}.txt.`)
   }
@@ -525,7 +604,7 @@ export async function fonts(target, opts = {}) {
   const before = readFileSync(file, 'utf8')
   if (html !== before) writeInside(taste, 'index.html', html)
   console.log(lines.length ? lines.join('\n') : 'No font families found in the canvas.')
-  if (faces.length) console.log(`\n@font-face written in <head> for ${[...new Set(faces.map((f) => f.match(/font-family: "([^"]+)"/)[1]))].join(', ')}.`)
+  if (faces.length) console.log(`\n@font-face written in <head> for ${[...new Set(faces.flatMap((f) => f.match(/font-family: "([^"]+)"/)?.[1] ?? []))].join(', ')}.`)
   if (wired.removed.length) console.log(`Google Fonts <link> removed for ${[...new Set(wired.removed)].join(', ')}: the canvas loads them from fonts/.`)
   if (notes.length) console.log(notes.join('\n'))
   if (failed) process.exitCode = 1
