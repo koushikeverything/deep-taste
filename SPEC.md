@@ -256,6 +256,7 @@ The loop 3 table stands. New this loop:
 | DevTools `CSS` and `DOM` domains, read only, through `lib/fluid.mjs:CSS_ALLOW` (`CSS.enable`, `CSS.getMatchedStylesForNode`, `CSS.getMediaQueries`, `DOM.enable`, `DOM.getDocument`, `DOM.querySelector`, `DOM.querySelectorAll`, `DOM.describeNode`); the width sweep also uses `Emulation` and `Page.reload`/`captureScreenshot` on the run's own tab, as `snap --phone` does | R-02, R-05 | The page being measured, no writes |
 | Throwaway browser profile for website runs | R-01 | A temp folder, removed at close |
 | Viewport changes to six widths | R-02 | `Emulation` on the run's own tab |
+| `M fonts` opens a blank page in the headless Chrome the skill already uses (1.4.4) | R-09 | Only the font file just fetched, as a `data:` URL; it returns numbers |
 
 No new network hosts: the site itself, and its own `robots.txt` and sitemap through the existing `E sitemap`. No secrets.
 
