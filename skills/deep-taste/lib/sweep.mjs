@@ -33,7 +33,7 @@ import { join } from 'node:path'
 import { evaluate, sleep, timeout } from './chrome.mjs'
 import { breakpoints } from './breakpoints.mjs'
 import { authored, fit, mediaQueries } from './fluid.mjs'
-import { COMPONENTS, COPY, EFFECTS, FACES, HIDDEN, MEDIA, MENU, QUALITY, REGIONS, SECTIONS, SETTLE, SETTLE_ONCE, TYPE, probe } from './page.mjs'
+import { COMPONENTS, COPY, EFFECTS, FACES, HIDDEN, MEDIA, MENU, QUALITY, REGIONS, ROLL_BACK, SECTIONS, SETTLE, SETTLE_ONCE, TYPE, UNROLL, probe } from './page.mjs'
 import { quote } from './digest-format.mjs'
 import { quality } from './quality.mjs'
 import { scrub } from './scrub.mjs'
@@ -125,6 +125,9 @@ async function settleDom(send, max = 5000) {
   }
 }
 
+/** 1.4.5 (A-09): said wherever a page was unrolled (page/unroll.js) */
+export const WINDOWED = 'This page scrolls inside a window of its own: it was let grow to its content while it was measured, then put back. Shots below the first show the page without that window; what stands still around it is on the first.'
+
 const FEATURE_KEYS = ['words', 'headings', 'images', 'cards', 'buttons', 'links', 'prices', 'logoRow', 'quotes', 'stats', 'details', 'forms']
 /** how unlike two sections' features are, 0 (alike) to 1 @param {any} a @param {any} b */
 const unlike = (a, b) => (a && b ? FEATURE_KEYS.reduce((d, k) => d + Math.abs((+a[k] || 0) - (+b[k] || 0)) / Math.max(+a[k] || 0, +b[k] || 0, 1), 0) / FEATURE_KEYS.length : 1)
@@ -208,6 +211,13 @@ export async function sweep(send, opts) {
     if (now > stuck) notes.push(`${now} block(s) at ${w} stayed invisible after scrolling to each: what they hold is not measured there. Look at widths/${w}.png.`)
     stuck = Math.max(stuck, now)
   }
+  /** 1.4.5: a page that scrolls inside its own window, unrolled at each width (a website only) */
+  const unroll = async () => {
+    if (opts.site === false) return
+    if (await evaluate(send, UNROLL).catch(() => null)) windowed = true
+  }
+  const rollBack = async () => { if (opts.site !== false) await evaluate(send, ROLL_BACK).catch(() => null) }
+  let windowed = false
   /** the phone's header as it stood before the scroll @type {{ header: any, nav: any } | null} */
   let before = null
   /** @param {number} w @param {boolean} phone */
@@ -314,15 +324,19 @@ export async function sweep(send, opts) {
         const clear = async () => { const said = await opts.ready?.()?.catch?.((/** @type {any} */ e) => { if (e?.challenge) challenged = true; throw e }); if (said && !notes.includes(String(said))) notes.push(String(said)) }
         await clear()
         before = { header: (await read(SECTIONS))?.header ?? null, nav: await read(NAV) }
+        await unroll()
         stuck = 0 // another page load: nothing is known to be stuck
         await evaluate(send, opts.site === false ? SETTLE_ONCE : SETTLE) // F-04: capped at 20000px; lazy parts load as at 1440
         await clear()
       } else {
+        await rollBack() // the window is found again at its size at this width
         await send('Emulation.setDeviceMetricsOverride', { width: w, height: heightAt(w), deviceScaleFactor: 1, mobile: false })
         await settleDom(send, 3000)
+        await unroll()
       }
       await measure(w, phone)
       if (phone && opts.openMenu) {
+        await rollBack()
         const row = at[at.length - 1]
         // what the MENU reader takes for a panel before any press is part of the page; a menu can put #menu in the address, which would outlast the reload
         const shut = await read(MENU), here = await evaluate(send, 'location.href')
@@ -352,6 +366,7 @@ export async function sweep(send, opts) {
       }
     }
   } finally {
+    await rollBack()
     // put the original viewport back, and the desktop page with it when the phone reloaded it
     await send('Emulation.setDeviceMetricsOverride', original).catch(() => {})
     if (reloaded) {
@@ -360,6 +375,7 @@ export async function sweep(send, opts) {
       if (!challenged) await reloadAndSettle().catch(() => {})
     } else await settleDom(send, 3000).catch(() => {})
   }
+  if (windowed) notes.push(WINDOWED)
   at.sort((a, b) => a.width - b.width)
   // R-02: each section carries its 1440 partner's type (its own classification stays as ownType when it
   // differs), so a grid that is one column on a phone is still the feature grid; features are kept at 1440 only

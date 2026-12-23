@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import { evaluate, go, markRendered, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { digestMarkdown, quote } from './digest-format.mjs'
 import { regionsSection } from './merge.mjs'
-import { CONSENT, DIGEST, REGIONS, ROOTVARS, SETTLE } from './page.mjs'
+import { CONSENT, DIGEST, REGIONS, ROOTVARS, SETTLE, UNROLL } from './page.mjs'
 import { consume, refusal } from './approve.mjs'
 import { landedBar, urlBar } from './robots.mjs'
 import { hoverShots, stateShots } from './states.mjs'
-import { sweep, sweepSummary } from './sweep.mjs'
+import { WINDOWED, sweep, sweepSummary } from './sweep.mjs'
 import { diffMarkdown, digestsDiffer } from './themes.mjs'
 
 /** @param {import('./chrome.mjs').Send} send @param {'light' | 'dark'} theme */
@@ -40,6 +40,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4, w
       await sleep(800)
       await evaluate(send, 'document.activeElement?.blur?.()') // a closed banner hands focus to the page: no stray ring in the shots
     }
+    const windowed = !!(await evaluate(send, UNROLL))
     const height = await evaluate(send, SETTLE)
     const files = []
     const slices = Math.min(8, Math.ceil(height / 900))
@@ -70,6 +71,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4, w
     await viewport(send, 390, 844, true, 2)
     await go(send, events, url)
     await sleep(2500)
+    await evaluate(send, UNROLL)
     const mh = await evaluate(send, SETTLE)
     for (let i = 0; i < Math.min(2, Math.ceil(mh / 844)); i++) {
       const f = join(out, `phone-${i + 1}.png`)
@@ -81,6 +83,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4, w
     if (hovers.length) console.log('\nHover, before and after (element · its transition):\n' + hovers.join('\n'))
     console.log('\nFocus, press, fields and disabled controls:\n' + more.join('\n'))
     if (sweepLines.length) console.log('\n' + sweepLines.join('\n') + `\nSweep: ${join(out, 'sweep.json')}`)
+    if (windowed) console.log('\n' + WINDOWED)
     console.log(`\nScreens (${height}px desktop page; ${slices} slices of 900px${height > slices * 900 ? ', rest not captured' : ''}):\n` + files.join('\n'))
     console.log(`Digest: ${join(out, 'digest.json')}`)
 
@@ -94,6 +97,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4, w
       await sleep(800)
       await evaluate(send, 'document.activeElement?.blur?.()')
     }
+    await evaluate(send, UNROLL)
     const dh = await evaluate(send, SETTLE)
     const darkDigest = await evaluate(send, DIGEST)
     await markRendered(send, darkDigest.type) // F1

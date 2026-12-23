@@ -118,7 +118,9 @@
     }
     return rows
   }
-  const outOfFlow = (el) => /^(fixed|absolute)$/.test(cs(el).position)
+  const windowed = (el) => /^\d/.test(el.getAttribute('data-taste-unroll') || '')
+  // 1.4.5: the window a page scrolls in, unrolled by page/unroll.js, is the page's flow wherever it is placed
+  const outOfFlow = (el) => /^(fixed|absolute)$/.test(cs(el).position) && !windowed(el)
   const LIMIT = 3000
   const desc = (el) => [...el.querySelectorAll('*')].slice(0, LIMIT)
   const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim()
@@ -204,12 +206,16 @@
   })
   const shouldOpen = (el, r) => {
     if (el.matches('main, [role=main]')) return true
+    if (windowed(el)) return true // 1.4.5: the window the page scrolls in, painted or not
     const kids = blockKids(el)
     if (laidOver(el, r, kids)) return false
     // a text flow (an article body) is one section: most of its children are prose elements
     const prose = kids.filter(({ k }) => /^(p|h[1-6]|ul|ol|dl|pre|blockquote|figure|table|hr)$/i.test(k.tagName)).length
     if (kids.length >= 3 && prose >= kids.length * 0.5 && !el.querySelector(':scope > section')) return false
     if (kids.length === 1) return isWrapper(el, r) && !MEDIA.test(kids[0].k.tagName) && kids[0].r.height >= r.height * 0.85
+    // 1.4.5: a low row (a trail, a tag) over one block of many screens: the block is the page, and opens in its turn
+    const inner = r.width - px(cs(el).paddingLeft) - px(cs(el).paddingRight)
+    if (r.height > H * 2.5 && isWrapper(el, r) && kids.some(({ k, r: q }) => q.height >= r.height * 0.9 && q.width >= inner * 0.9 && !MEDIA.test(k.tagName) && shouldOpen(k, q))) return true
     const bands = kids.filter(({ r: q }) => q.width >= r.width * 0.9)
     if (bands.length < 2) return false
     // 1.4.4: slides, side by side or on top of one another, are one section
@@ -236,9 +242,10 @@
       if (groups.length >= 60) return
       if (k === headerEl || k === footerEl || k === stripEl) continue
       if (stripEl && k.contains(stripEl) && r.height <= 200) { visit(k, depth + 1); continue }
-      if ((headerEl && k.contains(headerEl)) || (footerEl && k.contains(footerEl))) { visit(k, depth + 1); continue }
+      if ((headerEl && k.contains(headerEl)) || (footerEl && k.contains(footerEl))) { visit(k, depth + (windowed(k) ? 0 : 1)); continue }
       if (headerEl && headerEl.contains(k)) continue
-      if (depth < 12 && shouldOpen(k, r)) { visit(k, depth + 1); continue }
+      // 1.4.5: the boxes around a page's own window do not use up the depth
+      if (depth < 12 && shouldOpen(k, r)) { visit(k, depth + (windowed(k) ? 0 : 1)); continue }
       groups.push([k])
     }
   }
@@ -376,7 +383,10 @@
   }
   const contentWidthOf = (el, r) => {
     let best = null
+    // 1.4.5: cards one above another (a phone's grid): the column is as wide as the card, not as what is padded inside it
+    const cards = cardsOf(el), stack = cards.length >= 2 && Math.abs(rect(cards[0]).left - rect(cards[1]).left) < 4 && rect(cards[1]).top >= rect(cards[0]).bottom - 2 ? new Set(cards) : null
     for (const d of [el, ...desc(el).slice(0, 600)]) {
+      if (stack && d !== el && !stack.has(d) && cards.some((c) => c.contains(d))) continue
       const q = rect(d)
       if (q.height < 24 || q.width < r.width * 0.3) continue
       const l = q.left - r.left, rm = r.right - q.right
@@ -384,8 +394,8 @@
       if (d !== el && q.width >= r.width - 1) continue
       if (d !== el && inRow(d, el)) continue // the card or slide in the middle of a row is as centred as the column
       const s = cs(d)
-      const inner = q.width - px(s.paddingLeft) - px(s.paddingRight)
-      if (!best || inner < best) if (d === el || q.height >= r.height * 0.3) best = inner
+      const inner = stack?.has(d) ? q.width : q.width - px(s.paddingLeft) - px(s.paddingRight)
+      if (!best || inner < best) if (d === el || q.height >= r.height * 0.3 || stack?.has(d)) best = inner
     }
     return best ? Math.round(best) : Math.round(r.width)
   }
@@ -641,11 +651,14 @@
       found.get('card').item.n = cards.length
     }
     let seen = 0
+    const sets = new Map()
     const drawn = new Set() // a button, a pill or a heading is one item, however many spans its text is split into
     for (const d of els.flatMap((e) => [e, ...desc(e)])) {
       if (SKIP.test(d.tagName) || d.parentElement?.closest('svg')) continue
       const tag = d.tagName.toLowerCase()
-      const media = MEDIA.test(tag) && !d.parentElement?.closest('picture')
+      // 1.4.5: a block that shows a picture as its background and holds no words is a picture too, unless it is the band's own ground
+      const backed = !MEDIA.test(tag) && !els.includes(d) && !(d.textContent || '').trim() && /url\(/.test(cs(d).backgroundImage) && ((b) => b.width >= 80 && b.height >= 60 && !(b.width >= r.width * 0.9 && b.height >= r.height * 0.8))(rect(d))
+      const media = backed || (MEDIA.test(tag) && !d.parentElement?.closest('picture'))
       const t = media ? '' : ownText(d)
       if (!t && !media) continue
       const q = shown(d)
@@ -656,8 +669,6 @@
       const s = cs(d)
       if (media) {
         if (q.width < 40 || q.height < 40) continue
-        // of a run of cards, the first one's picture stands for the rest
-        if (cards.length >= 2 && cards.slice(1).some((c) => c.contains(d))) continue
         // 1.4.4: the coloured tile a picture stands on, when the band around it is another colour
         let tile = null
         for (let e = d.parentElement, i = 0; e && !els.includes(e) && i < 6; e = e.parentElement, i++) {
@@ -666,7 +677,11 @@
           const f = hexA(cs(e).backgroundColor, seenAt(e))
           if (f) { if (surfaceOf(e) !== surfaceOf(els[0])) tile = { box: at(b), fill: f, radius: roundOf(e, cs(e)) }; break }
         }
-        put(['m', tag, Math.round(q.width / 8), Math.round(q.height / 8)].join('|'), { kind: 'media', tag, box: at(q), radius: roundOf(d, s) || roundOf(d.parentElement, cs(d.parentElement)), ...(tile ? { tile } : {}) }, q.width * q.height)
+        // 1.4.5: every picture of a set counts, by its look. A set of many sizes gives six looks at most, the rest going with the nearest
+        const look = ['m', tag, Math.round(q.width / 8), Math.round(q.height / 8)].join('|'), inCard = cards.length >= 2 && cards.some((c) => c.contains(d))
+        if (inCard && !found.has(look) && sets.size >= 6) { const near = [...sets].sort((a, b) => Math.abs(a[1] - q.width * q.height) - Math.abs(b[1] - q.width * q.height))[0][0]; found.get(near).item.n++; continue }
+        if (inCard) sets.set(look, q.width * q.height)
+        put(look, { kind: 'media', tag: backed ? 'picture' : tag, box: at(q), radius: roundOf(d, s) || roundOf(d.parentElement, cs(d.parentElement)), ...(tile ? { tile } : {}) }, q.width * q.height)
         continue
       }
       const size = px(s.fontSize)
