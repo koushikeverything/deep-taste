@@ -1,15 +1,18 @@
 # Resume here: deep-taste
 
-**Last updated:** 2026-12-23, 1.4.2 merged (PR #6) and benched (A-09, third run). This note is private: `docs/` never goes to GitHub.
+**Last updated:** 2026-12-23, 1.4.3 is an open PR (#7), benched on two shops (A-09, fourth run). This note is private: `docs/` never goes to GitHub.
 
 ## How to pick up
 
 1. Open Claude Code with **`~/Documents/deep-taste`** as the folder. `CLAUDE.md` loads automatically and points here.
 2. Say: *"Read docs/RESUME.md and tell me where we are."*
-3. Check out the branch that has everything: `git checkout fix-1.4.2`. It is checked out already.
+3. Check out the branch that has everything: `git checkout fix-1.4.3`. It is checked out already.
 
 ## Where things stand
 
+- **Waiting for the user to merge:** 1.4.3, [PR #7](https://github.com/koushikeverything/deep-taste/pull/7). Record: `docs/ship/2026-12-23-fix143.md`; check: `docs/checks/2026-12-23-fix143.md`.
+- **A-09 bench, fourth run, 2026-12-23 (1.4.3; Allbirds, and bellroy.com, new):** deep-taste 8.56, clone-it 8.44, ibelick 7.69. First in all 4 on Allbirds; second to clone-it in all 4 on Bellroy.
+  The 8.0 bar is still missed (icons 7.0 to 7.5, palette 7.5). Report: `~/Documents/deep-taste-bench/A09d-web.md`.
 - **Live on GitHub:** 1.4.2, [PR #6](https://github.com/koushikeverything/deep-taste/pull/6), merged by the user on 2026-12-23: fonts, icons, page picking, section widths, a fuller blueprint. Record: `docs/ship/2026-12-23-fix142.md`; check: `docs/checks/2026-12-23-fix142.md`.
 - **Before it:** 1.4.1, [PR #5](https://github.com/koushikeverything/deep-taste/pull/5), merged by the user on 2026-12-22. Record: `docs/ship/2026-12-22-fix141.md`; check: `docs/checks/2026-12-22-fix141.md`.
 - **A-09 bench, third run, 2026-12-23 (1.4.2; the four sites below plus whitney.org):** deep-taste 8.72, clone-it 8.30, ibelick 7.28; first in 17 of 20.
@@ -19,7 +22,7 @@
   Two of three parts met; "every dimension at least 8.0" is missed on Linear and Quanta. Treat it as level with clone-it: judges differ by about half a point,
   and clone-it leads on Quanta, the only site the fixes were not made against. Reports: `~/Documents/deep-taste-bench/A09b-web.md` and `A09-web.md`.
 - **The Verge is off limits:** its robots.txt bars Claude. Check robots.txt before any new bench site.
-- **Project state:** `shipped` (`.koushik-jr/config.yaml`). Loop 4 is closed. The work branch is `fix-1.4.2`; everything is committed.
+- **Project state:** `shipped` (`.koushik-jr/config.yaml`). Loop 4 is closed. The work branch is `fix-1.4.3`; everything is committed.
 - **Loop 4 records:**
   - `SPEC.md` (loop 3's is archived in `docs/specs/`);
   - `docs/leverage/2026-12-19-manifest.md`;
@@ -36,17 +39,20 @@
 
 ## What's next (pick one)
 
-1. **1.4.3 (recommended):** the fix list at the end of `A09c-web.md`: page picking, scroll-reveal, phone header and menu, icons, font weight. The user has not decided yet.
+1. **1.4.4 (recommended):** the "Next" list in `A09d-web.md`: measure every font weight a site uses, hero text in carousels, icons carried into the canvas, page order, section grounds. Not decided.
 2. **Loop 5: motion** (planned in SPEC).
-3. **Deferred:** a marker file for the throwaway profile; move product-only text out of SKILL.md; the `www` twin judged by the start host's robots.txt;
+3. **Open question:** may the phone menu be pressed when only its name says "menu"? The guard refuses it now.
+4. **Deferred:** a marker file for the throwaway profile; move product-only text out of SKILL.md; the `www` twin judged by the start host's robots.txt;
    clone-it's own side of the boundary (the user's skill); the agent-skill pack's verified date.
 
 ## Branches (local)
 
 | branch | what it is |
 | --- | --- |
-| `fix-1.4.2` | **Latest private work.** Built on `fix-1.4.1`. |
-| `release-1.4.2` | The curated public tree for PR #6 (merged); its worktree is `~/Documents/deep-taste-release`. |
+| `fix-1.4.3` | **Latest private work.** Built on `fix-1.4.2`. |
+| `release-1.4.3` | The curated public tree for PR #7 (open); its worktree is `~/Documents/deep-taste-release`. |
+| `fix-1.4.2` | 1.4.2 and its records. |
+| `release-1.4.2` | The curated public tree for PR #6 (merged). |
 | `fix-1.4.1` | Loop 4, the benchmark fixes and their records. |
 | `release-1.4.1` | The curated public tree for PR #5 (merged). |
 | `loop4` | Through Loop 4 (1.4.0) and the first A-09 result. |

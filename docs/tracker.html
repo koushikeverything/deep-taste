@@ -52,6 +52,14 @@
 
   <h2>What happened so far</h2>
   <div class="card">
+    <h3>📊 Fourth benchmark, on 1.4.3: better on Allbirds, behind clone-it on a new shop (2026-12-23)</h3>
+    <p>Two shops. Allbirds: deep-taste first in all four comparisons (8.75; clone-it 7.88, ibelick 7.50). Bellroy, never seen before: clone-it first in all four (9.00; deep-taste 8.38, ibelick 7.88). The bar of 8.0 on every point is still missed, mostly on icons. Main cause on Bellroy: deep-taste measures a font at one weight only, so text came out too heavy.</p>
+  </div>
+  <div class="card">
+    <h3>🔀 1.4.3 is ready to merge (2026-12-23)</h3>
+    <p>Skips empty pages, waits for content that fades in, captures the phone header and menu, describes icons and font weight. Two reviews; the four serious safety findings are fixed. 626 tests, 625 pass, 1 needs a visible window. <a href="https://github.com/koushikeverything/deep-taste/pull/7">PR #7</a>.</p>
+  </div>
+  <div class="card">
     <h3>📊 Third benchmark, on 1.4.2: ahead overall, two of three conditions met (2026-12-23)</h3>
     <p>Five sites, the Whitney Museum's being new. deep-taste 8.72, clone-it 8.30, ibelick 7.28; deep-taste ranked first in 17 of 20 comparisons. Not met: every dimension at least 8.0, missed only on Allbirds' new page. On the four sites used before, the gain since last run (8.59 to 8.69) is too small to count. Main cause of the miss: deep-taste never visited the Allbirds page that has the FAQ and newsletter.</p>
   </div>
@@ -195,7 +203,7 @@
   </table>
 
   <h2>Decisions waiting on you</h2>
-  <div class="card"><p>Fix what the benchmark marked down first (1.4.3, recommended), or go on to loop 5 (motion).</p></div>
+  <div class="card"><p>Merge PR #7. Then: a short 1.4.4 for fonts, hero text and icons (recommended), or loop 5 (motion).</p></div>
 
   <h2>What the system learned</h2>
   <div class="card">
@@ -206,7 +214,7 @@
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>A short 1.4.3: better page picking, waiting for content that appears on scroll, phone headers and menus, icons and font weight. Then loop 5 (motion).</p></div>
+  <div class="card"><p>Merge PR #7, then a short 1.4.4: measure every font weight a site uses, hero text in carousels, icons carried into the canvas. Then loop 5 (motion).</p></div>
 
   <h2>Distance to published</h2>
   <div class="card"><p>1.4.2 is live at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
