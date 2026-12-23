@@ -16,7 +16,7 @@
 //   only a local #id. No script, style, foreignObject, on* attribute, url() or external href survives.
 // R-01 (loop 3): each icon also gets `meaning` (lookup words from its symbol id, data-icon, <title>,
 // aria-label or control label; P5: [a-z] words only), `container` ({ fill, radius, box } of the tile it
-// sits in, or null) and `drawn` (1.4.2: a simple figure read off its shapes), `look` (1.4.3: { solid, line, fill, even, top }, how it is drawn) and `key` (set:name, else drawn, else the meaning, else size:WxH). R-02: the result's `logo`
+// sits in, or null) and `drawn` (1.4.2: a simple figure read off its shapes), `look` (1.4.3: { solid, line, fill, even, top, grid }, how it is drawn) and `key` (set:name, else drawn, else the meaning, else size:WxH). R-02: the result's `logo`
 // is { kind: svg|img|css, slot: { box, color }, logoSvg? (sanitised as above), src? (a reference,
 // F-03: never fetched here) } or null.
 // Plain JS, no Node APIs. Loaded by lib/walk.mjs and passed to Runtime.evaluate as one expression.
@@ -348,7 +348,11 @@
     const drop = (/** @type {number} */ k) => { const m = L + k * (w - 1); let y = B; for (const p of ink) if (Math.abs(p[0] - m) <= Math.max(1, w * 0.03) && p[1] < y) y = p[1]; return (y - T) / h }
     const mid = drop(0.5), side = [drop(0.25), drop(0.75)]
     const top = !even ? null : mid < 0.05 && Math.min(...side) > 0.15 ? 'point' : mid > 0.08 && Math.max(...side) < 0.05 ? 'dip' : mid < 0.04 && Math.max(...side) < 0.04 ? 'flat' : null
-    return { solid, line, fill, even, top }
+    // 1.4.4: the drawing in 8 × 8 squares, each 0 to 9 by its ink: enough to tell a bag with a handle from a square one, not to redraw it
+    const cells = new Uint16Array(64), dx = Math.floor((64 - w) / 2), dy = Math.floor((64 - h) / 2)
+    for (const [x, y] of ink) cells[Math.min(7, Math.max(0, (y - T + dy) >> 3)) * 8 + Math.min(7, Math.max(0, (x - L + dx) >> 3))]++
+    const grid = [...cells].map((n) => Math.min(9, Math.round((n / 64) * 9))).join('')
+    return { solid, line, fill, even, top, grid }
   }
   /** @param {Element} svg @returns {{ name: string | null, look: any } | null} */
   const drawnShape = (svg) => {

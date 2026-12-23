@@ -225,7 +225,7 @@ window.__taste = {
   }
 })()); document.querySelectorAll('[data-taste-type]').forEach((e) => e.removeAttribute('data-taste-type')); return d },
   digest: () => { const cssShow = function cssShow() {
-  const clean = (s, n = 160) => { const t = String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
+  const clean = (s, n = 160) => { const t = String(s ?? '').replace(/(?:[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|\udb40[\udc00-\udfff])+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
   const quote = (s, n = 160) => JSON.stringify(clean(s, n))
   const IDENT = /^-?[A-Za-z_][\w-]*$/
   const KEYWORD = /^(none|auto|inherit|initial|unset|revert|normal|bold|bolder|lighter|italic|oblique|solid|dashed|dotted|double|groove|ridge|inset|outset|hidden|transparent|currentcolor|ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|infinite|alternate|alternate-reverse|reverse|forwards|backwards|both|running|paused|all|sans-serif|serif|monospace|cursive|fantasy|system-ui|ui-sans-serif|ui-serif|ui-monospace|ui-rounded|emoji|math|!important|to|top|right|bottom|left|center|circle|ellipse|at|deg|in|srgb|oklab|oklch|from|and|or|not|only|screen|print|white|black|red|blue|green|gray|grey)$/i
@@ -261,7 +261,7 @@ window.__taste = {
   return { plain, value, family, stack, loaded, keyframes, variable, typeRow }
 }; return (function digestMarkdown(d) {
   // clean and quote again here, not imported: this function's source must stand alone (see above)
-  const clean = (s, n = 160) => { const t = String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
+  const clean = (s, n = 160) => { const t = String(s ?? '').replace(/(?:[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|\udb40[\udc00-\udfff])+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
   const quote = (s, n = 160) => JSON.stringify(clean(s, n))
   const css = cssShow() // P3 (b): CSS free text bare only when it reads as CSS (pane-probes inlines cssShow too)
   // F1: a type row whose face is not the one that rendered shows "Family → rendered Face"

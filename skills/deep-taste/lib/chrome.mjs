@@ -70,7 +70,7 @@ export async function withPage(fn) {
   if (!chrome) throw new Error(process.env.CHROME_PATH ? `CHROME_PATH=${process.env.CHROME_PATH} does not exist, and no other Chrome, Chromium, Edge or Brave was found.` : 'No Chrome, Chromium, Edge or Brave found. Install one, or set CHROME_PATH to its binary. Without a browser, follow "Without Chrome" in SKILL.md.')
   const profile = mkdtempSync(join(tmpdir(), 'taste-'))
   hook()
-  const browser = spawn(chrome, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--hide-scrollbars', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  const browser = spawn(chrome, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-sync', '--hide-scrollbars', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
   live.set(profile, browser)
   const exited = new Promise((r) => (browser.exitCode !== null || browser.signalCode !== null ? r(undefined) : browser.once('exit', () => r(undefined))))
   const input = /** @type {import('node:stream').Writable} */ (browser.stdio[3])
