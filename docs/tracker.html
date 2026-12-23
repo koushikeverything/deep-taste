@@ -52,11 +52,19 @@
 
   <h2>What happened so far</h2>
   <div class="card">
+    <h3>📊 Fifth benchmark, on 1.4.4: second on four unseen sites (2026-12-24)</h3>
+    <p>PostHog, Public Domain Review, Pentagram and Wikimedia, two blind judges each. clone-it 8.28, deep-taste 8.12, ibelick 7.62. deep-taste leads on rebuilt pages (8.38 vs 8.19) and trails on new pages (7.88 vs 8.38). Main causes: PostHog scrolls inside a window, so only its first screen was measured; and the tool says nothing about fonts for drawn wordmarks.</p>
+  </div>
+  <div class="card">
+    <h3>🔀 1.4.4 is ready to merge (2026-12-24)</h3>
+    <p>Stand-in fonts at every weight, heroes over pictures, icons by shape, page order, and three faults the benchmark exposed. 649 tests, 648 pass, 1 needs a visible window. <a href="https://github.com/koushikeverything/deep-taste/pull/8">PR #8</a>.</p>
+  </div>
+  <div class="card">
     <h3>📊 Fourth benchmark, on 1.4.3: better on Allbirds, behind clone-it on a new shop (2026-12-23)</h3>
     <p>Two shops. Allbirds: deep-taste first in all four comparisons (8.75; clone-it 7.88, ibelick 7.50). Bellroy, never seen before: clone-it first in all four (9.00; deep-taste 8.38, ibelick 7.88). The bar of 8.0 on every point is still missed, mostly on icons. Main cause on Bellroy: deep-taste measures a font at one weight only, so text came out too heavy.</p>
   </div>
   <div class="card">
-    <h3>🔀 1.4.3 is ready to merge (2026-12-23)</h3>
+    <h3>🔀 1.4.3 merged (2026-12-23)</h3>
     <p>Skips empty pages, waits for content that fades in, captures the phone header and menu, describes icons and font weight. Two reviews; the four serious safety findings are fixed. 626 tests, 625 pass, 1 needs a visible window. <a href="https://github.com/koushikeverything/deep-taste/pull/7">PR #7</a>.</p>
   </div>
   <div class="card">
@@ -203,7 +211,7 @@
   </table>
 
   <h2>Decisions waiting on you</h2>
-  <div class="card"><p>Merge PR #7. Then: a short 1.4.4 for fonts, hero text and icons (recommended), or loop 5 (motion).</p></div>
+  <div class="card"><p>Merge PR #8. Then: a short 1.4.5 for pages that scroll inside a window and for wordmarks (recommended), or loop 5 (motion).</p></div>
 
   <h2>What the system learned</h2>
   <div class="card">
@@ -214,10 +222,10 @@
   </div>
 
   <h2>Recommended next action</h2>
-  <div class="card"><p>Merge PR #7, then a short 1.4.4: measure every font weight a site uses, hero text in carousels, icons carried into the canvas. Then loop 5 (motion).</p></div>
+  <div class="card"><p>Merge PR #8, then a short 1.4.5: measure inside a page's own scrolling window, and name an open font for a drawn wordmark. Then loop 5 (motion).</p></div>
 
   <h2>Distance to published</h2>
-  <div class="card"><p>1.4.2 is live at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
+  <div class="card"><p>1.4.3 is live at <a href="https://github.com/koushikeverything/deep-taste">github.com/koushikeverything/deep-taste</a>.</p></div>
 
   <h2>Command guide</h2>
   <table>
