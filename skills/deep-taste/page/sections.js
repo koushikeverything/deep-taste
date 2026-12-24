@@ -402,7 +402,7 @@
       const inner = stack?.has(d) ? q.width : q.width - px(s.paddingLeft) - px(s.paddingRight)
       if (!best || inner < best) if (d === el || q.height >= r.height * 0.3 || stack?.has(d)) best = inner
     }
-    return best ? Math.round(best) : Math.round(r.width)
+    return Math.round(Math.min(W, best || r.width)) // a ticker runs past the page; its column does not
   }
   /** the main repeating group: a parent whose children sit side by side */
   const gridOf = (el) => {

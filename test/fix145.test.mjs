@@ -296,6 +296,11 @@ describe('U3, U4: sets of pictures, and the column they stand in', { skip: needs
     assert.equal(m.sections[0].contentWidth, 1200)
   })
 
+  test('a ticker wider than the page has no column wider than it', async () => {
+    const { sections } = await read('<section style="height:500px"><h1>Top</h1></section><div style="overflow:hidden"><div style="width:4400px;margin-left:-1480px;height:80px;background:#eee"><p>Words that run on.</p></div></div><section style="height:500px"><h2>End</h2></section>')
+    for (const x of sections) assert.ok(x.contentWidth <= 1440, String(x.contentWidth))
+  })
+
   test('on a phone the column is as wide as the cards, not as the words padded inside them', async () => {
     const card = '<div style="padding:44px;height:320px;border:1px solid #ccc"><div style="height:230px"><h3>Name</h3><p>Words about it.</p></div></div>'
     const { sections } = await read(`<section style="padding:0 11px"><h2>Cards</h2><div style="display:grid;gap:16px">${card.repeat(3)}</div></section>`, 375)
