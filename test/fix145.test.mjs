@@ -297,7 +297,7 @@ describe('U3, U4: sets of pictures, and the column they stand in', { skip: needs
   })
 
   test('a ticker wider than the page has no column wider than it', async () => {
-    const { sections } = await read('<section style="height:500px"><h1>Top</h1></section><div style="overflow:hidden"><div style="width:4400px;margin-left:-1480px;height:80px;background:#eee"><p>Words that run on.</p></div></div><section style="height:500px"><h2>End</h2></section>')
+    const { sections } = await read('<section style="height:500px"><h1>Top</h1></section><style>body{overflow-x:hidden}</style><div style="width:4400px;margin-left:-1480px;height:80px;background:#eee"><p>Words that run on.</p></div><section style="height:500px"><h2>End</h2></section>')
     for (const x of sections) assert.ok(x.contentWidth <= 1440, String(x.contentWidth))
   })
 
