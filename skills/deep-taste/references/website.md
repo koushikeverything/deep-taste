@@ -194,6 +194,7 @@ page-type careers · skipped: bot challenge
 section logo-wall · skipped: logos are never drawn; the hero shows the row as placeholders
 section faq · drawn as pricing: the shots show plan cards, not questions
 component carousel · skipped: only the first frame was captured
+motion pulse · skipped: a blinking caret, no part of the feel
 icons · none recurring
 ```
 

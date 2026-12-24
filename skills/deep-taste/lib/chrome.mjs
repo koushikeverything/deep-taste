@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { quote } from './digest-format.mjs'
 
 /** @typedef {(method: string, params?: object) => Promise<any>} Send */
 /** @typedef {(method: string) => Promise<void>} Events */
@@ -170,7 +171,7 @@ export async function go(send, events, url) {
 /** Evaluates an expression in the page and returns its value by value. @param {Send} send @param {string} expression */
 export async function evaluate(send, expression) {
   const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+  if (r.exceptionDetails) throw new Error(`The page's script failed: ${quote(String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0], 160)}`) // a page's own words may stand in it
   return r.result.value
 }
 
