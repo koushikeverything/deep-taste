@@ -12,10 +12,10 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, read
 import { join } from 'node:path'
 import { evaluate, markRendered, screenshot, sleep, timeout } from './chrome.mjs'
 import { DATA_NOTE, clean, cssShow, digestMarkdown, kind, quote } from './digest-format.mjs'
-import { DIGEST, REGIONS, SECTIONS, SETTLE, SETTLE_ONCE, consent, load, probe } from './page.mjs'
+import { DIGEST, REGIONS, ROLL_BACK, SECTIONS, SETTLE, SETTLE_ONCE, UNROLL, consent, load, probe } from './page.mjs'
 import { DESKTOP, GO_PENDING, PHONE, challengeMessage, challengeWall, challengedRefusal, describe, hiddenWall, navigate, pageState, pageTargets, readSession, recordChallenge, saveSession, settle, siteNavRefusal, siteRun, siteWall, withTab } from './session.mjs'
 import { hoverShots } from './states.mjs'
-import { WIDTHS, sweep, sweepSummary } from './sweep.mjs'
+import { WIDTHS, WINDOWED, sweep, sweepSummary } from './sweep.mjs'
 import { goCheck, readRefs, siteNavOk } from './urlguard.mjs'
 import { consume, pageKey, refusal } from './approve.mjs'
 import { liftPage, runBar } from './robots.mjs'
@@ -888,6 +888,8 @@ export async function snap(run, name, o) {
     // read as the shots are taken: the phone pass reloads the page, and the box may not be back by the end
     const covered = c.s.site && !st.open.length && !!(await evaluate(c.send, COVER(false)).catch(() => ''))
     const first = !still && c.s.site ? await c.send('Page.captureScreenshot', { format: 'png' }) : null
+    // 1.4.5: a website that scrolls inside a window of its own is unrolled first (never a signed-in product)
+    const windowed = !still && !covered && siteRun(c.s) ? await evaluate(c.send, UNROLL) : null
     const height = still ? 0 : await evaluate(c.send, c.s.site ? SETTLE : SETTLE_ONCE)
     if (!still && height > 940) {
       const slices = Math.min(8, Math.ceil(height / 900))
@@ -917,6 +919,7 @@ export async function snap(run, name, o) {
     writeFileSync(join(dir, 'digest.json'), JSON.stringify(digest, null, 2))
     writeFileSync(join(dir, 'digest.md'), digestMarkdown(digest))
     const hovers = still ? [] : await hoverShots(c.send, dir)
+    if (windowed && !o.widths) await evaluate(c.send, ROLL_BACK)
     let phoneNote = ''
     /** @type {string[]} */
     let sweepLines = []
@@ -927,7 +930,7 @@ export async function snap(run, name, o) {
       /** @type {any} */
       let sw
       try {
-        sw = await sweep(c.send, { events: c.events, dir, original: DESKTOP, userAgent: (on) => phoneAgent(c, on, userAgent), site: !!c.s.site, ready: async () => { await hideConsent(c); return clearCover(c) }, ...(c.s.site && !still && !menuHeld(run) ? phoneMenu(c) : {}) })
+        sw = await sweep(c.send, { events: c.events, dir, original: DESKTOP, userAgent: (on) => phoneAgent(c, on, userAgent), site: !!c.s.site, unroll: siteRun(c.s) && !covered, ready: async () => { await hideConsent(c); return clearCover(c) }, ...(c.s.site && !still && !menuHeld(run) ? phoneMenu(c) : {}) })
       } catch (e) {
         // check round 1, W2: no half snap: the snap folder goes (sweep.json, widths/ and all) and snaps.jsonl
         // gets no line. A challenge on the phone reload is a stop (challenge.json), never a retry
@@ -964,6 +967,7 @@ export async function snap(run, name, o) {
         recordChallenge(run, String(ch.url ?? ''))
         throw new WidthsFailed(`${challengeMessage(ch, 'snap --phone', !!c.s.site)}\nThe phone pass stopped at its reload; the snap folder was removed, nothing of this snap was kept.`)
       }
+      if (siteRun(c.s)) await evaluate(c.send, UNROLL)
       const mh = await evaluate(c.send, c.s.site ? SETTLE : SETTLE_ONCE)
       for (let i = 0; i < Math.min(2, Math.ceil(mh / 844)); i++) {
         const f = join(dir, `phone-${i + 1}.png`)
@@ -989,6 +993,7 @@ export async function snap(run, name, o) {
     console.log(`${DATA_NOTE}\nSnap ${index} · ${clean(name, 100)}${still ? ' (still: as it is, no scroll or hover)' : ''}${themeNote}\n${clean(digest.url, CAP.url)}`)
     if (themeWarning) console.log(themeWarning)
     if (c.s.site && !still && (await evaluate(c.send, NEARLY_EMPTY).catch(() => false))) console.log(`⚠ This page holds next to nothing besides its header and footer: it says little about the site. Snap another page of its type from pages.md, or a page the site links to, and say in coverage.md that this one is empty.`)
+    if (windowed && !o.widths) console.log(WINDOWED)
     if (covered) console.log(`⚠ A box covers the whole page: the shots show it, not the page. If it is not what you meant to measure, close it (E key ${'R'} Escape) and snap again.`)
     if (c.s.site && o.widths && !o.still && st.open.length) console.log(`⚠ A ${st.open.map((/** @type {string} */ x) => clean(x, 20)).join(', ')} was open: the page behind it was not scrolled, so parts that appear on scroll may be missing. If it is not what you meant to measure, close it (E key ${'R'} Escape) and snap again.`)
     if (busyNote) console.log(busyNote)
@@ -1001,6 +1006,7 @@ export async function snap(run, name, o) {
     console.log('Screens:\n' + files.join('\n') + (existsSync(join(dir, 'screen.png')) ? `\n${join(dir, 'screen.png')}  (a copy of desktop-1.png)` : '') + `\nDigest: ${join(dir, 'digest.md')}\nElements: ${join(dir, 'elements.json')} (${elements.length}) · icons: ${join(dir, 'icons.json')} (${icons.count})`)
     if (o.widths) console.log('Next: go to the next sample in pages.md, or merge')
     } catch (e) {
+      if (siteRun(c.s)) await evaluate(c.send, ROLL_BACK).catch(() => null) // 1.4.5: whatever failed, the page is put back
       // check round 1, W2: a failed widths or phone pass leaves no half snap: the snap folder is removed (this
       // command made it) and snaps.jsonl, appended only after both passes, gets no line
       if (e instanceof WidthsFailed) rmSync(dir, { recursive: true, force: true })
