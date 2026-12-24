@@ -1,17 +1,18 @@
 # Resume here: deep-taste
 
-**Last updated:** 2026-12-24, 1.4.5 is an open PR (#9); 1.4.4 (#8) is merged. This note is private: `docs/` never goes to GitHub.
+**Last updated:** 2026-12-24, 1.5.0 (loop 5, motion) is an open PR (#10); 1.4.5 (#9) is merged. This note is private: `docs/` never goes to GitHub.
 
 ## How to pick up
 
 1. Open Claude Code with **`~/Documents/deep-taste`** as the folder. `CLAUDE.md` loads automatically and points here.
 2. Say: *"Read docs/RESUME.md and tell me where we are."*
-3. Check out the branch that has everything: `git checkout fix-1.4.5`. It is checked out already.
+3. Check out the branch that has everything: `git checkout loop5`. It is checked out already.
 
 ## Where things stand
 
-- **Waiting for the user to merge:** 1.4.5, [PR #9](https://github.com/koushikeverything/deep-taste/pull/9). Not benched. Record: `docs/ship/2026-12-24-fix145.md`; check: `docs/checks/2026-12-24-fix145.md`.
-- **Live on GitHub:** 1.4.4, [PR #8](https://github.com/koushikeverything/deep-taste/pull/8), merged by the user on 2026-12-24 (IST). Record: `docs/ship/2026-12-24-fix144.md`; check: `docs/checks/2026-12-23-fix144.md`.
+- **Waiting for the user to merge:** 1.5.0, [PR #10](https://github.com/koushikeverything/deep-taste/pull/10): how websites move. Not benched. Record: `docs/ship/2026-12-24-loop5.md`; check: `docs/checks/2026-12-24-loop5.md`; design: `docs/design/2026-12-24-loop5.md`.
+- **Live on GitHub:** 1.4.5, [PR #9](https://github.com/koushikeverything/deep-taste/pull/9), merged by the user on 2026-12-24. Not benched. Record: `docs/ship/2026-12-24-fix145.md`.
+- **Before it:** 1.4.4, [PR #8](https://github.com/koushikeverything/deep-taste/pull/8), merged by the user on 2026-12-24 (IST). Record: `docs/ship/2026-12-24-fix144.md`; check: `docs/checks/2026-12-23-fix144.md`.
 - **A-09 bench, fifth run, 2026-12-24 (1.4.4; PostHog, Public Domain Review, Pentagram, Wikimedia Foundation, all unseen; two judges each):** deep-taste 8.12, clone-it 8.28, ibelick 7.62.
   Ahead on rebuilds (8.38 vs 8.19), behind on new pages (7.88 vs 8.38). Worst on PostHog, whose page scrolls inside a window. Bar missed. Three faults it exposed are fixed in 1.4.4 but not benched. Report: `~/Documents/deep-taste-bench/A09e-web.md`.
 - **Before it:** 1.4.3, [PR #7](https://github.com/koushikeverything/deep-taste/pull/7), merged by the user on 2026-12-23. Record: `docs/ship/2026-12-23-fix143.md`.
@@ -26,7 +27,7 @@
   Two of three parts met; "every dimension at least 8.0" is missed on Linear and Quanta. Treat it as level with clone-it: judges differ by about half a point,
   and clone-it leads on Quanta, the only site the fixes were not made against. Reports: `~/Documents/deep-taste-bench/A09b-web.md` and `A09-web.md`.
 - **The Verge is off limits:** its robots.txt bars Claude. Check robots.txt before any new bench site.
-- **Project state:** `shipped` (`.koushik-jr/config.yaml`). Loop 4 is closed. The work branch is `fix-1.4.5`; everything is committed.
+- **Project state:** `shipped` (`.koushik-jr/config.yaml`), loop 5. The work branch is `loop5`; everything is committed.
 - **Loop 4 records:**
   - `SPEC.md` (loop 3's is archived in `docs/specs/`);
   - `docs/leverage/2026-12-19-manifest.md`;
@@ -43,8 +44,8 @@
 
 ## What's next (pick one)
 
-1. **1.4.5: done, open as PR #9.** After the merge: loop 5 (motion), checking in with the user first. Open question to the user: may the phone menu be pressed when only its name says "menu"? Also noted: `M site` has no time limit on a DevTools call.
-2. **Loop 5: motion** (planned in SPEC).
+1. **After PR #10 is merged: the benchmark** (A-09, R-15 in SPEC): new sites whose robots.txt allows it, with a motion dimension. It covers 1.4.5 and 1.5.0 in one run.
+2. **Then compound** loop 5's lesson (see "Recurring" in the check record).
 3. **Open question:** may the phone menu be pressed when only its name says "menu"? The guard refuses it now.
 4. **Deferred:** a marker file for the throwaway profile; move product-only text out of SKILL.md; the `www` twin judged by the start host's robots.txt;
    clone-it's own side of the boundary (the user's skill); the agent-skill pack's verified date.
@@ -53,8 +54,10 @@
 
 | branch | what it is |
 | --- | --- |
-| `fix-1.4.5` | **Latest private work.** Built on `fix-1.4.4`. |
-| `release-1.4.5` | The curated public tree for PR #9 (open); its worktree is `~/Documents/deep-taste-release`. |
+| `loop5` | **Latest private work.** Built on `fix-1.4.5`. |
+| `release-1.5.0` | The curated public tree for PR #10 (open); its worktree is `~/Documents/deep-taste-release-1.5.0`. |
+| `fix-1.4.5` | Private work for 1.4.5. |
+| `release-1.4.5` | The public tree of PR #9 (merged); its worktree is `~/Documents/deep-taste-release`. |
 | `fix-1.4.4` | Private work for 1.4.4. |
 | `release-1.4.4` | The public tree of PR #8 (merged). |
 | `fix-1.4.3` | 1.4.3 and its records. |
@@ -117,7 +120,7 @@
 - **Full suite:** `npm test` (about 16 minutes), or test files four at a time (about 11), with `check1`, `classify` and `site-run` alone at the end: they count things on the whole machine.
 - **One file:** `node --test --test-concurrency=1 test/<file>`.
 - **Types:** `npx tsc -p .`
-- **Last result, 1.4.5:** 666 tests, 665 pass, 0 fail, 1 skipped; tsc 0.
+- **Last result, 1.5.0:** 712 tests, 711 pass, 0 fail, 1 skipped; tsc 0. Run it under `caffeinate -i`: a sleeping Mac makes Chrome time out.
 - **Stop stuck tests:** `pkill -f 'node[ ]--test'`. The brackets matter: without them the command kills its own shell.
 - **Walk a product:** `node skills/deep-taste/explore.mjs open <url> <run-dir>`, then `look`, `click`, `snap` and `close`. Measure with `measure.mjs`.
 
