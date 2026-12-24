@@ -10,6 +10,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
+import { motionMarkdown, readMotionFile, siteMotion } from './motion-digest.mjs'
 import { pageType } from './pages.mjs'
 import { RICH, WIDTHS } from './sweep.mjs'
 import { scrub } from './scrub.mjs'
@@ -300,6 +301,8 @@ export function siteOf(snaps, run) {
       }
     : null
 
+  const motion = siteMotion(snaps.map((s) => ({ dir: String(s.dir), motion: readMotionFile(join(run, 'snaps', String(s.dir))) })).filter((p) => p.motion))
+
   // check round 1, W6: the whole site key, scrubbed once more in Node (one line, capped at SITE_STR, bounded),
   // whatever an older or hand-edited sweep.json holds
   return scrub({
@@ -322,6 +325,7 @@ export function siteOf(snaps, run) {
     consent,
     voice,
     quality,
+    ...(motion ? { motion } : {}), // loop 5: only when a page was recorded (R-16)
   }, { str: SITE_STR, depth: 10, items: 400 })
 }
 /**
@@ -431,5 +435,6 @@ export function siteMarkdown(s) {
     const q = s.quality
     out.push('\n## Quality', `- Contrast (lowest first): ${q.contrast.slice(0, 6).map((r) => `${word(r.role)} ${colour(r.fg)} on ${colour(r.bg)} ${val(r.ratio)} ${word(r.level)}`).join('; ') || 'none read'}${q.failing.length ? ` · failing: ${q.failing.map(word).join(', ')}` : ''}`, `- Fonts: ${val(q.fontFiles)} files (${tallyText(q.fontFormats)}) · images: ${tallyText(q.imageFormats)}${q.modernImages !== null ? `, ${Math.round(q.modernImages * 100)}% modern formats` : ''}`, `- Drawn: ${Math.round(q.drawn.area * 100)}% of the page, ${Math.round(q.drawn.firstScreen * 100)}% of the first screen · focus rules: ${val(q.focusRules, 'none readable')}`)
   }
+  if (s.motion) out.push(...motionMarkdown(s.motion))
   return out.filter((l) => l !== '').join('\n') + '\n'
 }

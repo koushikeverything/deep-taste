@@ -13,6 +13,7 @@ import { quote } from './digest-format.mjs'
 import { faceTable, writeInside } from './fonts.mjs'
 import { scrub } from './scrub.mjs'
 import { gapBefore } from './site-digest.mjs'
+import { headerMoves, motionPatterns, readMotionFile, sectionMoves } from './motion-digest.mjs'
 import { SECTION_TYPES } from './sections.mjs'
 import { PHONE_W, RICH } from './sweep.mjs'
 
@@ -48,7 +49,7 @@ function itemOf(o) {
 
 /** @typedef {{ type: string, at: number, before: number, height: number, repeat: number, surface: string | null, cover: string | null, theme: string, gradient?: string | null, contentWidth: number | null, grid: { columns: number, gap: number | null } | null, items: { key: string, item: Item }[] }} BpSection */
 /** @typedef {{ height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] }} BpHeader */
-/** @typedef {{ type: string, snap: string, header: { height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] } | null, desktop: BpSection[], phone: BpSection[], phoneHeader?: BpHeader | null, menu?: { box: number[], surface: string | null, theme: string, items: { key: string, item: Item }[] } | null }} BpPage */
+/** @typedef {{ type: string, snap: string, motion?: any, keyOf?: Map<any, string>, header: { height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] } | null, desktop: BpSection[], phone: BpSection[], phoneHeader?: BpHeader | null, menu?: { box: number[], surface: string | null, theme: string, items: { key: string, item: Item }[] } | null }} BpPage */
 
 /**
  * The pages of a run with keyed items: the first snapped sample of each page type, then (1.4.2) every other one
@@ -64,6 +65,9 @@ export function blueprintPages(run) {
   /** @type {Map<string, string[]>} */
   const seen = new Map()
   const have = new Set(existsSync(root) ? readdirSync(root) : [])
+  // loop 5: every recorded page, in the digest's order, so that both name a pattern the same
+  const recorded = (Array.isArray(site.motion?.recorded) ? site.motion.recorded : []).map(String).filter((/** @type {string} */ d) => have.has(d)).map((/** @type {string} */ dir) => ({ dir, motion: readMotionFile(join(root, dir)) })).filter((/** @type {any} */ r) => r.motion)
+  const { keyOf } = motionPatterns(recorded)
   for (const p of site.pageTypes ?? []) {
     const kind = /^[a-z0-9][a-z0-9-]{0,39}$/.test(String(p.type)) ? String(p.type) : 'other'
     if (!p.snap || !have.has(p.snap) || out.length >= 16) continue
@@ -98,9 +102,9 @@ export function blueprintPages(run) {
     const keyed = (/** @type {any} */ list, /** @type {string} */ at) => (Array.isArray(list) ? list : []).map(itemOf).filter(Boolean).map((/** @type {any} */ item, /** @type {number} */ k) => ({ key: `${type}${at}.${k + 1}`, item }))
     /** @returns {BpHeader | null} */
     const headAt = (/** @type {number} */ w, /** @type {string} */ mark) => { const h = at(w)?.header; return h ? { height: num(h.height) ?? 0, surface: hex(h.surface), transparent: h.transparent === true, items: keyed(h.outline, mark) } : null }
-    const m = at(PHONE_W)?.menu
+    const m = at(PHONE_W)?.menu, moves = recorded.find((r) => r.dir === p.snap)?.motion
     out.push({
-      type, snap: String(p.snap), header: headAt(RICH, '.0'),
+      type, snap: String(p.snap), ...(moves ? { motion: moves, keyOf } : {}), header: headAt(RICH, '.0'),
       desktop: sectionsAt(RICH, ''), phone: sectionsAt(PHONE_W, '@375'),
       // 1.4.3: the phone's own header, and its menu when the walk opened it
       phoneHeader: headAt(PHONE_W, '@375.0'),
@@ -170,10 +174,14 @@ export function blueprintMarkdown(pages, origin) {
   for (const i of blueprintItems(pages).values()) if (i.font) uses.set(i.font, (uses.get(i.font) ?? 0) + i.n)
   const fonts = [...uses].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([f]) => f)
   if (fonts.length) out.push(`- Fonts, as the site names them (use the canvas's Fonts piece and Swaps for the file to load): ${fonts.map((f, i) => `F${i + 1} ${quote(f, 40)}`).join(' · ')}`)
-  const list = (/** @type {BpSection[]} */ secs) => {
+  // loop 5 (R-13): what moves in each section, by the names the digest gives its patterns
+  const keyOf = pages.find((p) => p.keyOf)?.keyOf ?? new Map()
+  if (pages.some((p) => p.motion)) out.push('- **moves** lines say what a section does, with its motion\'s name in brackets where the canvas has tokens for it (`--taste-time-<name>` and so on; `motion.js` plays them).')
+  const list = (/** @type {BpSection[]} */ secs, /** @type {any} */ motion = null) => {
     secs.forEach((s, i) => {
       out.push('', `**${s.at}${s.repeat > 1 ? `–${s.at + s.repeat - 1}` : ''}. ${s.type}${s.repeat > 1 ? ` ×${s.repeat} alike` : ''}** · space above ${s.before}${!i && s.before > 200 ? ' (a drawn scene or a picture outside the sections fills it: see the shot)' : ''} · height ${s.height} · ${s.theme}${s.gradient ? ` ground ${s.gradient}` : s.cover ? ` · ${s.cover} covers the ground: read its colour from the shot${s.surface ? `; ${s.surface} is beneath` : ''}` : s.surface ? ` ground ${s.surface}` : ''}${s.contentWidth ? ` · content ${s.contentWidth} wide` : ''}${s.grid ? ` · ${s.grid.columns} columns${s.grid.gap !== null && s.grid.gap >= 0 ? `, gap ${s.grid.gap}` : ''}` : ''}`)
       out.push(...s.items.map((x) => line(x.key, x.item, fonts)))
+      if (motion) out.push(...sectionMoves(motion, s.at, s.at + s.repeat - 1, keyOf).map((l) => `- moves: ${l}`))
     })
   }
   for (const p of pages) {
@@ -181,7 +189,8 @@ export function blueprintMarkdown(pages, origin) {
     out.push('', `## ${p.type} · desktop ${RICH}${no ? ` (snap ${no} of the walk)` : ''}`)
     const head = (/** @type {BpHeader | null | undefined} */ h) => { if (h) out.push('', `**Header** · ${h.height} tall${h.surface ? ` · on ${h.surface}${h.transparent ? ' (no fill of its own)' : ''}` : ''}`, ...h.items.map((x) => line(x.key, x.item, fonts))) }
     head(p.header)
-    list(p.desktop)
+    if (p.motion) { const l = [...headerMoves(p.motion), ...sectionMoves(p.motion, 0, 0, keyOf)]; if (l.length) out.push('', '**The page itself**', ...l.map((x) => `- moves: ${x}`)) }
+    list(p.desktop, p.motion)
     if (p.phone.length) {
       out.push('', `## ${p.type} · phone ${PHONE_W}`)
       if (p.phoneHeader) head(p.phoneHeader)

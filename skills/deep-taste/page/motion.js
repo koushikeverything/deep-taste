@@ -127,7 +127,8 @@
     if (!on) return
     frames++
     try {
-      for (const a of document.getAnimations()) if (!seen.has(a)) { seen.add(a); readAnim(a) }
+      // one made ahead and held still begins when it is let go
+      for (const a of document.getAnimations()) if (!seen.has(a) && a.playState !== 'paused') { seen.add(a); readAnim(a) }
       // an element whose style moved lately is read each frame until it has rested for a while
       const t = now()
       frameAt = t

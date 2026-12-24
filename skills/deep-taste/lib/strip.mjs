@@ -35,7 +35,7 @@ async function burst(send, n, ms, from) {
 /**
  * The strips: the load, and up to four places where something appears on scroll. Returns their files.
  * @param {Send} send @param {{ start: () => Promise<number>, ready?: () => Promise<unknown>, dir: string, stops?: { section: number, y: number }[] }} o
- * start: sets the page loading again and says when; stops: how far down each reveal begins
+ * start: sets the page loading again and says when; stops: the scroll at which each reveal begins
  */
 export async function strips(send, { start, ready, dir, stops = [] }) {
   const out = []
@@ -52,7 +52,7 @@ export async function strips(send, { start, ready, dir, stops = [] }) {
   for (const s of stops.slice(0, 4)) {
     // up to just before it begins, then one more turn of the wheel
     for (let i = 0; i < 40; i++) {
-      const far = s.y - 200 - (await evaluate(send, 'scrollY'))
+      const far = s.y - 210 - (await evaluate(send, 'scrollY'))
       if (far < 60) break
       await wheel(Math.min(far, 700))
       await sleep(40)
@@ -60,6 +60,7 @@ export async function strips(send, { start, ready, dir, stops = [] }) {
     await sleep(250)
     const from = Date.now()
     await wheel(420)
+    await sleep(90) // the turn itself: a shot taken in it is torn
     await save(`section-${s.section}.png`, await burst(send, 8, 1300, from))
   }
   return { files: out, scenes }
@@ -69,8 +70,11 @@ const SCENES = `(() => [...document.querySelectorAll('canvas, video, lottie-play
 
 /** How each drawn scene of the first screen moves. @param {Send} send */
 export async function drawnScenes(send) {
-  const out = []
+  const out = [], boxes = new Set()
   for (const s of await evaluate(send, SCENES).catch(() => [])) {
+    // layers of one scene
+    if (boxes.has(String(s.box))) continue
+    boxes.add(String(s.box))
     const x = Math.max(0, s.box[0]), y = Math.max(0, s.box[1])
     const box = [x, y, Math.min(1440 - x, s.box[2]), Math.min(900, s.box[3])]
     if (box[2] < 40 || box[3] < 40) continue

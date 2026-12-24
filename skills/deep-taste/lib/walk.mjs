@@ -1068,7 +1068,7 @@ export async function motion(run) {
     mkdirSync(out, { recursive: true })
     try {
       const first = new Map()
-      for (const r of m.reveals) if (!first.has(r.section)) first.set(r.section, r.y)
+      for (const r of m.reveals) if (!first.has(r.section)) first.set(r.section, Math.max(0, r.y - (r.at ?? 0.85) * 900))
       const s = await strips(c.send, { start: async () => { await top(); await c.send('Page.reload'); return Date.now() }, ready: async () => { await checked(); await ready() }, dir: out, stops: [...first].slice(0, 4).map(([section, y]) => ({ section, y })) })
       m.strips = s.files
       m.scenes = s.scenes

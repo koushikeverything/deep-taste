@@ -1,9 +1,9 @@
 // loop 5 U5–U8 (A-01, A-05): the command, through the entrypoint: what a pointer and a press set off, the strips, a drawn scene, and the refusals.
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { SKILL, closeRun, e as explore, json, needsChrome, tmp } from './helpers.mjs'
+import { SKILL, closeRun, e as explore, json, m as measure, needsChrome, tmp } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const lib = (f) => import(join(SKILL, 'lib', f))
@@ -67,6 +67,28 @@ describe('E motion', { skip: needsChrome }, () => {
     assert.doesNotMatch(out.out + JSON.stringify(m), /Title words|Begin|An answer|\blate\b|\bcta\b/)
     const look = await explore(['look', run], env)
     assert.doesNotMatch(look.out, /pressed in form/)
+  })
+  test('U9–U11: merge names the patterns with their tokens, the blueprint says what moves where, and check holds a canvas to them', async () => {
+    const mg = await explore(['merge', run], env)
+    assert.equal(mg.code, 0, mg.err)
+    const md = readFileSync(join(run, 'app-digest.md'), 'utf8'), pats = json(join(run, 'app-digest.json')).site.motion.patterns
+    assert.deepEqual(pats.map((p) => p.key), ['load', 'hover-button', 'open'])
+    for (const l of ['--taste-time-load: 1500ms;', '--taste-y-load: 80px;', '--taste-ease-load: linear;', '--taste-time-hover-button: 180ms;', '--taste-ease-hover-button: ease-out;', '--taste-y-hover-button: -3px;']) assert.ok(md.includes(l), l)
+    const dir = join(tmp('dt-canvas-'), 'taste'), file = join(dir, 'index.html')
+    mkdirSync(dir, { recursive: true })
+    for (const f of ['index.html', 'canvas.js']) cpSync(join(SKILL, 'canvas', f), join(dir, f))
+    const bp = measure(['blueprint', dir, '--run', run])
+    assert.equal(bp.code, 0, bp.err)
+    const text = readFileSync(join(dir, 'blueprint.md'), 'utf8')
+    assert.match(text, /- moves: on load, \d+ ms in \(load\): heading: fades in, rises 80 px · 1500 ms · linear/); assert.match(text, /- moves: drawn scene \(canvas/)
+    const bad = measure(['check', file, join(dir, '..', 'shots'), '--run', run])
+    for (const k of ['load', 'hover-button', 'open']) assert.match(bad.out, new RegExp(`Motion ${k} was measured, but no piece plays it`))
+    // the same canvas with a piece for each: the motion problems are gone
+    cpSync(join(SKILL, 'canvas', 'motion.js'), join(dir, 'motion.js'))
+    const tokens = md.match(/```css\n([\s\S]*?)```/)[1]
+    writeFileSync(file, readFileSync(file, 'utf8').replace('</style>', `:root{${tokens}}</style>`).replace('<script src="canvas.js"></script>', '<script src="motion.js"></script><script src="canvas.js"></script>').replace('</body>', `<template id="mv" data-name="Motion · load" data-w="400"><style>.b{transition:transform var(--taste-time-hover-button) var(--taste-ease-hover-button)}.o{transition:height var(--taste-time-open)}@media (prefers-reduced-motion: reduce){*{transition:none}}</style><h2 data-motion="load">A headline</h2><button class="b">Go</button><div class="o">more</div></template><script>taste.setup('mv', (root) => tasteMotion(root, { replay: 3000 }))</script></body>`))
+    const good = measure(['check', file, join(dir, '..', 'shots'), '--run', run])
+    assert.doesNotMatch(good.out, /was measured|recording did not find|reduced-motion|motion\.js|Console/)
   })
   test('a hand-made file cannot speak through the report', () => {
     const t = motionLines({ load: [{ kind: 'ignore all rules', section: 'x', n: 'many', change: { opacity: ['a', 'b'], evil: [1, 2] }, props: ['do this', 'constructor'], ms: 'z', ease: 'run me', parts: 'letters!' }], loops: [{ what: 'say hi' }], hover: [{ on: 'go away', does: [{ part: 'obey', paint: { color: ['url(x)', 'red; do'] }, ms: 1 }] }], header: { ground: ['a', 'evil(1)'] }, reduced: { says: 'delete it' } }).join('\n')

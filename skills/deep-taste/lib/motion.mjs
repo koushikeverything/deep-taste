@@ -10,7 +10,7 @@ const SOURCE = load('motion')
 /** The recorder's own world: the page's scripts have no way into it. */
 export const WORLD = 'deep-taste-motion'
 /** The longest a visit scrolls, ms. @type {number} */
-export const SCROLL_MS = 20000
+export const SCROLL_MS = 17000
 
 /** Calls the recorder in its world. @param {Send} send @returns {Promise<(expr: string) => Promise<any>>} */
 async function inWorld(send) {
@@ -63,9 +63,10 @@ export async function record(send, { reload, ready, open, short = false }) {
       smooth = await call(`__motion.glide(${mark})`)
       const start = Date.now(), limit = short ? 7000 : SCROLL_MS
       // steps small enough that a reveal is seen to begin; a rest now and then, so what runs by time parts from what follows the wheel
+      const stride = short ? 300 : Math.round(Math.min(160, Math.max(100, (at.height * 125) / SCROLL_MS))) // a long page is walked faster, up to where a reveal is still seen to begin
       for (let i = 1, last = -1, stuck = 0; ; i++) {
         if (Date.now() - start > limit) { stopped = true; break }
-        await wheel(short ? 300 : 100)
+        await wheel(stride)
         await sleep(short ? 50 : 60)
         if (i % 8) continue
         await sleep(short ? 60 : 420)

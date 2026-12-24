@@ -208,11 +208,13 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
     }).sort((a, b) => a.start - b.start)
   }
   const alive = moves.filter((m) => !m.gone)
-  const loadMoves = alive.filter((m) => m.phase === 'load'), downMoves = alive.filter((m) => m.phase === 'scroll' && !m.k.fixed && m.k.kind !== 'header' && m.k.kind !== 'nav item')
+  // what plays below the first screen while the page loads is seen by nobody
+  const loadMoves = alive.filter((m) => m.phase === 'load' && m.top < H), downMoves = alive.filter((m) => m.phase === 'scroll' && !m.k.fixed && m.k.kind !== 'header' && m.k.kind !== 'nav item')
   const again = new Set(alive.filter((m) => m.phase === 'back').map((m) => m.k.i))
   const load = grouped(loadMoves).slice(0, 24)
   /** @type {any[]} */
-  const reveals = grouped(downMoves).slice(0, 40)
+  // something moved far above the screen is not seen coming in: a script keeps it there
+  const reveals = grouped(downMoves).filter((/** @type {any} */ g) => !(typeof g.at === 'number' && g.at < -0.1)).slice(0, 40)
   for (const g of reveals) g.again = downMoves.some((m) => again.has(m.k.i) && kindOf(m.k) === g.kind && sectionOf(m.k) === g.section)
 
   /** what a rest of the pointer, or a press, sets off @param {string} start */
