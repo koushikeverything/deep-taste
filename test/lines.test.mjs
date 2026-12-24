@@ -70,7 +70,7 @@ describe('what the blueprint keeps', { skip: needsChrome }, () => {
     assert.match(md, /## other-2 · desktop 1440 \(snap 2 of the walk\)/)
     assert.match(md, /hero\*\*.*a picture covers the ground: read its colour from the shot/)
     assert.match(md, /`other\.2\.\d+` rule ×3 every 61: x 100, y \d+, 1240×1 · #cccccc/)
-    assert.doesNotMatch(md, /Opening|Cells/)
+    assert.doesNotMatch(md.replaceAll('**Opening** ·', ''), /Opening|Cells/) // the page's words; the blueprint's own label is not one
   })
 })
 

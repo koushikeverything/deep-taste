@@ -34,7 +34,7 @@ import { evaluate, sleep, timeout } from './chrome.mjs'
 import { breakpoints } from './breakpoints.mjs'
 import { authored, fit, mediaQueries } from './fluid.mjs'
 import { wordmark } from './wordmark.mjs'
-import { COMPONENTS, COPY, EFFECTS, FACES, HIDDEN, MEDIA, MENU, QUALITY, REGIONS, ROLL_BACK, SECTIONS, SETTLE, SETTLE_ONCE, TYPE, UNROLL, probe } from './page.mjs'
+import { COMPONENTS, COPY, EFFECTS, FACES, HIDDEN, MEDIA, MENU, QUALITY, REGIONS, ROLL_BACK, SECTIONS, SETTLE, SETTLE_ONCE, SIGNS, TYPE, UNROLL, probe } from './page.mjs'
 import { quote } from './digest-format.mjs'
 import { quality } from './quality.mjs'
 import { scrub } from './scrub.mjs'
@@ -220,6 +220,8 @@ export async function sweep(send, opts) {
   }
   const rollBack = async () => { if (opts.unroll === true) await evaluate(send, ROLL_BACK).catch(() => null) }
   let windowed = false
+  /** 1.5.1: signs that the page moves @type {Record<string, number> | null} */
+  let signs = null
   /** the phone's header as it stood before the scroll @type {{ header: any, nav: any } | null} */
   let before = null
   /** @param {number} w @param {boolean} phone */
@@ -331,6 +333,8 @@ export async function sweep(send, opts) {
         /** what covers the page can open a while after the load: looked for before the scroll and after it */
         const clear = async () => { const said = await opts.ready?.()?.catch?.((/** @type {any} */ e) => { if (e?.challenge) challenged = true; throw e }); if (said && !notes.includes(String(said))) notes.push(String(said)) }
         await clear()
+        // 1.5.1: the phone's first screen as a visitor meets it: many headers hide on the scroll that follows
+        if (shots) { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(shots, `${w}-top.png`), Buffer.from(r.data, 'base64')) }
         before = { header: (await read(SECTIONS))?.header ?? null, nav: await read(NAV) }
         await unroll()
         stuck = 0 // another page load: nothing is known to be stuck
@@ -342,7 +346,9 @@ export async function sweep(send, opts) {
         await settleDom(send, 3000)
         await unroll()
       }
+      if (w === RICH && opts.site !== false) signs = signsFrom(await read(SIGNS).catch(() => null))
       await measure(w, phone)
+      if (phone && shots) at[at.length - 1].top = `widths/${w}-top.png`
       if (phone && opts.openMenu) {
         await rollBack()
         const row = at[at.length - 1]
@@ -410,11 +416,18 @@ export async function sweep(send, opts) {
       r.sizes = sizes
       r.fit = sizes.length >= 2 ? fit(sizes) : null
     }
-  const out = { version: 1, widths, original: { width: original.width, height: original.height }, phone: widths.includes(PHONE_W) ? { width: PHONE_W, reloaded } : null, at, rich, fluid, notes, breakpoints: /** @type {any} */ (null) }
+  const out = { version: 1, ...(signs ? { signs } : {}), widths, original: { width: original.width, height: original.height }, phone: widths.includes(PHONE_W) ? { width: PHONE_W, reloaded } : null, at, rich, fluid, notes, breakpoints: /** @type {any} */ (null) }
   out.breakpoints = breakpoints(out)
   return out
 }
 
+/** 1.5.1: the page answers in its own world and may answer anything: only whole numbers, by our own names, are kept @param {any} s */
+const signsFrom = (s) => (s && typeof s === 'object' ? Object.fromEntries(['stick', 'runs', 'enters', 'films', 'scenes', 'held'].map((k) => [k, typeof s[k] === 'number' && Number.isFinite(s[k]) ? Math.min(9999, Math.max(0, Math.round(s[k]))) : 0])) : null)
+/** 1.5.1: signs of motion in words, or '' when there are none (or an older sweep) @param {any} s */
+export const signsOf = (s) => {
+  const n = (/** @type {string} */ k) => (Number.isFinite(s?.[k]) && s[k] > 0 ? Math.round(s[k]) : 0)
+  return [n('stick') && `${n('stick')} that stick`, n('runs') && `${n('runs')} that run on`, n('enters') && `${n('enters')} that come in`, n('held') && `${n('held')} moved by a script`, n('films') && `${n('films')} film${n('films') > 1 ? 's' : ''}`, n('scenes') && `${n('scenes')} drawn scene${n('scenes') > 1 ? 's' : ''}`].filter(Boolean).join(', ')
+}
 /**
  * The console lines for a sweep: its widths, the breakpoint table, the fitted fluid sizes and the 1440
  * section types. Built from numbers, section types and role names only.
@@ -429,6 +442,7 @@ export function sweepSummary(sw) {
     `Authored breakpoints: ${sw.breakpoints?.authored?.length ? sw.breakpoints.authored.join(', ') : 'none read'}`,
     rows.length ? 'What changes:\n' + rows.map((/** @type {any} */ r) => `- ${r.width}${r.authored.length ? '' : ` (seen between ${r.from} and ${r.to})`}: ${r.changes.join('; ')}`).join('\n') : 'What changes: nothing measured changes between the widths',
     roles.length ? 'Fluid type (fitted over the widths): ' + roles.map(([k, r]) => `${k} ${/** @type {any} */ (r).fit.value ?? /** @type {any} */ (r).fit.description}`).join(' | ') : '',
+    ...(signsOf(sw.signs) ? [`It shows signs of motion (${signsOf(sw.signs)}): record it now, before the next page, with \`node explore.mjs motion <run>\``] : []),
     at ? `Sections at ${RICH}: ${at.sections.map((/** @type {any} */ s) => s.type).join(', ') || 'none'}` : '',
     ...(sw.notes ?? []).map((/** @type {string} */ n) => `⚠ ${n}`),
   ].filter(Boolean)

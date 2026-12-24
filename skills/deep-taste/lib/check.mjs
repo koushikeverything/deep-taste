@@ -3,12 +3,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { blueprintItems, blueprintMarkdown, blueprintPages, elementChecks } from './blueprint.mjs'
+import { blueprintItems, blueprintMarkdown, blueprintPages, elementChecks, openingChecks } from './blueprint.mjs'
 import { landedBar, urlBar } from './robots.mjs'
 import { siteNameInPieces, audit, canvasChecks, copiedPhrases, copyGramsOf, drawnAs, leaks, loadDigest, loadSite, siteChecks, swappedWeights } from './audit.mjs'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { isSystemFont } from './fonts.mjs'
-import { loadPatterns, motionChecks } from './motion-check.mjs'
+import { loadPatterns, motionChecks, unrecordedChecks } from './motion-check.mjs'
 import { CHECK } from './page.mjs'
 import { readTasteVars } from './tokens.mjs'
 
@@ -185,7 +185,8 @@ export function siteWidthChecks(passes, site, redrawn = new Map()) {
         const tally = Object.entries(t.theme).sort((a, b) => b[1] - a[1])
         const main = tally.length && (tally.length === 1 || tally[0][1] > tally[1][1]) ? tally[0][0] : null
         const key = `${it.id}|${sec.type}`
-        if (main && sec.theme && sec.theme !== main && !themed.has(key)) { themed.add(key); problems.push(`${it.id}: [data-section=${sec.type}] is drawn ${sec.theme}, but the site's ${t.type} sections are ${main} (${tally.map(([k, v]) => `${k} ${v}`).join(', ')}): paint it on the ${main} ground the digest gives.`) }
+        // 1.5.1: a type that is seen both ways on the site may be drawn either way
+        if (main && sec.theme && sec.theme !== main && !(t.theme[sec.theme] > 0) && !themed.has(key)) { themed.add(key); problems.push(`${it.id}: [data-section=${sec.type}] is drawn ${sec.theme}, but the site's ${t.type} sections are ${main} (${tally.map(([k, v]) => `${k} ${v}`).join(', ')}): paint it on the ${main} ground the digest gives.`) }
       }
       for (const r of it.roles) {
         const f = site.fluid[r.role]
@@ -204,6 +205,14 @@ export function siteWidthChecks(passes, site, redrawn = new Map()) {
   warnings.push(...unknown)
   return { problems, warnings }
 }
+
+/** waits for what is on its way in and will end soon, in the page and in its shadow roots; loops are left alone */
+const ENTERED = `(async () => {
+  const roots = [document]; for (const r of roots) for (const e of r.querySelectorAll('*')) if (e.shadowRoot) roots.push(e.shadowRoot)
+  const on = [...new Set(roots.flatMap((r) => r.getAnimations()))].filter((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime < 8000)
+  await Promise.race([Promise.all(on.map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 5000))])
+  return on.length
+})()`
 
 /** The gate before a canvas is done: prints problems (exit 1) and warnings, then shoots every piece alone. @param {string} file index.html @param {string} out folder @param {{ run?: string }} [opts] */
 export async function check(file, out, opts = {}) {
@@ -226,6 +235,8 @@ export async function check(file, out, opts = {}) {
       await viewport(send, Math.max(it.w, 320), 900, false, 2)
       await go(send, events, `${url}?solo=${encodeURIComponent(it.id)}`)
       await sleep(900)
+      // 1.5.1: an entrance that starts late is let finish (5 s at most), so that the shot shows the piece whole
+      await evaluate(send, ENTERED).catch(() => {})
       let box = await evaluate(send, `(() => { const r = document.querySelector('.tc-frame').getBoundingClientRect(); return { x: r.x, y: r.y, width: Math.ceil(r.width), height: Math.ceil(r.height) } })()`)
       if (box.height > 900) {
         // a tall item gets a viewport as tall as itself, so nothing is cut at the fold
@@ -307,6 +318,9 @@ export async function check(file, out, opts = {}) {
       const mc = motionChecks({ html, coverage: covText, patterns: loadPatterns(readJson(/** @type {string} */ (found.path))?.site?.motion), vars: readTasteVars(html).light, helper: existsSync(join(dir, 'motion.js')) })
       r.problems.push(...mc.problems)
       r.warnings.push(...mc.warnings)
+      const uc = unrecordedChecks(readJson(/** @type {string} */ (found.path))?.site, covText)
+      r.problems.push(...uc.problems)
+      r.warnings.push(...uc.warnings)
       // A-09: what is drawn, held to what was measured; a run from before 1.4.1 has no outlines, so nothing to hold
       const runDir = dirname(/** @type {string} */ (found.path))
       const bp = blueprintPages(runDir), items = blueprintItems(bp)
@@ -317,7 +331,7 @@ export async function check(file, out, opts = {}) {
         const at = (/** @type {number} */ w) => passes.find((/** @type {any} */ p) => p.width === w)?.pieces ?? []
         const ec = elementChecks(at(1440), items, at(375), swappedWeights(html))
         r.problems.push(...ec.problems)
-        r.warnings.push(...ec.warnings)
+        r.warnings.push(...ec.warnings, ...openingChecks(bp, [...at(1440), ...at(375)], covText))
       }
       // W7: the site's words, as the run kept them (element labels, type samples, page titles); never written anywhere
       const cp = copiedPhrases(html, accountStrings(runDir).labels, 8, runCopyGrams(runDir))
