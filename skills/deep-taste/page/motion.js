@@ -18,11 +18,15 @@
   let frames = 0, frameAt = 0, cutEls = 0, cutAnims = 0, phase = 'load', on = true, lastY = -1
   /** what scrolls: the page, or a window of its own that holds it @type {Element | null} */
   let win = null
+  /** what the pointer rests on; not on the global, where an element's id could stand @type {[string, Element][] | null} */
+  let targets = null
   const top = () => (win ? win.scrollTop : scrollY)
   const round = (/** @type {number} */ v, k = 100) => Math.round(v * k) / k
 
   /** what a thing is, in words of this file @param {Element} e */
-  const kindOf = (e) => {
+  const kindOf = (e) => { try { return kindIn(e) } catch { return 'block' } } // a form's field named tagName or closest stands in its place
+  /** @param {Element} e */
+  const kindIn = (e) => {
     const t = e.tagName.toLowerCase()
     if (e.closest('svg') && t !== 'svg') return 'line'
     if (/^(img|picture|video|canvas|svg|iframe)$/.test(t)) return t === 'svg' ? 'drawing' : t === 'canvas' ? 'scene' : 'media'
@@ -89,10 +93,12 @@
     if (last && s.length < LONG && frameAt > last[0] + 20) s.push([frameAt, last[1], last[2]])
   }
 
+  /** a colour in numbers, whole, or null: anything may stand in brackets when a page writes var() beside it @param {unknown} v */
+  const colour = (v) => { const s = String(v ?? ''); return s.length <= 80 && /^(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\((?:[-+\d.e]+(?:%|deg)?|none|[\s,/]){1,24}\)|color\((?:srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020)(?:[-+\d.e]+%?|none|[\s/]){1,20}\))$/i.test(s) ? s : null }
   /** a keyframe value in numbers where it is a length, else a word of this file's @param {string} p @param {any} v */
   const frameValue = (p, v) => {
     const s = String(v ?? '')
-    if (/color/i.test(p)) return /^#|^rgb|^oklch|^hsl/i.test(s) ? s.replace(/[^#\w.,()%/ -]/g, '').slice(0, 40) : null
+    if (/color/i.test(p)) return colour(s)
     if (/^(opacity|scale|rotate|translate|width|height|top|left|right|bottom|strokeDashoffset|maxHeight|letterSpacing)$/.test(p)) return /^[-\d.a-z% ]{1,40}$/i.test(s) ? s : null
     if (p === 'transform') return /^(?:none|(?:(?:translate|translate3d|translateX|translateY|translateZ|scale|scale3d|scaleX|scaleY|rotate|rotateX|rotateY|rotateZ|skewX|skewY|skew|perspective|matrix|matrix3d)\([-\d.a-z%, +*/()]{1,120}\) ?){1,6})$/i.test(s) ? s.slice(0, 200) : null
     if (/filter/i.test(p)) return /^(?:none|(?:(?:blur|brightness|saturate|contrast|grayscale|opacity)\([-\d.a-z%]{1,16}\) ?){1,4})$/i.test(s) ? s : null
@@ -115,7 +121,7 @@
     // CSS puts the easing on the keyframes, a script on the whole; a transition on the whole as well
     const own = t.easing && t.easing !== 'linear' ? t.easing : k[0]?.easing
     anims.push({
-      el: el.i, own: g.__targets?.some((/** @type {any} */ t) => t[1] === f.target) ?? false, by: a.constructor.name === 'CSSTransition' ? 'transition' : a.constructor.name === 'CSSAnimation' ? 'css' : 'script', line: kind, axis: tl?.axis === 'inline' || tl?.axis === 'x' ? 'x' : 'y',
+      el: el.i, own: targets?.some((t) => t[1] === f.target) ?? false, by: a.constructor.name === 'CSSTransition' ? 'transition' : a.constructor.name === 'CSSAnimation' ? 'css' : 'script', line: kind, axis: tl?.axis === 'inline' || tl?.axis === 'x' ? 'x' : 'y',
       props, from: k.length ? ends(k[0]) : {}, to: k.length ? ends(k[k.length - 1]) : {}, stops: k.length,
       ms: typeof t.duration === 'number' ? round(t.duration, 1) : 0, delay: kind === 'time' ? round(t.delay, 1) : 0, loops: t.iterations === Infinity ? -1 : round(t.iterations, 10), alternate: /alternate/.test(t.direction),
       ease: /^(?:linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\([-\d., ]{1,60}\))$/.test(String(own)) ? String(own) : /^linear\(/.test(String(own)) ? 'spring' : /^steps/.test(String(own)) ? 'steps' : null,
@@ -128,11 +134,11 @@
     frames++
     try {
       // one made ahead and held still begins when it is let go
-      for (const a of document.getAnimations()) if (!seen.has(a) && a.playState !== 'paused') { seen.add(a); readAnim(a) }
+      for (const a of document.getAnimations()) if (!seen.has(a) && a.playState !== 'paused') { seen.add(a); try { readAnim(a) } catch {} }
       // an element whose style moved lately is read each frame until it has rested for a while
       const t = now()
       frameAt = t
-      for (const m of moved) { sample(m.e); if (t - m.t > 260) { moved.delete(m); byEl.delete(m.e) } }
+      for (const m of moved) { try { sample(m.e) } catch {} if (t - m.t > 260) { moved.delete(m); byEl.delete(m.e) } }
       const y = Math.round(top())
       if (y !== lastY) { if (scroll.length < 4000) scroll.push([t, y]); lastY = y }
     } catch {}
@@ -198,7 +204,7 @@
     glide(t) { const l = scroll.filter((x) => x[0] >= t); return l.length ? { ms: Math.round(l[l.length - 1][0] - l[0][0]), frames: l.length } : null },
     /** U5: one of each kind of thing a pointer rests on, the largest of its kind near the top; brings the nth into view and says where it is @param {number} n */
     target(n) {
-      if (!g.__targets) {
+      if (!targets) {
         const pick = new Map()
         for (const e of document.querySelectorAll('a[href], button, [role=button], article, li')) {
           const r = e.getBoundingClientRect(), k = kindOf(e)
@@ -207,16 +213,16 @@
           const name = k === 'button' ? (solid ? 'button' : 'link') : k
           if (!pick.has(name)) pick.set(name, e)
         }
-        g.__targets = [...pick]
+        targets = [...pick]
       }
-      const t = g.__targets[n]
+      const t = targets[n]
       if (!t || !t[1].isConnected) return null
       t[1].scrollIntoView({ block: 'center', behavior: 'instant' })
       const r = t[1].getBoundingClientRect()
       return { name: t[0], x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
     },
     /** does the pointer rest on it? @param {number} n */
-    holds(n) { return !!g.__targets?.[n]?.[1].matches(':hover') },
+    holds(n) { return !!targets?.[n]?.[1].matches(':hover') },
     /** the header as it stands: is it there, how high, on what ground */
     header() {
       const all = [...document.querySelectorAll('header, [role=banner], nav')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > innerWidth * 0.5 && r.height > 20 && r.height < 260 })
@@ -225,7 +231,7 @@
       const r = e.getBoundingClientRect()
       let ground = '', held = false, shadow = false, blur = false
       for (let p = /** @type {Element | null} */ (e); p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); held ||= /fixed|sticky/.test(cs.position); if (!ground && !/^rgba\(.*, 0\)$|^transparent$/.test(cs.backgroundColor)) ground = cs.backgroundColor; shadow ||= cs.boxShadow !== 'none'; blur ||= /blur/.test(cs.backdropFilter || '') }
-      return { held, top: Math.round(r.top), h: Math.round(r.height), seen: r.bottom > 4 && r.top < innerHeight && Number(getComputedStyle(e).opacity) > 0.1, ground: /^(rgb|rgba|oklch|oklab|color|lab)\([-\d.a-z%, /]+\)$/i.test(ground) ? ground : null, shadow, blur }
+      return { held, top: Math.round(r.top), h: Math.round(r.height), seen: r.bottom > 4 && r.top < innerHeight && Number(getComputedStyle(e).opacity) > 0.1, ground: colour(ground) ?? null, shadow, blur }
     },
     /** no more reading */
     stop() { on = false; watch.disconnect(); words.disconnect() },

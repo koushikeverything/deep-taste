@@ -31,7 +31,7 @@ export function changeWords(c, loop = false) {
 }
 const PROPS = /** @type {Record<string, string>} */ ({ boxShadow: 'shadow', width: 'width', height: 'height', maxHeight: 'height', gridTemplateRows: 'height', backgroundPosition: 'background position', maskImage: 'mask', clipPath: 'clip', borderColor: 'border colour', color: 'ink', backgroundColor: 'ground' })
 const propWords = (/** @type {any} */ p) => [...new Set((Array.isArray(p) ? p : []).map((x) => (Object.hasOwn(PROPS, x) ? PROPS[x] : null)).filter(Boolean))].map((x) => `${x} changes`)
-const colour = (/** @type {any} */ v) => (/^(?:#[0-9a-f]{3,8}|(?:rgba?|oklch|oklab|hsla?|color)\([-\d.a-z%, /]{3,60}\))$/i.test(String(v)) ? String(v) : null)
+const colour = (/** @type {any} */ v) => (String(v).length <= 80 && /^(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\((?:[-+\d.e]+(?:%|deg)?|none|[\s,/]){1,24}\)|color\((?:srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020)(?:[-+\d.e]+%?|none|[\s/]){1,20}\))$/i.test(String(v)) ? String(v) : null)
 
 /** One movement. @param {any} g */
 export function moveLine(g) {

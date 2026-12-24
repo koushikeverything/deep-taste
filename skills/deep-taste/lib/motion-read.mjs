@@ -79,6 +79,7 @@ const lead = (a, b) => CHANNELS.reduce((best, _, i) => (Math.abs(a[i] - b[i]) / 
  */
 export function readMotion(rec, { sections = [], calm = null } = {}) {
   const raw = rec.raw, H = raw.h || 900
+  let fits = 0 // a page with thousands of movements: the first ones are measured whole (F-03)
   const phaseAt = (/** @type {number} */ t) => { let p = 'load'; for (const [at, name] of raw.marks) if (at <= t) p = name; return p }
   const sectionOf = (/** @type {any} */ k) => { if (k.fixed || k.kind === 'header' || k.kind === 'nav item') return 0; const y = k.box[1] + Math.min(k.box[3], 200) / 2; const i = sections.findIndex(([t, h]) => y >= t - 4 && y < t + h); return i + 1 }
   const kindOf = (/** @type {any} */ k) => (KINDS.includes(k.kind) ? k.kind : 'shape')
@@ -170,7 +171,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
       }
       const goal = Math.abs(b[c] - a[c]) >= SEEN[c] ? b : null
       if (!goal) continue // out and back again: nothing arrived
-      const fit = fitEase(s.map((/** @type {any} */ x) => [x[0], (x[2][c] - a[c]) / (goal[c] - a[c])]))
+      const fit = fits++ > 500 ? null : fitEase(s.map((/** @type {any} */ x) => [x[0], (x[2][c] - a[c]) / (goal[c] - a[c])]))
       if (!fit || fit.ms < 60) continue
       const y0 = s[go][1]
       moves.push({ k, phase, start: fit.start, delay: null, ms: fit.ms, ease: fit.spring ? 'spring' : fit.off <= 0.12 ? fit.ease : null, fitted: true, off: fit.off, known: fit.known, change: change(a, goal), props: [], top: k.box[1] - y0, y: y0, by: 'script', pseudo: false, own: false, paint: {} })

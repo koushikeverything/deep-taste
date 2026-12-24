@@ -3,19 +3,22 @@
 // slows the page down, so nothing is timed here. Pictures are opened in a world of their own, where the page's scripts cannot see them.
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { evaluate, sleep, timeout } from './chrome.mjs'
+import { sleep, timeout } from './chrome.mjs'
+import { wheelBy } from './wheel.mjs'
 import { load } from './page.mjs'
 
 /** @typedef {import('./chrome.mjs').Send} Send */
 const STRIP = load('strip')
 
-/** @param {Send} send @param {string[]} pictures @param {string[]} labels @param {boolean} draw */
-async function inOwnWorld(send, pictures, labels, draw) {
+/** An expression in a world of the skill's own: the page cannot patch what it uses, nor keep it waiting. @param {Send} send @param {string} expression @param {number} [ms] */
+async function own(send, expression, ms = 5000) {
   const { frameTree } = await send('Page.getFrameTree')
   const { executionContextId } = await send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'deep-taste' })
-  const r = await send('Runtime.evaluate', { expression: `(${STRIP})(${JSON.stringify(pictures)}, ${JSON.stringify(labels)}, ${draw})`, contextId: executionContextId, returnByValue: true, awaitPromise: true })
-  return r.exceptionDetails ? null : r.result.value
+  const r = await timeout(send('Runtime.evaluate', { expression, contextId: executionContextId, returnByValue: true, awaitPromise: true }), ms)
+  return !r || r.exceptionDetails ? null : r.result.value
 }
+/** @param {Send} send @param {string[]} pictures @param {string[]} labels @param {boolean} draw */
+const inOwnWorld = (send, pictures, labels, draw) => own(send, `(${STRIP})(${JSON.stringify(pictures)}, ${JSON.stringify(labels)}, ${draw})`, 20_000)
 /** @param {Send} send @param {number[]} box @param {number} scale @returns {Promise<string>} */
 const shot = async (send, [x, y, width, height], scale) => (await timeout(send('Page.captureScreenshot', { format: 'jpeg', quality: 60, clip: { x, y, width, height, scale } }).catch(() => null), 2500))?.data ?? ''
 
@@ -25,7 +28,7 @@ async function burst(send, n, ms, from) {
   for (let i = 0; i < n; i++) {
     const due = from + (i * ms) / (n - 1) - Date.now()
     if (due > 0) await sleep(due)
-    const at = Math.round(Date.now() - from), top = await evaluate(send, 'scrollY').catch(() => 0)
+    const at = Math.round(Date.now() - from), top = Number(await own(send, 'scrollY')) || 0
     const p = await shot(send, [0, top, 1440, 900], 1 / 3)
     if (p) { labels.push(`${at} ms`); pictures.push(p) }
   }
@@ -34,10 +37,10 @@ async function burst(send, n, ms, from) {
 
 /**
  * The strips: the load, and up to four places where something appears on scroll. Returns their files.
- * @param {Send} send @param {{ start: () => Promise<number>, ready?: () => Promise<unknown>, dir: string, stops?: { section: number, y: number }[] }} o
- * start: sets the page loading again and says when; stops: the scroll at which each reveal begins
+ * @param {Send} send @param {{ start: () => Promise<number>, ready?: () => Promise<unknown>, dir: string, stops?: { section: number, y: number }[], until?: number }} o
+ * start: sets the page loading again and says when; stops: the scroll at which each reveal begins; until: no further strip is begun after this time
  */
-export async function strips(send, { start, ready, dir, stops = [] }) {
+export async function strips(send, { start, ready, dir, stops = [], until = Infinity }) {
   const out = []
   const save = async (/** @type {string} */ name, /** @type {{ pictures: string[], labels: string[] }} */ b) => {
     const png = await inOwnWorld(send, b.pictures, b.labels, true)
@@ -48,11 +51,12 @@ export async function strips(send, { start, ready, dir, stops = [] }) {
   await save('load.png', await burst(send, 12, 2600, await start()))
   await ready?.()
   const scenes = await drawnScenes(send)
-  const wheel = (/** @type {number} */ d) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 3, y: 450, deltaX: 0, deltaY: d })
+  const wheel = (/** @type {number} */ d) => wheelBy(send, 3, 450, d)
   for (const s of stops.slice(0, 4)) {
+    if (Date.now() > until) break
     // up to just before it begins, then one more turn of the wheel
     for (let i = 0; i < 40; i++) {
-      const far = s.y - 210 - (await evaluate(send, 'scrollY'))
+      const far = s.y - 210 - (Number(await own(send, 'scrollY')) || 0)
       if (far < 60) break
       await wheel(Math.min(far, 700))
       await sleep(40)
@@ -66,12 +70,15 @@ export async function strips(send, { start, ready, dir, stops = [] }) {
   return { files: out, scenes }
 }
 
+const KINDS = ['video', 'canvas', 'animation file']
 const SCENES = `(() => [...document.querySelectorAll('canvas, video, lottie-player, dotlottie-player, [data-rive], rive-canvas')].map((e) => { const r = e.getBoundingClientRect(); return { kind: e.tagName === 'VIDEO' ? 'video' : e.tagName === 'CANVAS' ? 'canvas' : 'animation file', box: [r.left, r.top + scrollY, r.width, r.height].map(Math.round), top: r.top } }).filter((s) => s.box[2] * s.box[3] > innerWidth * innerHeight * 0.08 && s.top < innerHeight * 0.9 && s.box[2] > 0).slice(0, 2))()`
 
 /** How each drawn scene of the first screen moves. @param {Send} send */
 export async function drawnScenes(send) {
   const out = [], boxes = new Set()
-  for (const s of await evaluate(send, SCENES).catch(() => [])) {
+  const found = await own(send, SCENES)
+  for (const s of (Array.isArray(found) ? found : []).slice(0, 2)) {
+    if (!KINDS.includes(s?.kind) || !Array.isArray(s.box) || s.box.length !== 4 || !s.box.every(Number.isFinite)) continue
     // layers of one scene
     if (boxes.has(String(s.box))) continue
     boxes.add(String(s.box))

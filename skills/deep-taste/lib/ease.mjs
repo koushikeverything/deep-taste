@@ -50,7 +50,8 @@ export function fitEase(samples) {
   const lo = first ? s[first - 1][0] : s[first][0] - 17, gap = Math.min(50, Math.max(4, frame))
   // a curve that lands softly is drawn as arrived well before it is: the rest after it counts, and the end may lie in it
   const long = (s[last][0] - lo) * 0.4
-  const body = s.slice(first).filter(([t]) => t <= s[last][0] + long)
+  const whole = s.slice(first).filter(([t]) => t <= s[last][0] + long), thin = Math.ceil(whole.length / 120)
+  const body = whole.filter((_, i) => i % thin === 0 || i === whole.length - 1) // enough points; a long one costs no more than a short one
   const end = s[last][0], before = s[last - 1]?.[0] ?? end
   // where each value may go: handles, start, end. The end is never sooner than the last frame still moving
   const min = [0, -2, 0, -2, lo - 1, before], max = [1, 3, 1, 3, s[first][0], end + long]

@@ -2,6 +2,7 @@
 // loop 5 U2, U4 (R-01, R-09): visits a page with the recorder (page/motion.js) in place: the load, a wheel down with rests, a rest, a
 // little way back up, the pointer moved without a press. A second, shorter visit under reduced motion. Read-only.
 import { load } from './page.mjs'
+import { wheelBy } from './wheel.mjs'
 import { sleep } from './chrome.mjs'
 import { readMotion } from './motion-read.mjs'
 
@@ -48,7 +49,7 @@ export async function record(send, { reload, ready, open, short = false }) {
     await ready?.()
     await sleep(300)
     const at = await call('__motion.ground()')
-    const wheel = (/** @type {number} */ d) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: d })
+    const wheel = (/** @type {number} */ d) => wheelBy(send, at.x, at.y, d)
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })
     const header = { top: await call('__motion.header()'), down: null, up: null }
     /** @type {{ ms: number, frames: number } | null} */
@@ -122,7 +123,7 @@ export async function motionOf(send, opts) {
   let calm = null
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   try { calm = await record(send, { ...opts, short: true }) } catch (e) {
-    if (/** @type {any} */ (e)?.challenge) throw e
+    if (/** @type {any} */ (e)?.challenge || /** @type {any} */ (e)?.wall || /** @type {any} */ (e)?.stop) throw e
   } finally { await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: '' }] }).catch(() => {}) }
   return readMotion(full, { sections: opts.sections ?? [], calm })
 }
