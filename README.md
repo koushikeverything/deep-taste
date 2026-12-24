@@ -129,6 +129,16 @@ The agent runs these. You can too.
   a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
   the banner, and never click at all once you're signed in.
 
+## What's new in 1.4.5
+
+- **Sites that scroll inside a window of their own** are measured from top to bottom at every width. Before,
+  only their first screen was seen. The page is put back as it was; signed-in products are not touched.
+- **Lettering for drawn logos:** when a header's name is a drawing, the blueprint names open fonts built like its
+  letters, with weight and size, so an invented name can stand there in the same spirit. Never the logo or its name.
+- **Every picture of a set** is counted in the blueprint, by size, with pictures drawn as backgrounds.
+- **Column widths on phones** follow the cards, not the text padded inside them, and a page under a thin row at the
+  top is split into its sections.
+
 ## What's new in 1.4.4
 
 - **Stand-in fonts at every weight:** the open font that replaces a closed one is drawn as heavy as the site's

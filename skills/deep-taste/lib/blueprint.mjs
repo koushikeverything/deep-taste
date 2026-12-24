@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { deltaE, rgba } from './audit.mjs'
 import { quote } from './digest-format.mjs'
-import { writeInside } from './fonts.mjs'
+import { faceTable, writeInside } from './fonts.mjs'
 import { scrub } from './scrub.mjs'
 import { gapBefore } from './site-digest.mjs'
 import { SECTION_TYPES } from './sections.mjs'
@@ -29,14 +29,21 @@ const ALIGNS = ['start', 'left', 'center', 'right', 'end', 'justify']
 const TAGS = 'h1 h2 h3 h4 h5 h6 p a span div li label button strong em b i small sup sub time code pre blockquote cite q dt dd td th figcaption summary legend address mark img picture video canvas svg iframe object embed'.split(' ')
 const one = (/** @type {string[]} */ list, /** @type {unknown} */ v, /** @type {string} */ none) => (list.includes(String(v)) ? String(v) : none)
 
-/** @typedef {{ kind: string, tag: string, box: number[], n: number, size: number | null, lineHeight: number | null, weight: number | null, tracking: number, colour: string | null, align: string, transform: string, line: string, fill: string | null, border: { w: number, colour: string, all: boolean } | null, radius: number | null, columns: number | null, gap: number | null, step: number | null, font: string | null, tile?: { box: number[], fill: string, radius: number } }} Item */
+/** @typedef {{ kind: string, tag: string, box: number[], n: number, size: number | null, lineHeight: number | null, weight: number | null, tracking: number, colour: string | null, align: string, transform: string, line: string, fill: string | null, border: { w: number, colour: string, all: boolean } | null, radius: number | null, columns: number | null, gap: number | null, step: number | null, font: string | null, face?: import('./wordmark.mjs').Mark, tile?: { box: number[], fill: string, radius: number } }} Item */
+/** 1.4.5: the open faces near a drawn wordmark, as kept in sweep.json: names of our own table, numbers and a hex colour @param {any} f @returns {import('./wordmark.mjs').Mark | null} */
+function faceOf(f) {
+  if (!f || !Array.isArray(f.names) || num(f.size) === null || num(f.weight) === null) return null
+  const table = faceTable(), names = f.names.filter((/** @type {unknown} */ n) => typeof n === 'string' && Object.hasOwn(table, n)).slice(0, 3)
+  return names.length ? { names, weight: f.weight, serif: f.serif === true, contrast: /** @type {any} */ (one(['high', 'some', 'low'], f.contrast, 'some')), caps: f.caps === true, size: f.size, tracking: num(f.tracking) ?? 0, ink: hex(f.ink) } : null
+}
 /** An outline entry as kept in sweep.json, reduced to numbers, hex colours and plain words. @param {any} o @returns {Item | null} */
 function itemOf(o) {
   if (!o || !Array.isArray(o.box) || o.box.length !== 4 || !o.box.every((/** @type {unknown} */ v) => num(v) !== null)) return null
   const border = o.border && hex(o.border.colour) && num(o.border.w) !== null ? { w: o.border.w, colour: o.border.colour, all: !!o.border.all } : null
   const boxed = (/** @type {any} */ b) => Array.isArray(b) && b.length === 4 && b.every((/** @type {unknown} */ v) => num(v) !== null)
   const tile = o.tile && hex(o.tile.fill) && boxed(o.tile.box) ? { box: o.tile.box, fill: o.tile.fill, radius: num(o.tile.radius) ?? 0 } : null
-  return { ...(tile ? { tile } : {}), kind: one(KINDS, o.kind, 'text'), tag: one(TAGS, o.tag, ''), box: o.box, n: num(o.n) ?? 1, size: num(o.size), lineHeight: num(o.lineHeight), weight: num(o.weight), tracking: num(o.tracking) ?? 0, colour: hex(o.colour), align: one(ALIGNS, o.align, ''), transform: one(CASES, o.transform, 'none'), line: one(LINES, o.line, 'none'), fill: hex(o.fill), border, radius: num(o.radius), columns: num(o.columns), gap: num(o.gap), step: num(o.step), font: /^[\w][\w-]*( [\w-]+){0,4}$/.test(String(o.font ?? '')) ? String(o.font) : null }
+  const face = o.kind === 'logo' ? faceOf(o.face) : null
+  return { ...(tile ? { tile } : {}), ...(face ? { face } : {}), kind: one(KINDS, o.kind, 'text'), tag: one(TAGS, o.tag, ''), box: o.box, n: num(o.n) ?? 1, size: num(o.size), lineHeight: num(o.lineHeight), weight: num(o.weight), tracking: num(o.tracking) ?? 0, colour: hex(o.colour), align: one(ALIGNS, o.align, ''), transform: one(CASES, o.transform, 'none'), line: one(LINES, o.line, 'none'), fill: hex(o.fill), border, radius: num(o.radius), columns: num(o.columns), gap: num(o.gap), step: num(o.step), font: /^[\w][\w-]*( [\w-]+){0,4}$/.test(String(o.font ?? '')) ? String(o.font) : null }
 }
 
 /** @typedef {{ type: string, at: number, before: number, height: number, repeat: number, surface: string | null, cover: string | null, theme: string, gradient?: string | null, contentWidth: number | null, grid: { columns: number, gap: number | null } | null, items: { key: string, item: Item }[] }} BpSection */
@@ -100,6 +107,12 @@ export function blueprintPages(run) {
       menu: m && Array.isArray(m.box) && m.box.length === 4 && m.box.every((/** @type {unknown} */ v) => num(v) !== null) ? { box: m.box, surface: hex(m.surface), theme: m.theme === 'dark' ? 'dark' : 'light', items: keyed(m.outline, '@375.menu') } : null,
     })
   }
+  // 1.4.5: the wordmark is read at 1440; the phone's is the same drawing, at its own size there
+  for (const p of out) {
+    const d = p.header?.items.find((x) => x.item.kind === 'logo')?.item, m = p.phoneHeader?.items.find((x) => x.item.kind === 'logo')?.item
+    if (!d?.face || !m || m.face || Math.abs(m.box[2] / m.box[3] / (d.box[2] / d.box[3]) - 1) > 0.15) continue
+    m.face = { ...d.face, size: Math.round(((d.face.size * m.box[3]) / d.box[3]) * 10) / 10 }
+  }
   return out
 }
 
@@ -123,7 +136,10 @@ function line(key, i, fonts) {
   if (i.align === 'center' || i.align === 'right' || i.align === 'end') bits.push(i.align)
   if (i.kind === 'button' || i.kind === 'pill' || i.kind === 'card') bits.push(i.fill ? `fill ${i.fill}` : 'no fill', i.border ? `border ${i.border.w}px ${i.border.colour}${i.border.all ? '' : ' (rule, not all sides)'}` : 'no border')
   if (i.kind === 'rule' || i.kind === 'frame' || i.kind === 'icon') bits.push(i.fill ?? 'colour not read')
-  if (i.kind === 'logo') bits.push('the logo\'s slot: a neutral mark of this size, never the logo')
+  if (i.kind === 'logo' && i.face) {
+    const f = i.face
+    bits.push(`a wordmark: set your own name, or an invented one, in ${f.names[0]} ${f.weight}, about ${f.size}px${f.tracking ? `, letter-spacing ${f.tracking}em` : ''}${f.caps ? ', in capitals' : ''}${f.ink ? `, ink ${f.ink}` : ''} (${f.serif ? 'serif' : 'sans'}, ${f.contrast} contrast between thick and thin; also near: ${f.names.slice(1).join(', ') || 'none'})`, 'never the logo or its name')
+  } else if (i.kind === 'logo') bits.push('the logo\'s slot: a neutral mark of this size, never the logo')
   if (i.kind === 'menu') bits.push(`the menu button${i.fill ? `, drawn in ${i.fill}` : ''}`)
   if (i.kind === 'frame' && i.border) bits.push(`${i.border.w}px line on all four sides`)
   if (i.tile) bits.push(`on a tile of ${i.tile.fill}, x ${i.tile.box[0]}, y ${i.tile.box[1]}, ${i.tile.box[2]}×${i.tile.box[3]}${i.tile.radius ? `, radius ${i.tile.radius}` : ''}`)

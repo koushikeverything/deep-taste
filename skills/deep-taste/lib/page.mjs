@@ -16,6 +16,10 @@ export const SETTLE = `(${SETTLE_FN})()`
 export const SETTLE_ONCE = `(${SETTLE_FN})(false, true)`
 /** 1.4.3: how many blocks of the page are still waiting to appear; nothing scrolls */
 export const HIDDEN = `(${SETTLE_FN})(true)`
+/** 1.4.5: a website's own scrolling window let grow to its content, and put back (page/unroll.js) */
+const UNROLL_FN = load('unroll')
+export const UNROLL = `(${UNROLL_FN})(false)`
+export const ROLL_BACK = `(${UNROLL_FN})(true)`
 export const DIGEST = load('digest')
 const CONSENT_FN = load('consent')
 /**

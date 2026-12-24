@@ -133,7 +133,10 @@ rules.
   (canvas, WebGL, Lottie, Rive) are drawn again in CSS, SVG or `<canvas>`: the digest describes them in
   words and a palette, never as a file.
 - **Header** (a piece `Header · …`, at 1440; the header is not a section type, so no `data-section`): height, sticky or not, transparent or filled, nav items as invented labels, the logo slot
-  as a neutral mark labelled `logo slot · stand-in`, the CTA. Below it, the same header at 375 with its
+  as a neutral mark labelled `logo slot · stand-in`, the CTA. When the blueprint's logo line says **a wordmark**, the header
+  is known by its lettering: set an invented name (a build for the user: their own) in the face, weight and size it gives,
+  spread to the slot's width, and add the family to Swaps. It is an open font near the letters, not the logo: compare it with the
+  slot in `widths/1440.png`, and take one of the other two when it sits closer. Never the site's name or drawing. Below it, the same header at 375 with its
   menu button, when the nav becomes a menu ("the nav becomes a menu button below <w>").
 - **Announcement bar**, when measured: its height, surface and link, with invented text.
 - **Mobile menu**: the snap opens and measures it (`widths/375-menu.png`); one piece, from **Phone menu, open**. **Mega

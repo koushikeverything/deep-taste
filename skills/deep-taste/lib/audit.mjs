@@ -797,6 +797,26 @@ const PHONE_KEY = /\bdata-el\s*=\s*["'][a-z0-9-]+@375\.(?:\d+|menu)\.\d+["']|`[a
 const EXAMPLE = /@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|[a-z0-9-]+\.(?:test|example|invalid|localhost))$/i
 
 /**
+ * 1.4.5: the site's own name set as a text of a piece (its wordmark, in letters like its own, most of all). The name is the
+ * longest part of its host before the ending; only a whole text that says it, spaces and case aside, counts. Pure.
+ * @param {string} html @param {string} origin @returns {string[]}
+ */
+export function siteNameInPieces(html, origin) {
+  let host = ''
+  try { host = new URL(origin).hostname } catch { return [] }
+  if (!/[a-z]/i.test(host) || !host.includes('.')) return []
+  const name = host.replace(/^www\./, '').split('.').slice(0, -1).sort((a, b) => b.length - a.length)[0]?.replace(/[^a-z0-9]/gi, '').toLowerCase() ?? ''
+  if (name.length < 4) return []
+  const out = []
+  for (const p of stripComments(html).matchAll(/<template\b([^>]*)>([\s\S]*?)<\/template>/gi)) {
+    if (/^Source\b/i.test(attr(p[1], 'data-name') ?? '')) continue
+    const texts = p[2].replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, '').split(/<[^>]*>/).filter((t) => t.length < 80).map((t) => t.toLowerCase().replace(/&[a-z#0-9]+;|©|\b(?:19|20)\d\d\b|\b(?:inc|ltd|llc|gmbh)\b/g, ' ').replace(/[^\p{L}\p{N}]/gu, ''))
+    if (texts.some((t) => t === name || t === 'the' + name || 'the' + t === name)) out.push(`${attr(p[1], 'id') ?? 'a template'} carries the site's own name: write an invented one (its wordmark is a trademark, in any font).`)
+  }
+  return out
+}
+
+/**
  * T6: strings from the user's account in the shipped canvas: an email address, a page label read on
  * the user's screens (4+ characters, not stock UI words), or a 6+ digit run from a snapped URL (an
  * account or workspace id). Each problem names where, never the value. Pure.

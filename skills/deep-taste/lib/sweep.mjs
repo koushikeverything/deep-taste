@@ -2,7 +2,7 @@
 // loop 4 U3 (R-02, R-05, F-03, F-04, F-05): one page measured at six widths. Read-only: it changes the
 // viewport through Emulation, reloads once for the phone width, scrolls, reads layout and computed styles,
 // and reads authored rules through lib/fluid.mjs's DevTools allow-list. It never clicks by itself, types, submits,
-// or writes to the DOM or to storage.
+// or writes to storage. Its one change to the page is page/unroll.js's (a website that scrolls inside a window of its own), put back at each width.
 // - 375 is a phone: mobile metrics, touch, and (through opts.userAgent, which the caller owns: the walk's
 //   and M site's phone user agent, S10) a reload, as `snap --phone` does. The caller guards that reload
 //   the same way (lib/walk.mjs: goCheck before anything is snapped).
@@ -33,7 +33,8 @@ import { join } from 'node:path'
 import { evaluate, sleep, timeout } from './chrome.mjs'
 import { breakpoints } from './breakpoints.mjs'
 import { authored, fit, mediaQueries } from './fluid.mjs'
-import { COMPONENTS, COPY, EFFECTS, FACES, HIDDEN, MEDIA, MENU, QUALITY, REGIONS, SECTIONS, SETTLE, SETTLE_ONCE, TYPE, probe } from './page.mjs'
+import { wordmark } from './wordmark.mjs'
+import { COMPONENTS, COPY, EFFECTS, FACES, HIDDEN, MEDIA, MENU, QUALITY, REGIONS, ROLL_BACK, SECTIONS, SETTLE, SETTLE_ONCE, TYPE, UNROLL, probe } from './page.mjs'
 import { quote } from './digest-format.mjs'
 import { quality } from './quality.mjs'
 import { scrub } from './scrub.mjs'
@@ -125,6 +126,9 @@ async function settleDom(send, max = 5000) {
   }
 }
 
+/** 1.4.5 (A-09): said wherever a page was unrolled (page/unroll.js) */
+export const WINDOWED = 'This page scrolls inside a window of its own: it was let grow to its content while it was measured, then put back. Shots below the first show the page without that window; what stands still around it is on the first.'
+
 const FEATURE_KEYS = ['words', 'headings', 'images', 'cards', 'buttons', 'links', 'prices', 'logoRow', 'quotes', 'stats', 'details', 'forms']
 /** how unlike two sections' features are, 0 (alike) to 1 @param {any} a @param {any} b */
 const unlike = (a, b) => (a && b ? FEATURE_KEYS.reduce((d, k) => d + Math.abs((+a[k] || 0) - (+b[k] || 0)) / Math.max(+a[k] || 0, +b[k] || 0, 1), 0) / FEATURE_KEYS.length : 1)
@@ -164,8 +168,9 @@ const slim = (a) => (a ? Object.fromEntries(Object.entries(a).map(([p, v]) => [p
  * @param {Send} send the page's DevTools send
  * @param {{ events: (method: string) => Promise<any>, dir?: string, widths?: readonly number[],
  *   ready?: () => Promise<unknown>, openMenu?: () => Promise<string>, menuDone?: () => string,
- *   userAgent?: (phone: boolean) => Promise<unknown>, original?: { width: number, height: number, deviceScaleFactor: number, mobile: boolean }, site?: boolean }} opts
+ *   userAgent?: (phone: boolean) => Promise<unknown>, original?: { width: number, height: number, deviceScaleFactor: number, mobile: boolean }, site?: boolean, unroll?: boolean }} opts
  *   events: the tab's event waiter (for the phone reload); dir: the folder for widths/<w>.png; userAgent: the
+ *   unroll: true only for a website (1.4.5): its own scrolling window is let grow while it is measured;
  *   ready: run after the phone reload (the walk hides a cookie banner that came back, and closes a box over the page), '' or a note; openMenu: opens the phone menu,
  *   '' when it did, else why not;
  *   caller's phone user agent on (true) or the original back (false), S10; original: the viewport to put back
@@ -208,6 +213,13 @@ export async function sweep(send, opts) {
     if (now > stuck) notes.push(`${now} block(s) at ${w} stayed invisible after scrolling to each: what they hold is not measured there. Look at widths/${w}.png.`)
     stuck = Math.max(stuck, now)
   }
+  /** 1.4.5: a page that scrolls inside its own window, unrolled at each width (a website only) */
+  const unroll = async () => {
+    if (opts.unroll !== true) return
+    if (await evaluate(send, UNROLL).catch(() => null)) windowed = true
+  }
+  const rollBack = async () => { if (opts.unroll === true) await evaluate(send, ROLL_BACK).catch(() => null) }
+  let windowed = false
   /** the phone's header as it stood before the scroll @type {{ header: any, nav: any } | null} */
   let before = null
   /** @param {number} w @param {boolean} phone */
@@ -225,6 +237,12 @@ export async function sweep(send, opts) {
     const wide = scrub(tyRaw, { str: 400 })
     for (const [k, r] of Object.entries(ty?.roles ?? {})) if (r && wide?.roles?.[k]?.selector) r.selector = wide.roles[k].selector
     const isRich = w === RICH
+    // 1.4.5: what letters a drawn wordmark is set in: measures and names of open families, nothing of the logo itself
+    const logo = isRich && opts.site !== false ? sec.header?.outline?.find((/** @type {any} */ o) => o.kind === 'logo') : null
+    if (logo) {
+      const face = await wordmark(send, [logo.box[0], logo.box[1] + sec.header.box[1], logo.box[2], logo.box[3]]).catch(() => null)
+      if (face) logo.face = face
+    }
     if (isRich) followed = Object.fromEntries(Object.entries(ty.roles ?? {}).filter(([, r]) => r?.selector).map(([k, r]) => [k, r.selector]))
     const row = {
       width: w,
@@ -314,15 +332,19 @@ export async function sweep(send, opts) {
         const clear = async () => { const said = await opts.ready?.()?.catch?.((/** @type {any} */ e) => { if (e?.challenge) challenged = true; throw e }); if (said && !notes.includes(String(said))) notes.push(String(said)) }
         await clear()
         before = { header: (await read(SECTIONS))?.header ?? null, nav: await read(NAV) }
+        await unroll()
         stuck = 0 // another page load: nothing is known to be stuck
         await evaluate(send, opts.site === false ? SETTLE_ONCE : SETTLE) // F-04: capped at 20000px; lazy parts load as at 1440
         await clear()
       } else {
+        await rollBack() // the window is found again at its size at this width
         await send('Emulation.setDeviceMetricsOverride', { width: w, height: heightAt(w), deviceScaleFactor: 1, mobile: false })
         await settleDom(send, 3000)
+        await unroll()
       }
       await measure(w, phone)
       if (phone && opts.openMenu) {
+        await rollBack()
         const row = at[at.length - 1]
         // what the MENU reader takes for a panel before any press is part of the page; a menu can put #menu in the address, which would outlast the reload
         const shut = await read(MENU), here = await evaluate(send, 'location.href')
@@ -352,6 +374,7 @@ export async function sweep(send, opts) {
       }
     }
   } finally {
+    await rollBack()
     // put the original viewport back, and the desktop page with it when the phone reloaded it
     await send('Emulation.setDeviceMetricsOverride', original).catch(() => {})
     if (reloaded) {
@@ -360,6 +383,7 @@ export async function sweep(send, opts) {
       if (!challenged) await reloadAndSettle().catch(() => {})
     } else await settleDom(send, 3000).catch(() => {})
   }
+  if (windowed) notes.push(WINDOWED)
   at.sort((a, b) => a.width - b.width)
   // R-02: each section carries its 1440 partner's type (its own classification stays as ownType when it
   // differs), so a grid that is one column on a phone is still the feature grid; features are kept at 1440 only
