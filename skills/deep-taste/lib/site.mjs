@@ -63,7 +63,7 @@ export async function site(url, out, { themes = ['light', 'dark'], states = 4, w
     // loop 4 U3 (R-02): six widths, light only; 375 reloads as a phone, then the desktop comes back
     let sweepLines = []
     if (widths) {
-      const sw = await sweep(send, { events, dir: out, original: { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, userAgent: (on) => (on ? viewport(send, 375, 812, true, 2) : viewport(send, 1440, 900)) })
+      const sw = await sweep(send, { events, dir: out, unroll: true, original: { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, userAgent: (on) => (on ? viewport(send, 375, 812, true, 2) : viewport(send, 1440, 900)) })
       writeFileSync(join(out, 'sweep.json'), JSON.stringify(sw, null, 2))
       sweepLines = sweepSummary(sw)
     }

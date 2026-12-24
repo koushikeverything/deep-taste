@@ -5,11 +5,14 @@
 // Website runs only (lib/walk.mjs, lib/sweep.mjs, lib/site.mjs); a signed-in product is never touched.
 // Called as (UNROLL)(off): off takes it away again and scrolls the window back. Returns the window's box as it stood
 // [x, y, w, h], or null when the page scrolls by itself, has no such window, or does not keep its place when unrolled.
-// The only change is how the tab draws the page: one stylesheet of its own and the marks it selects by, both removed by off.
+// The only change is how the tab draws the page: one stylesheet of its own and the marks it selects by, both removed by off
+// (what stays till the next load: two names on window, the count of calls and the window already scrolled through).
+// The window grows to 20000px at most, as far as page/settle.js scrolls: a list that draws rows as it grows is not let run on.
 // Nothing is clicked, sent or stored. Plain JS, no Node APIs. Loaded by lib/page.mjs.
 (async (off) => {
   const MARK = 'data-taste-unroll', KEY = '__tasteUnroll'
   const own = /** @type {any} */ (window), html = document.documentElement, body = document.body
+  const turn = (own.__tasteTurn = (own.__tasteTurn || 0) + 1) // a later call, the one that takes it off included, ends this one
   const undo = () => {
     const had = own[KEY]
     if (had?.sheet) document.adoptedStyleSheets = [...document.adoptedStyleSheets].filter((s) => s !== had.sheet)
@@ -27,7 +30,7 @@
     // half a screen or more out of sight, in a box that is most of the screen
     if (e.scrollHeight - e.clientHeight < H * 0.5 || e.clientWidth < W * 0.5 || e.clientHeight < H * 0.5) continue
     if (!/^(auto|scroll|overlay)$/.test(getComputedStyle(e).overflowY) || e.matches('textarea, select, pre')) continue
-    if (e.closest('dialog, [aria-modal=true], [aria-hidden=true], [inert]') || (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) continue
+    if (e.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [aria-hidden=true], [inert]') || (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) continue
     const r = box(e)
     if (r.right <= 0 || r.left >= W || r.bottom <= 0 || r.top >= H) continue
     if (e.clientWidth * e.clientHeight > area) { win = e; area = e.clientWidth * e.clientHeight }
@@ -38,10 +41,11 @@
   // blocks that appear on the window's own scroll would wait for ever: it is scrolled through once per load
   if (own.__tasteThrough !== scroller) {
     own.__tasteThrough = scroller
-    for (let y = 0; y < Math.min(scroller.scrollHeight, 20000); y += scroller.clientHeight * 0.8) { to(y); await new Promise((r) => setTimeout(r, 110)) }
+    for (let y = 0; y < Math.min(scroller.scrollHeight, 20000); y += scroller.clientHeight * 0.8) { to(y); await new Promise((r) => setTimeout(r, 110)); if (own.__tasteTurn !== turn) return null }
   }
   to(0)
   await new Promise((r) => setTimeout(r, 60))
+  if (own.__tasteTurn !== turn) return null
   const at = box(scroller), was = [at.left, at.top, at.width, at.height].map(Math.round)
   /** the window and what it sits in, innermost first @type {Element[]} */
   const chain = []
@@ -59,11 +63,12 @@
   chain.forEach((e, i) => e.setAttribute(MARK, String(i)))
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
   own[KEY] = { sheet, win: scroller, top }
-  const more = scroller.scrollHeight + (at.height - scroller.clientHeight) - at.height
+  const MOST = 20000
+  const more = Math.min(MOST, scroller.scrollHeight) + (at.height - scroller.clientHeight) - at.height
   const move = chain.map(() => [0, 0]), kept = /** @type {string[]} */ ([])
   const write = () => sheet.replaceSync(chain.map((_, i) => {
     const b = before[i], [x, y] = [b.shift[0] + move[i][0], b.shift[1] + move[i][1]]
-    return `[${MARK}="${i}"][${MARK}]{height:auto!important;min-height:${Math.ceil(b.height + more)}px!important;max-height:none!important;box-sizing:border-box!important;overflow-x:clip!important;overflow-y:visible!important;transition:none!important;contain:none!important;`
+    return `[${MARK}="${i}"][${MARK}]{height:auto!important;min-height:${Math.ceil(b.height + more)}px!important;max-height:${i ? 'none' : MOST + 'px'}!important;box-sizing:border-box!important;${i ? 'overflow-x:clip!important;overflow-y:visible!important' : 'overflow:clip!important'};transition:none!important;contain:none!important;`
       + (b.root ? '' : `width:${b.width}px!important;min-width:0!important;max-width:none!important;flex:none!important;`)
       + (b.placed && !b.root ? `${b.fixed ? 'position:absolute!important;' : ''}inset:${b.y}px auto auto ${b.x}px!important;` : '')
       + (x || y ? `translate:${x}px ${y}px!important;` : '') + '}'

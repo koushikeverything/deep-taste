@@ -34,6 +34,7 @@ describe('U1: a page that scrolls inside a window of its own', { skip: needsChro
     server = await serve({ routes: {
       ...Object.fromEntries(Object.entries(WINDOWS).map(([k, v]) => ['/' + k, () => ({ type: 'text/html', body: shell(v) })])),
       '/plain': () => ({ type: 'text/html', body: `<!doctype html><title>p</title><body style="margin:0">${bands}<div style="height:500px;overflow:auto"><div style="height:3000px">list</div></div></body>` }),
+      '/role': () => ({ type: 'text/html', body: '<!doctype html><title>d</title><body style="margin:0;height:100vh;overflow:hidden"><div role="alertdialog" style="position:fixed;inset:0;overflow:auto"><div style="height:3000px">terms</div></div></body>' }),
       '/dialog': () => ({ type: 'text/html', body: '<!doctype html><title>d</title><body style="margin:0;height:100vh;overflow:hidden"><div aria-modal="true" role="dialog" style="position:fixed;inset:0;overflow:auto"><div style="height:3000px">terms</div></div></body>' }),
     } })
   })
@@ -87,10 +88,30 @@ describe('U1: a page that scrolls inside a window of its own', { skip: needsChro
     })
   })
 
+  test('a list that draws rows as it grows stops at 20000px; a call that was overtaken leaves nothing; no website, no change', async () => {
+    server.routes['/rows'] = () => ({ type: 'text/html', body: `<!doctype html><title>r</title><style>html,body{height:100%;margin:0;overflow:hidden}#win{height:100%;overflow-y:auto}</style><body><div id="win"><div id="all" style="height:900000px"></div></div><script>new ResizeObserver(([e])=>{window.most=Math.max(window.most||0,e.contentRect.height)}).observe(document.querySelector('#win'))</script></body>` })
+    await withPage(async (send, events) => {
+      await viewport(send, 1440, 900)
+      await go(send, events, server.url + '/rows')
+      const late = evaluate(send, UNROLL)
+      await new Promise((r) => setTimeout(r, 300))
+      await evaluate(send, ROLL_BACK)
+      assert.equal(await late, null)
+      assert.equal(await evaluate(send, 'document.adoptedStyleSheets.length'), 0)
+      assert.ok(await evaluate(send, UNROLL))
+      assert.ok((await evaluate(send, 'new Promise((r) => setTimeout(() => r(Math.max(window.most, document.documentElement.scrollHeight)), 200))')) <= 20010)
+      await evaluate(send, ROLL_BACK)
+      const { sweep } = await lib('sweep.mjs')
+      await go(send, events, server.url + '/flex')
+      const sw = await sweep(send, { events, widths: [1440] })
+      assert.equal(sw.at[0].page.height, 900, 'only a caller that says website unrolls')
+    })
+  })
+
   test('a page that scrolls by itself, and one under an open dialog, are left alone', async () => {
     await withPage(async (send, events) => {
       await viewport(send, 1440, 900)
-      for (const k of ['plain', 'dialog']) {
+      for (const k of ['plain', 'dialog', 'role']) {
         await go(send, events, `${server.url}/${k}`)
         assert.equal(await evaluate(send, UNROLL), null, k)
         assert.equal(await evaluate(send, 'document.querySelectorAll("[data-taste-unroll]").length + document.adoptedStyleSheets.length'), 0, k)
@@ -168,6 +189,29 @@ describe('U2: an open font near a drawn wordmark', () => {
     assert.doesNotMatch(JSON.stringify(got), /Hither|<svg|M10/, 'no name, no drawing')
   })
 
+  test('the page\'s own scripts never see the shot of the logo\'s slot', { skip: needsChrome }, async () => {
+    const { wordmark } = await lib('wordmark.mjs')
+    const spy = '<script>window.saw=0;const a=atob;window.atob=(x)=>{saw++;return a(x)};const c=createImageBitmap;window.createImageBitmap=(...x)=>{saw++;return c(...x)};const p=Uint8Array.from;Uint8Array.from=function(...x){saw++;return p.apply(this,x)}</script>'
+    const server = await serve({ routes: { '/s': () => ({ type: 'text/html', body: page(KINDS.didone).replace('<head>', '<head>' + spy) }) } })
+    await withPage(async (send, events) => {
+      await viewport(send, 1440, 900)
+      await go(send, events, server.url + '/s')
+      const b = await evaluate(send, '(() => { const r = document.querySelector("header svg").getBoundingClientRect(); return [r.left, r.top, r.width, r.height] })()')
+      assert.equal((await wordmark(send, b)).serif, true)
+      assert.equal(await evaluate(send, 'saw'), 0)
+    })
+    await server.close()
+  })
+
+  test('check names a piece that carries the site\'s name, however it is set', async () => {
+    const { siteNameInPieces } = await lib('audit.mjs')
+    const html = (t) => `<template id="top" data-name="Header · x"><header><b>${t}</b><p>Northern lights are seen here.</p></header></template>`
+    for (const t of ['The Northern Review', 'northern&nbsp;review', '© 2026 Northern Review']) assert.equal(siteNameInPieces(html(t), 'https://www.northernreview.co.uk/a').length, 1, t)
+    assert.deepEqual(siteNameInPieces(html('Harbour Notes'), 'https://northernreview.org'), [])
+    assert.deepEqual(siteNameInPieces(html('Anything'), 'http://127.0.0.1:80'), [])
+    assert.deepEqual(siteNameInPieces(html('x').replace('Header · x', 'Source · x').replace('>x<', '>Northern Review<'), 'https://northernreview.org'), [])
+  })
+
   test('nearest: a face finds itself; what is no word gives nothing', async () => {
     const { nearest } = await lib('wordmark.mjs')
     const t = json(join(SKILL, 'lib', 'facetable.json'))['Libre Bodoni'][400], k = 1000 / t.cap
@@ -179,6 +223,7 @@ describe('U2: an open font near a drawn wordmark', () => {
     assert.equal(nearest(null, 80), null)
     assert.equal(nearest({ ...m, letters: 2 }, 80), null)
     assert.equal(nearest({ ...m, stem: NaN }, 80), null)
+    assert.equal(nearest({ ...m, cap: 9 }, 80), null)
   })
 
   test('the blueprint names the face at both widths, and only families of our own table', async () => {

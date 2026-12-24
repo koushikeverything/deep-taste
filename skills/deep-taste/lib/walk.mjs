@@ -889,7 +889,7 @@ export async function snap(run, name, o) {
     const covered = c.s.site && !st.open.length && !!(await evaluate(c.send, COVER(false)).catch(() => ''))
     const first = !still && c.s.site ? await c.send('Page.captureScreenshot', { format: 'png' }) : null
     // 1.4.5: a website that scrolls inside a window of its own is unrolled first (never a signed-in product)
-    const windowed = !still && c.s.site ? await evaluate(c.send, UNROLL) : null
+    const windowed = !still && !covered && siteRun(c.s) ? await evaluate(c.send, UNROLL) : null
     const height = still ? 0 : await evaluate(c.send, c.s.site ? SETTLE : SETTLE_ONCE)
     if (!still && height > 940) {
       const slices = Math.min(8, Math.ceil(height / 900))
@@ -930,7 +930,7 @@ export async function snap(run, name, o) {
       /** @type {any} */
       let sw
       try {
-        sw = await sweep(c.send, { events: c.events, dir, original: DESKTOP, userAgent: (on) => phoneAgent(c, on, userAgent), site: !!c.s.site, ready: async () => { await hideConsent(c); return clearCover(c) }, ...(c.s.site && !still && !menuHeld(run) ? phoneMenu(c) : {}) })
+        sw = await sweep(c.send, { events: c.events, dir, original: DESKTOP, userAgent: (on) => phoneAgent(c, on, userAgent), site: !!c.s.site, unroll: siteRun(c.s) && !covered, ready: async () => { await hideConsent(c); return clearCover(c) }, ...(c.s.site && !still && !menuHeld(run) ? phoneMenu(c) : {}) })
       } catch (e) {
         // check round 1, W2: no half snap: the snap folder goes (sweep.json, widths/ and all) and snaps.jsonl
         // gets no line. A challenge on the phone reload is a stop (challenge.json), never a retry
@@ -967,7 +967,7 @@ export async function snap(run, name, o) {
         recordChallenge(run, String(ch.url ?? ''))
         throw new WidthsFailed(`${challengeMessage(ch, 'snap --phone', !!c.s.site)}\nThe phone pass stopped at its reload; the snap folder was removed, nothing of this snap was kept.`)
       }
-      if (c.s.site) await evaluate(c.send, UNROLL)
+      if (siteRun(c.s)) await evaluate(c.send, UNROLL)
       const mh = await evaluate(c.send, c.s.site ? SETTLE : SETTLE_ONCE)
       for (let i = 0; i < Math.min(2, Math.ceil(mh / 844)); i++) {
         const f = join(dir, `phone-${i + 1}.png`)
@@ -1006,7 +1006,7 @@ export async function snap(run, name, o) {
     console.log('Screens:\n' + files.join('\n') + (existsSync(join(dir, 'screen.png')) ? `\n${join(dir, 'screen.png')}  (a copy of desktop-1.png)` : '') + `\nDigest: ${join(dir, 'digest.md')}\nElements: ${join(dir, 'elements.json')} (${elements.length}) · icons: ${join(dir, 'icons.json')} (${icons.count})`)
     if (o.widths) console.log('Next: go to the next sample in pages.md, or merge')
     } catch (e) {
-      if (c.s.site) await evaluate(c.send, ROLL_BACK).catch(() => null) // 1.4.5: whatever failed, the page is put back
+      if (siteRun(c.s)) await evaluate(c.send, ROLL_BACK).catch(() => null) // 1.4.5: whatever failed, the page is put back
       // check round 1, W2: a failed widths or phone pass leaves no half snap: the snap folder is removed (this
       // command made it) and snaps.jsonl, appended only after both passes, gets no line
       if (e instanceof WidthsFailed) rmSync(dir, { recursive: true, force: true })

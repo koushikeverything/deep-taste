@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { blueprintItems, blueprintMarkdown, blueprintPages, elementChecks } from './blueprint.mjs'
 import { landedBar, urlBar } from './robots.mjs'
-import { audit, canvasChecks, copiedPhrases, copyGramsOf, drawnAs, leaks, loadDigest, loadSite, siteChecks, swappedWeights } from './audit.mjs'
+import { siteNameInPieces, audit, canvasChecks, copiedPhrases, copyGramsOf, drawnAs, leaks, loadDigest, loadSite, siteChecks, swappedWeights } from './audit.mjs'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { isSystemFont } from './fonts.mjs'
 import { CHECK } from './page.mjs'
@@ -277,6 +277,7 @@ export async function check(file, out, opts = {}) {
     const cov = join(dir, 'coverage.md')
     const files = [{ name: 'index.html', text: html }, ...(existsSync(cov) ? [{ name: 'coverage.md', text: readFileSync(cov, 'utf8') }] : [])]
     r.problems.push(...leaks({ files, site: !!site && !r.app && publicRun(dirname(/** @type {string} */ (found.path))), ...(found.path ? accountStrings(dirname(found.path)) : {}) }))
+    if (site && found.path) r.problems.push(...siteNameInPieces(html, String(readJson(join(dirname(found.path), 'app-digest.json'))?.site?.origin ?? '')))
     if (r.app && !found.path) r.problems.push('The header has a Screens: line (an app capture) but there is no run to check it against: run check again with --run <R> (the walk’s run folder), so the canvas is checked for the account’s names, text and ids.')
     if (digest) {
       const cov = join(dir, 'coverage.md')

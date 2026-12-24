@@ -2,7 +2,7 @@
 // loop 4 U3 (R-02, R-05, F-03, F-04, F-05): one page measured at six widths. Read-only: it changes the
 // viewport through Emulation, reloads once for the phone width, scrolls, reads layout and computed styles,
 // and reads authored rules through lib/fluid.mjs's DevTools allow-list. It never clicks by itself, types, submits,
-// or writes to the DOM or to storage.
+// or writes to storage. Its one change to the page is page/unroll.js's (a website that scrolls inside a window of its own), put back at each width.
 // - 375 is a phone: mobile metrics, touch, and (through opts.userAgent, which the caller owns: the walk's
 //   and M site's phone user agent, S10) a reload, as `snap --phone` does. The caller guards that reload
 //   the same way (lib/walk.mjs: goCheck before anything is snapped).
@@ -168,8 +168,9 @@ const slim = (a) => (a ? Object.fromEntries(Object.entries(a).map(([p, v]) => [p
  * @param {Send} send the page's DevTools send
  * @param {{ events: (method: string) => Promise<any>, dir?: string, widths?: readonly number[],
  *   ready?: () => Promise<unknown>, openMenu?: () => Promise<string>, menuDone?: () => string,
- *   userAgent?: (phone: boolean) => Promise<unknown>, original?: { width: number, height: number, deviceScaleFactor: number, mobile: boolean }, site?: boolean }} opts
+ *   userAgent?: (phone: boolean) => Promise<unknown>, original?: { width: number, height: number, deviceScaleFactor: number, mobile: boolean }, site?: boolean, unroll?: boolean }} opts
  *   events: the tab's event waiter (for the phone reload); dir: the folder for widths/<w>.png; userAgent: the
+ *   unroll: true only for a website (1.4.5): its own scrolling window is let grow while it is measured;
  *   ready: run after the phone reload (the walk hides a cookie banner that came back, and closes a box over the page), '' or a note; openMenu: opens the phone menu,
  *   '' when it did, else why not;
  *   caller's phone user agent on (true) or the original back (false), S10; original: the viewport to put back
@@ -214,10 +215,10 @@ export async function sweep(send, opts) {
   }
   /** 1.4.5: a page that scrolls inside its own window, unrolled at each width (a website only) */
   const unroll = async () => {
-    if (opts.site === false) return
+    if (opts.unroll !== true) return
     if (await evaluate(send, UNROLL).catch(() => null)) windowed = true
   }
-  const rollBack = async () => { if (opts.site !== false) await evaluate(send, ROLL_BACK).catch(() => null) }
+  const rollBack = async () => { if (opts.unroll === true) await evaluate(send, ROLL_BACK).catch(() => null) }
   let windowed = false
   /** the phone's header as it stood before the scroll @type {{ header: any, nav: any } | null} */
   let before = null

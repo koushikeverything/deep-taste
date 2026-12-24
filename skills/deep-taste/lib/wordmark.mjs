@@ -4,7 +4,6 @@
 // the tab (DevTools), page/wordmark.js measures its letters, and the families of facetable.json built most like them are
 // named, for the user's own name or a neutral one to be set in. The logo's drawing, its picture and its name are never kept:
 // what leaves this file is numbers, a hex colour and family names of our own table.
-import { evaluate } from './chrome.mjs'
 import { faceTable, shapeAt } from './fonts.mjs'
 import { load } from './page.mjs'
 
@@ -21,7 +20,7 @@ const fin = (/** @type {any} */ v) => typeof v === 'number' && Number.isFinite(v
  * @param {Letters | null} m @param {number} height the slot's, in px @param {Record<string, any>} [table] @returns {Mark | null}
  */
 export function nearest(m, height, table = faceTable()) {
-  if (!m || ![m.letters, m.x, m.stem, m.thin, m.pitch, m.cap].every(fin) || m.letters < 4 || m.stem < 15 || m.stem > 420 || m.cap <= 0) return null
+  if (!m || ![m.letters, m.x, m.stem, m.thin, m.pitch, m.cap].every(fin) || m.letters < 4 || m.stem < 15 || m.stem > 420 || m.cap <= 0 || m.cap > 1) return null
   // no letter with a thin stroke to read: the contrast is unknown, and the face named says it
   const contrast = m.thin > 0 ? Math.min(1, m.thin / m.stem) : null
   // feet say serif; without an upright letter to read them on, only a sharp contrast does
@@ -60,5 +59,10 @@ export async function wordmark(send, box) {
   const pad = 3, scale = Math.min(12, 2400 / (w + 2 * pad), 240 / (h + 2 * pad))
   const clip = { x: Math.max(0, x - pad), y: Math.max(0, y - pad), width: w + 2 * pad, height: h + 2 * pad, scale }
   const shot = await send('Page.captureScreenshot', { format: 'png', clip })
-  return nearest(await evaluate(send, `(${WORDMARK})(${JSON.stringify(shot.data)})`), clip.height)
+  // the shot can hold what the page itself may not read (a frame, a picture from elsewhere): it is measured in a world of its
+  // own, where the page's scripts can neither see it nor have changed the functions that open it
+  const { frameTree } = await send('Page.getFrameTree')
+  const { executionContextId } = await send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'deep-taste' })
+  const r = await send('Runtime.evaluate', { expression: `(${WORDMARK})(${JSON.stringify(shot.data)})`, contextId: executionContextId, returnByValue: true, awaitPromise: true })
+  return r.exceptionDetails ? null : nearest(r.result.value, clip.height)
 }

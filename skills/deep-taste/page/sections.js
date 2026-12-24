@@ -240,15 +240,16 @@
   }
   /** @type {Element[][]} */
   const groups = []
+  let nested = 0
   const visit = (el, depth) => {
     for (const { k, r } of blockKids(el)) {
       if (groups.length >= 60) return
       if (k === headerEl || k === footerEl || k === stripEl) continue
       if (stripEl && k.contains(stripEl) && r.height <= 200) { visit(k, depth + 1); continue }
-      if ((headerEl && k.contains(headerEl)) || (footerEl && k.contains(footerEl))) { visit(k, depth + (windowed(k) ? 0 : 1)); continue }
+      if ((headerEl && k.contains(headerEl)) || (footerEl && k.contains(footerEl))) { visit(k, depth + (windowed(k) && nested++ < 60 ? 0 : 1)); continue }
       if (headerEl && headerEl.contains(k)) continue
       // 1.4.5: the boxes around a page's own window do not use up the depth
-      if (depth < 12 && shouldOpen(k, r)) { visit(k, depth + (windowed(k) ? 0 : 1)); continue }
+      if (depth < 12 && shouldOpen(k, r)) { visit(k, depth + (windowed(k) && nested++ < 60 ? 0 : 1)); continue }
       groups.push([k])
     }
   }
