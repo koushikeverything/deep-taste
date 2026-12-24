@@ -1,6 +1,6 @@
 # Resume here: deep-taste
 
-**Last updated:** 2026-12-24, 1.5.0 (loop 5, motion) is an open PR (#10); 1.4.5 (#9) is merged. This note is private: `docs/` never goes to GitHub.
+**Last updated:** 2026-12-24, 1.5.0 (loop 5, motion) is merged (#10); the benchmark is next. This note is private: `docs/` never goes to GitHub.
 
 ## How to pick up
 
@@ -10,8 +10,8 @@
 
 ## Where things stand
 
-- **Waiting for the user to merge:** 1.5.0, [PR #10](https://github.com/koushikeverything/deep-taste/pull/10): how websites move. Not benched. Record: `docs/ship/2026-12-24-loop5.md`; check: `docs/checks/2026-12-24-loop5.md`; design: `docs/design/2026-12-24-loop5.md`.
-- **Live on GitHub:** 1.4.5, [PR #9](https://github.com/koushikeverything/deep-taste/pull/9), merged by the user on 2026-12-24. Not benched. Record: `docs/ship/2026-12-24-fix145.md`.
+- **Live on GitHub:** 1.5.0, [PR #10](https://github.com/koushikeverything/deep-taste/pull/10): how websites move. Merged by the user on 2026-12-24 (`77b08c4`). Not benched. Record: `docs/ship/2026-12-24-loop5.md`; check: `docs/checks/2026-12-24-loop5.md`; design: `docs/design/2026-12-24-loop5.md`.
+- **Before it:** 1.4.5, [PR #9](https://github.com/koushikeverything/deep-taste/pull/9), merged by the user on 2026-12-24. Not benched. Record: `docs/ship/2026-12-24-fix145.md`.
 - **Before it:** 1.4.4, [PR #8](https://github.com/koushikeverything/deep-taste/pull/8), merged by the user on 2026-12-24 (IST). Record: `docs/ship/2026-12-24-fix144.md`; check: `docs/checks/2026-12-23-fix144.md`.
 - **A-09 bench, fifth run, 2026-12-24 (1.4.4; PostHog, Public Domain Review, Pentagram, Wikimedia Foundation, all unseen; two judges each):** deep-taste 8.12, clone-it 8.28, ibelick 7.62.
   Ahead on rebuilds (8.38 vs 8.19), behind on new pages (7.88 vs 8.38). Worst on PostHog, whose page scrolls inside a window. Bar missed. Three faults it exposed are fixed in 1.4.4 but not benched. Report: `~/Documents/deep-taste-bench/A09e-web.md`.
@@ -44,7 +44,11 @@
 
 ## What's next (pick one)
 
-1. **After PR #10 is merged: the benchmark** (A-09, R-15 in SPEC): new sites whose robots.txt allows it, with a motion dimension. It covers 1.4.5 and 1.5.0 in one run.
+1. **The benchmark, sixth run** (A-09, R-15 in SPEC), with a motion dimension. It covers 1.4.5 and 1.5.0 in one run.
+   - Proposed sites, waiting for the user's OK: resend.com (software), hermanmiller.com (shop), darkroom.engineering (studio), noemamag.com (magazine).
+     Reserves: raycast.com, wearecollins.com, hakaimagazine.com. All allow Claude in robots.txt (read 2026-12-24); none was opened or used in a bench before.
+   - Passed over: ueno.co bars Claude; locomotive.ca answers 403; glossier.com's robots.txt sets extra rules for agents.
+   - Change from the fifth run: STEP-3 bans scroll reveals, so motion could not be judged. Allow motion, scroll each page before the stills, and add filmstrips for the judges.
 2. **Then compound** loop 5's lesson (see "Recurring" in the check record).
 3. **Decided by the user, 2026-12-24:** the phone menu is not pressed when only its name says "menu". The guard keeps refusing; don't ask again.
 4. **Deferred:** a marker file for the throwaway profile; move product-only text out of SKILL.md; the `www` twin judged by the start host's robots.txt;
@@ -55,7 +59,7 @@
 | branch | what it is |
 | --- | --- |
 | `loop5` | **Latest private work.** Built on `fix-1.4.5`. |
-| `release-1.5.0` | The curated public tree for PR #10 (open); its worktree is `~/Documents/deep-taste-release-1.5.0`. |
+| `release-1.5.0` | The curated public tree for PR #10 (merged); its worktree is `~/Documents/deep-taste-release-1.5.0`. |
 | `fix-1.4.5` | Private work for 1.4.5. |
 | `release-1.4.5` | The public tree of PR #9 (merged); its worktree is `~/Documents/deep-taste-release`. |
 | `fix-1.4.4` | Private work for 1.4.4. |
