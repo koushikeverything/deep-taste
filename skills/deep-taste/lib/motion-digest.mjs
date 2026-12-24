@@ -59,7 +59,7 @@ function movesOf(m) {
 }
 /** one pattern? @param {any} a @param {any} b */
 function alike(a, b) {
-  if (a.family !== b.family) return false
+  if (a.family !== b.family || (a.family === 'marquee' && (a.of.axis === 'y') !== (b.of.axis === 'y'))) return false
   const ks = new Set([...Object.keys(a.values), ...Object.keys(b.values)].filter((k) => k !== 'step'))
   for (const k of ks) {
     const x = a.values[k], y = b.values[k]
@@ -81,7 +81,7 @@ export function motionPatterns(pages) {
     for (const m of movesOf(p.motion)) {
       const same = all.find((x) => alike(x, m))
       if (same) { same.seen += m.seen; same.dirs.add(p.dir); same.of.add(m.of); continue }
-      all.push({ ...m, dirs: new Set([p.dir]), of: new Set([m.of]) })
+      all.push({ ...m, dirs: new Set([p.dir]), of: Object.assign(new Set([m.of]), { axis: m.of.axis }) })
     }
   all.sort((a, b) => b.dirs.size - a.dirs.size || b.seen - a.seen)
   const count = /** @type {Record<string, number>} */ ({}), left = /** @type {Record<string, number>} */ ({})

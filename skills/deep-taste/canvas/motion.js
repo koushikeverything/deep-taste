@@ -9,11 +9,17 @@
    data-motion-parts="children"  its children one after the other, or "words", "letters"; default: itself
    data-motion-delay="200"       ms to wait first           data-motion-at="0.85"      how far down the screen a reveal begins
 
+   data-motion-axis="y"           a marquee that runs up (below 0) or down
+
    In a canvas piece: taste.setup('id', (root) => tasteMotion(root, { replay: 3000 })), which rests, then plays again and again.
+   It returns a function that stops it: a Pause button calls that, and tasteMotion again to go on. On a page that adds things later,
+   call tasteMotion() again: what already moves is left alone.
    Everything stands still, at its end, when the reader asks for reduced motion. Without this script everything is simply there. */
 ;(() => {
   'use strict'
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+  /** what is under way already */
+  const busy = new WeakSet()
   const tasteMotion = (root = document, { replay = 0 } = {}) => {
     const off = [], on = (t, e, f) => { t.addEventListener(e, f, { passive: true }); off.push(() => t.removeEventListener(e, f)) }
     if (calm()) return () => {}
@@ -31,13 +37,16 @@
       const whole = el.textContent.trim()
       while (walk.nextNode()) texts.push(walk.currentNode)
       for (const t of texts) {
-        const bits = by === 'letters' ? [...t.data] : t.data.split(/(\s+)/), box = document.createDocumentFragment()
-        for (const b of bits) {
+        const box = document.createDocumentFragment()
+        const piece = (text) => { const e = document.createElement('span'); e.style.display = 'inline-block'; e.textContent = text; return e }
+        for (const b of t.data.split(/(\s+)/)) {
           if (!b.trim()) { box.append(b); continue }
-          const s = document.createElement('span')
-          s.dataset.motionPart = ''; s.style.display = 'inline-block'; s.textContent = b
-          s.setAttribute('aria-hidden', 'true')
-          box.append(s); parts.push(s)
+          const word = piece(by === 'letters' ? '' : b) // the letters of a word stay on one line
+          word.setAttribute('aria-hidden', 'true')
+          const own = by === 'letters' ? [...b].map(piece) : [word]
+          if (by === 'letters') word.append(...own)
+          for (const e of own) { e.dataset.motionPart = ''; parts.push(e) }
+          box.append(word)
         }
         t.replaceWith(box)
       }
@@ -46,18 +55,22 @@
       return parts
     }
     const partsOf = (el) => (el.dataset.motionParts === 'children' ? [...el.children] : /^(words|letters)$/.test(el.dataset.motionParts) ? split(el, el.dataset.motionParts) : [el])
-    const from = (v) => {
-      const f = {}, t = {}
-      const move = [v.x || v.y ? `translate(${v.x}px, ${v.y}px)` : '', v.scale !== 1 ? `scale(${v.scale})` : '', v.turn ? `rotate(${v.turn}deg)` : ''].filter(Boolean).join(' ')
-      if (move) { f.transform = move; t.transform = 'none' }
-      if (v.opacity !== 1) { f.opacity = v.opacity; t.opacity = 1 }
-      if (v.blur) { f.filter = `blur(${v.blur}px)`; t.filter = 'blur(0)' }
-      if (v.clip) { f.clipPath = `inset(0 0 ${v.clip}% 0)`; t.clipPath = 'inset(0)' }
-      return [f, t]
+    // where a part starts from, over its own place, size and look; it ends as the page has it
+    const two = (v) => { const p = []; let deep = 0, at = ''; for (const c of v + ' ') { if (c === '(') deep++; if (c === ')') deep--; if (c === ' ' && !deep) { if (at) p.push(at); at = '' } else at += c } return p }
+    const shifted = (css, x, y) => { const p = css.translate === 'none' ? [] : two(css.translate); return `calc(${p[0] || '0px'} + ${x}px) calc(${p[1] || '0px'} + ${y}px)` }
+    const from = (v, css) => {
+      const f = {}
+      if (v.x || v.y) f.translate = shifted(css, v.x, v.y)
+      if (v.scale !== 1) f.scale = css.scale === 'none' ? String(v.scale) : css.scale.split(' ').map((n) => parseFloat(n) * v.scale).join(' ')
+      if (v.turn) f.rotate = css.rotate === 'none' ? `${v.turn}deg` : /^[-\d.]+deg$/.test(css.rotate) ? `${parseFloat(css.rotate) + v.turn}deg` : css.rotate
+      if (v.opacity !== 1) f.opacity = v.opacity * css.opacity
+      if (v.blur) f.filter = `blur(${v.blur}px)`
+      if (v.clip) f.clipPath = `inset(0 0 ${v.clip}% 0)`
+      return [{ ...f, offset: 0 }, { ...(v.clip && css.clipPath === 'none' ? { clipPath: 'inset(0 0 0 0)' } : {}), offset: 1 }]
     }
     const play = (el) => {
       const v = read(el), wait = +el.dataset.motionDelay || 0
-      return partsOf(el).map((p, i) => p.animate(from(v), { duration: v.time, delay: wait + i * v.step, easing: v.ease, fill: 'backwards' }))
+      return partsOf(el).map((p, i) => p.animate(from(v, getComputedStyle(p)), { duration: v.time, delay: wait + i * v.step, easing: v.ease, fill: 'backwards' }))
     }
     const count = (el) => {
       const end = (el.dataset.motionTo ??= el.textContent), m = end.match(/[\d,]*\.?\d+/)
@@ -70,54 +83,95 @@
       }
       requestAnimationFrame(step)
     }
-    const all = [...root.querySelectorAll('[data-motion]')], of = (k) => all.filter((e) => e.dataset.motion === k)
+    const all = [...root.querySelectorAll('[data-motion]')].filter((e) => !busy.has(e)), of = (k) => all.filter((e) => e.dataset.motion === k)
+
+    all.forEach((e) => busy.add(e))
+    off.push(() => all.forEach((e) => busy.delete(e)))
+    const stop = () => { off.splice(0).forEach((f) => f()) }
 
     for (const el of of('marquee')) {
-      // its content twice, moved by the width of one
-      const v = read(el), track = document.createElement('div'), one = document.createElement('div')
-      const gap = getComputedStyle(el).columnGap, space = gap === 'normal' ? '0px' : gap
-      track.style.cssText = 'display:flex;width:max-content'
-      one.style.cssText = `display:flex;flex:none;align-items:center;gap:${space};padding-right:${space}`
+      // its content twice and more, moved by the length of one
+      const v = read(el), up = el.dataset.motionAxis === 'y', track = document.createElement('div'), one = document.createElement('div')
+      const css = getComputedStyle(el), gap = up ? css.rowGap : css.columnGap, space = gap === 'normal' ? '0px' : gap, was = el.style.overflow
+      const line = `display:flex;flex:none;${up ? 'flex-direction:column;' : ''}`
+      track.style.cssText = line + (up ? '' : 'width:max-content')
+      one.style.cssText = `${line}align-items:center;gap:${space};padding-${up ? 'bottom' : 'right'}:${space}`
       one.append(...el.childNodes)
       track.append(one); el.append(track); el.style.overflow = 'hidden'
-      const w = one.getBoundingClientRect().width / (el.getBoundingClientRect().width / el.offsetWidth || 1)
-      if (!w || !v.speed) continue
-      for (let i = 0; i < Math.min(20, Math.ceil(el.offsetWidth / w)); i++) { const c = one.cloneNode(true); c.setAttribute('aria-hidden', 'true'); c.inert = true; track.append(c) }
-      const ends = ['translateX(0)', `translateX(${-w}px)`]
-      const a = track.animate({ transform: v.speed < 0 ? ends : ends.reverse() }, { duration: (w / Math.abs(v.speed)) * 1000, iterations: Infinity })
-      off.push(() => a.cancel())
+      let a = null, long = 0
+      // measured again when a picture or a font arrives, or the window changes
+      const build = () => {
+        const side = up ? 'height' : 'width', whole = up ? el.offsetHeight : el.offsetWidth, zoom = el.getBoundingClientRect()[side] / whole || 1
+        const w = one.getBoundingClientRect()[side] / zoom, need = w ? Math.min(20, Math.ceil(whole / w)) : 0
+        if (!w || !v.speed || (Math.abs(w - long) < 0.5 && track.children.length === need + 1)) return
+        const done = a ? (a.effect.getComputedTiming().progress ?? 0) : 0
+        a?.cancel()
+        while (track.children.length > 1) track.lastChild.remove()
+        for (let i = 0; i < need; i++) { const c = one.cloneNode(true); c.setAttribute('aria-hidden', 'true'); c.inert = true; track.append(c) }
+        const ends = ['translate(0, 0)', up ? `translate(0, ${-w}px)` : `translate(${-w}px, 0)`], ms = (w / Math.abs(v.speed)) * 1000
+        a = track.animate({ transform: v.speed < 0 ? ends : ends.reverse() }, { duration: ms, iterations: Infinity })
+        a.currentTime = done * ms
+        long = w
+      }
+      const watch = new ResizeObserver(build)
+      watch.observe(one); watch.observe(el)
+      build()
+      off.push(() => { watch.disconnect(); a?.cancel(); el.append(...one.childNodes); track.remove(); el.style.overflow = was })
     }
 
-    const drift = of('parallax').map((el) => ({ el, rate: read(el).rate }))
+    const drift = of('parallax').map((el) => { const css = getComputedStyle(el), own = { translate: css.translate }, was = el.style.translate; off.push(() => { el.style.translate = was }); return { el, rate: read(el).rate, at: (y) => shifted(own, 0, y) } })
     const showing = [...of('load'), ...of('reveal')]
     if (replay) {
       // a canvas has no scroll: rest at the end, then play it all again
       const again = () => { showing.forEach(play); of('count').forEach(count) }
       const t = setInterval(again, replay)
       off.push(() => clearInterval(t))
-      for (const d of drift) { const a = d.el.animate({ transform: [`translateY(${-160 * d.rate}px)`, `translateY(${160 * d.rate}px)`] }, { duration: replay, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }); off.push(() => a.cancel()) }
-      return () => off.forEach((f) => f())
+      for (const d of drift) { const a = d.el.animate({ translate: [d.at(-160 * d.rate), d.at(160 * d.rate)] }, { duration: replay, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }); off.push(() => a.cancel()) }
+      return stop
     }
 
     of('load').forEach(play)
-    for (const el of [...of('reveal'), ...of('count')]) {
-      const at = Math.min(1, Math.max(0.1, +el.dataset.motionAt || 0.9))
-      // paused on its first frame until it is in view
-      const held = el.dataset.motion === 'reveal' ? play(el) : []
+    // held on the first frame until it is in view. Where it is counts, not where it is drawn: a line under a mask starts outside it
+    let waiting = [...of('reveal'), ...of('count')].map((el) => {
+      const held = el.dataset.motion === 'reveal' ? play(el) : [], v = read(el), self = held.length === 1 && partsOf(el)[0] === el
       held.forEach((a) => a.pause())
-      const io = new IntersectionObserver((seen) => { if (!seen.some((s) => s.isIntersecting || s.boundingClientRect.bottom < 0)) return; io.disconnect(); if (held.length) held.forEach((a) => a.play()); else count(el) }, { rootMargin: `0px 0px ${-Math.round((1 - at) * 100)}% 0px` })
-      io.observe(el)
-      off.push(() => { io.disconnect(); held.forEach((a) => a.cancel()) })
+      off.push(() => held.forEach((a) => a.cancel()))
+      return { el, held, down: self ? v.y : 0, at: Math.min(1, Math.max(0.1, +el.dataset.motionAt || 0.9)) }
+    })
+    if (waiting.length) {
+      const go = (w) => { if (w.held.length) w.held.forEach((a) => a.play()); else count(w.el) }
+      const ended = (e) => e.scrollHeight - e.clientHeight - e.scrollTop < 3
+      let due = false
+      const look = (box) => {
+        due = false
+        // at the foot of the page nothing can come further up
+        const foot = ended(document.scrollingElement || document.documentElement) || (box && ended(box))
+        waiting = waiting.filter((w) => {
+          if (!w.el.isConnected || !w.el.getClientRects().length) return w.el.isConnected
+          const y = w.el.getBoundingClientRect().top - w.down
+          if (y > innerHeight * (foot ? 1 : w.at)) return true
+          go(w)
+          return false
+        })
+      }
+      const soon = (e) => { if (due || !waiting.length) return; due = true; const box = e?.target instanceof Element ? e.target : null; requestAnimationFrame(() => look(box)) }
+      document.addEventListener('scroll', soon, { passive: true, capture: true }) // the page's scroll, or that of a window in it
+      off.push(() => document.removeEventListener('scroll', soon, { capture: true }))
+      on(window, 'resize', soon); on(window, 'beforeprint', () => { waiting.splice(0).forEach((w) => w.held.forEach((a) => a.finish())) })
+      const sizes = new ResizeObserver(() => soon())
+      sizes.observe(document.documentElement); waiting.forEach((w) => sizes.observe(w.el))
+      off.push(() => sizes.disconnect())
+      look(null)
     }
     if (drift.length) {
-      const move = () => { for (const d of drift) { const r = d.el.parentElement.getBoundingClientRect(); d.el.style.transform = `translateY(${((innerHeight / 2 - r.top - r.height / 2) * d.rate).toFixed(1)}px)` } }
+      const move = () => { for (const d of drift) { const r = d.el.parentElement.getBoundingClientRect(); d.el.style.translate = d.at(+((r.top + r.height / 2 - innerHeight / 2) * -d.rate).toFixed(1)) } }
       on(window, 'scroll', move); on(window, 'resize', move); move()
     }
     for (const el of of('header')) {
       let last = scrollY
       on(window, 'scroll', () => { const y = scrollY; el.toggleAttribute('data-scrolled', y > 8); if (Math.abs(y - last) > 6) { el.toggleAttribute('data-hidden', y > last && y > 120); last = y } })
     }
-    return () => off.forEach((f) => f())
+    return stop
   }
   window.tasteMotion = tasteMotion
   const start = () => tasteMotion(document)

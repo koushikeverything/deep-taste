@@ -32,6 +32,7 @@ export function motionChecks({ html, coverage = '', patterns, vars, helper }) {
   const code = html.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
   // what a piece plays: in the templates, not in :root
   const pieces = [...code.matchAll(/<template\b[\s\S]*?<\/template>/g)].map((m) => m[0]).join('\n')
+  const header = /<[a-z][^>]*\sdata-motion\s*=\s*["']?header\b/i.test(pieces)
   const roles = new Set([...pieces.matchAll(/<[a-z][^>]*\sdata-motion\s*=\s*["']?([a-z-]+)["']?[^>]*>/gi)].map((m) => m[0].match(/\sdata-motion-role\s*=\s*["']?([\w-]+)/i)?.[1] ?? m[1]).filter((r) => r !== 'header'))
   const known = new Map(patterns.map((p) => [p.key, p]))
   for (const p of patterns) {
@@ -61,6 +62,13 @@ export function motionChecks({ html, coverage = '', patterns, vars, helper }) {
   const moves = /(?:^|[;{\s])(?:animation|transition)(?:-name|-duration|-property)?\s*:(?!\s*none)/.test(code) || roles.size > 0
   if (!patterns.length && roles.size === 0 && /@keyframes/.test(pieces)) problems.push('Nothing on the site moves, but a piece has @keyframes: take the motion out.')
   if (moves && !/@media[^{]*prefers-reduced-motion/.test(code)) problems.push('No @media (prefers-reduced-motion) rule: add one to each piece that animates in CSS, so that it stands still at its end.')
-  if (roles.size && !(helper && /<script\b[^>]*\bsrc\s*=\s*["']?(?:\.\/)?motion\.js/i.test(code))) problems.push('Pieces use data-motion, but motion.js is not beside the canvas and loaded in its <head>: copy it from the skill\'s canvas/ folder.')
+  for (const [t] of code.matchAll(/<template\b[\s\S]*?<\/template>/g)) {
+    // a rule in one piece does not reach another
+    const id = (t.match(/\sid\s*=\s*["']?([\w-]{1,60})/) ?? [])[1] ?? 'a piece'
+    if (!/(?:^|[;{\s])animation(?:-name)?\s*:(?!\s*none)/.test(t)) continue
+    if (/@media[^{]*prefers-reduced-motion/.test(code) && !/@media[^{]*prefers-reduced-motion/.test(t)) problems.push(`${id}: it animates in CSS without a prefers-reduced-motion rule of its own.`)
+    if (!/var\(\s*--taste-time-/.test(t)) warnings.push(`${id}: it plays an animation with no measured time in it (no --taste-time-… token): is this motion the site's?`)
+  }
+  if ((roles.size || header) && !(helper && /<script\b[^>]*\bsrc\s*=\s*["']?(?:\.\/)?motion\.js/i.test(code))) problems.push('Pieces use data-motion, but motion.js is not beside the canvas and loaded in its <head>: copy it from the skill\'s canvas/ folder.')
   return { problems, warnings }
 }

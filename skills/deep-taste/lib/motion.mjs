@@ -58,6 +58,7 @@ export async function record(send, { reload, ready, open, short = false }) {
     let stopped = false
     if (room) {
       // one turn of the wheel: does the page jump, or glide after it?
+      if (!short) await call('__motion.stay()')
       const mark = await call("__motion.phase('scroll')")
       await wheel(300)
       await sleep(short ? 500 : 1400)
@@ -69,6 +70,7 @@ export async function record(send, { reload, ready, open, short = false }) {
         if (Date.now() - start > limit) { stopped = true; break }
         await wheel(stride)
         await sleep(short ? 50 : 60)
+        if (!short && i % 2 === 0) await call('__motion.stay()')
         if (i % 8) continue
         await sleep(short ? 60 : 420)
         const y = await call('__motion.top()')
@@ -78,6 +80,7 @@ export async function record(send, { reload, ready, open, short = false }) {
         if (stuck >= 2) break
       }
     }
+    if (!short && room) await call('__motion.stay()')
     /** @type {any[]} */
     const pins = short ? [] : await call('__motion.pins()')
     if (!short) {

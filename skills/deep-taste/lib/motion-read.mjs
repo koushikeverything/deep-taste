@@ -1,7 +1,7 @@
 // @ts-check
 // loop 5 U3, U4, U7 (R-02–R-09): from a recording (page/motion.js) to what a designer would say: this appears so, that follows the
 // scroll, this runs on. Pure. Everything that leaves here is a number, or a word of this file's own lists.
-import { fitEase, parseEase } from './ease.mjs'
+import { apart, fitEase, parseEase } from './ease.mjs'
 
 /** the channels of a sampled look, in the recorder's order */
 export const CHANNELS = Object.freeze(['opacity', 'x', 'y', 'scale', 'turn', 'blur', 'clip', 'draw'])
@@ -13,18 +13,50 @@ export const KINDS = Object.freeze(['heading', 'part of a heading', 'text', 'but
 const median = (/** @type {number[]} */ v) => { const s = v.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : 0 }
 const r1 = (/** @type {number} */ v, k = 10) => Math.round(v * k) / k
 
-/** a CSS length in px; a percentage is of whole @param {string | undefined} v @param {number} whole */
-const px = (v, whole) => { const m = /^\s*(-?[\d.]+(?:e-?\d+)?)(px|%|rem|em|vw|vh)?\s*$/.exec(String(v ?? '')); if (!m) return 0; const n = Number(m[1]); return m[2] === '%' ? (n / 100) * whole : m[2] === 'rem' || m[2] === 'em' ? n * 16 : m[2] === 'vw' ? n * 14.4 : m[2] === 'vh' ? n * 9 : n }
+const UNIT = /** @type {Record<string, number>} */ ({ px: 1, rem: 16, em: 16, vw: 14.4, vh: 9, svh: 9, dvh: 9 })
+/** a CSS length in px, calc() too; a percentage is of whole @param {string | undefined} v @param {number} whole */
+export function px(v, whole) {
+  const words = String(v ?? '').trim().match(/calc|-?\d*\.?\d+(?:e-?\d+)?(?:%|[a-z]+)?|[()+*/-]/gi) ?? []
+  let i = 0
+  const value = () => {
+    const w = words[i++] ?? ''
+    if (/^calc$/i.test(w)) return value()
+    if (w === '(') { const n = sum(); i++; return n }
+    if (w === '-' || w === '+') return (w === '-' ? -1 : 1) * value()
+    const m = /^(-?[\d.]+(?:e-?\d+)?)(%|[a-z]+)?$/i.exec(w)
+    return !m ? 0 : Number(m[1]) * (m[2] === '%' ? whole / 100 : m[2] ? UNIT[m[2].toLowerCase()] ?? 0 : 1)
+  }
+  const times = () => { let n = value(); while (words[i] === '*' || words[i] === '/') { const o = words[i++], b = value(); n = o === '*' ? n * b : b ? n / b : 0 } return n }
+  /** @returns {number} */
+  function sum() { let n = times(); while (i < words.length && words[i] !== ')') { const w = words[i]; if (w === '+' || w === '-') { i++; const b = times(); n += w === '-' ? -b : b } else if (/^-/.test(w)) n += times(); else break } return n }
+  const n = sum()
+  return Number.isFinite(n) ? n : 0
+}
+/** "a(b(c), d) e(f)" as [name, parts] @param {string} v @returns {[string, string[]][]} */
+export function calls(v) {
+  const out = /** @type {[string, string[]][]} */ ([])
+  let name = '', part = '', parts = /** @type {string[]} */ ([]), deep = 0
+  for (const ch of v) {
+    if (ch === '(' && deep++ === 0) { parts = []; part = ''; continue }
+    if (ch === ')' && --deep === 0) { out.push([name.trim().toLowerCase(), [...parts, part.trim()]]); name = ''; continue }
+    if (deep === 0) name += ch
+    else if (ch === ',' && deep === 1) { parts.push(part.trim()); part = '' }
+    else part += ch
+  }
+  return out
+}
+/** "a calc(b + c)" as its parts @param {string} v */
+const spaced = (v) => { const out = ['']; let deep = 0; for (const ch of v.trim()) { if (ch === '(') deep++; if (ch === ')') deep--; if (/\s/.test(ch) && !deep) { if (out[out.length - 1]) out.push('') } else out[out.length - 1] += ch } return out }
 
 /** Keyframe values as a look. @param {Record<string, string>} v @param {number} w @param {number} h */
 export function lookOf(v, w, h) {
   const l = REST.slice()
   if (v.opacity !== undefined && Number.isFinite(Number(v.opacity))) l[0] = Number(v.opacity)
-  if (v.translate && v.translate !== 'none') { const p = v.translate.split(/\s+/); l[1] += px(p[0], w); l[2] += px(p[1], h) }
+  if (v.translate && v.translate !== 'none') { const p = spaced(v.translate); l[1] += px(p[0], w); l[2] += px(p[1], h) }
   if (v.scale && v.scale !== 'none') l[3] *= parseFloat(v.scale) || 0
   if (v.rotate && v.rotate !== 'none') l[4] += parseFloat(v.rotate) || 0
-  for (const m of String(v.transform ?? '').matchAll(/([a-z0-9]+)\(([^()]*)\)/gi)) {
-    const a = m[2].split(',').map((x) => x.trim()), f = m[1].toLowerCase(), n = a.map(Number)
+  for (const [f, a] of calls(String(v.transform ?? ''))) {
+    const n = a.map(Number)
     if (f === 'translate' || f === 'translate3d') { l[1] += px(a[0], w); l[2] += px(a[1], h) }
     else if (f === 'translatex') l[1] += px(a[0], w)
     else if (f === 'translatey') l[2] += px(a[0], h)
@@ -87,6 +119,8 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
   const moves = []
   /** @type {any[]} */
   const tied = [], loops = [], pointer = []
+  /** @type {Map<number, { k: any, x: number[], y: number[] }>} where browser transitions took a thing while only the pointer moved */
+  const near = new Map()
 
   // ---- what the browser runs itself ----
   for (const a of raw.anims) {
@@ -95,42 +129,75 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
     const from = { ...a.from }, to = { ...a.to }
     const A = lookOf(from, a.w, a.h), B = lookOf(to, a.w, a.h)
     if (a.pseudo) k.pseudo = true
-    const ch = change(A, B)
+    let ch = change(A, B), there = false
+    const looks = (a.all ?? []).map((/** @type {any} */ x) => ({ at: x.at, l: lookOf(x.look, a.w, a.h) }))
+    if (!Object.keys(ch).length && looks.length) { // out and back in one run: what it goes out to
+      const far = looks.reduce((/** @type {number[]} */ m, /** @type {any} */ x) => (dist(x.l, A) > dist(m, A) ? x.l : m), A)
+      ch = change(A, far)
+      there = Object.keys(ch).length > 0
+    }
     const other = a.props.filter((/** @type {string} */ p) => /color|shadow|width|height|grid|background|mask|clip/i.test(p) && !(p === 'clipPath' && ch.clip))
     if (a.line !== 'time') { tied.push({ kind: kindOf(k), section: sectionOf(k), change: ch, props: other, by: a.line === 'view' ? 'its way through the screen' : 'the page', axis: a.axis, rate: null, css: true }); continue }
     if (a.loops === -1 || a.loops > 20) {
-      if (!a.ms || (!Object.keys(ch).length && a.stops < 3)) continue
+      if (!a.ms || (!Object.keys(ch).length && !other.length)) continue
       const dx = B[1] - A[1], dy = B[2] - A[2], far = Math.abs(dx) >= Math.abs(dy) ? dx : dy
       const run = !a.alternate && Math.abs(far) >= 100 && parseEase(a.ease)?.every((x, i) => x === [0, 0, 1, 1][i])
       loops.push(run ? { what: 'marquee', kind: kindOf(k), section: sectionOf(k), axis: far === dx ? 'x' : 'y', speed: r1((far / a.ms) * 1000), ms: a.ms, width: a.w, up: k.up }
-        : { what: Math.abs(B[4] - A[4]) >= 300 ? 'spin' : 'pulse', kind: kindOf(k), section: sectionOf(k), change: ch, ms: a.ms, alternate: a.alternate, ease: parseEase(a.ease), up: k.up })
+        : { what: Math.abs(B[4] - A[4]) >= 300 ? 'spin' : 'pulse', kind: kindOf(k), section: sectionOf(k), change: ch, props: other, ms: there ? a.ms / 2 : a.ms, alternate: a.alternate || there, ease: parseEase(a.ease), up: k.up })
       continue
     }
     if (!a.ms || (!Object.keys(ch).length && !other.length)) continue
+    if (a.phase === 'pointer') { const at = near.get(a.el) ?? { k, x: [], y: [] }; at.x.push(B[1]); at.y.push(B[2]); near.set(a.el, at) }
     if (a.phase === 'ready' || a.phase === 'between') continue
+    // many keyframes with a straight line between them are a curve, or a spring, worked out ahead: read off its points
+    let ease = a.ease === 'spring' ? 'spring' : parseEase(a.ease), worked = false
+    if (looks.length >= 6 && a.even && Object.keys(ch).length && !there) {
+      const c = lead(A, B), f = fits++ > 500 ? null : fitEase([[-17, 0], ...looks.map((/** @type {any} */ x) => /** @type {[number, number]} */ ([x.at * a.ms, (x.l[c] - A[c]) / (B[c] - A[c] || 1)])), [a.ms + 17, 1]])
+      if (f) { ease = f.spring ? 'spring' : f.off <= 0.12 ? f.ease : null; worked = true }
+    }
     const paint = Object.fromEntries(['color', 'backgroundColor', 'borderColor'].filter((c) => a.from[c] && a.to[c] && a.from[c] !== a.to[c]).map((c) => [c, [a.from[c], a.to[c]]]))
-    moves.push({ k, phase: a.phase, start: (a.began ?? a.at) + a.delay, delay: a.delay, ms: a.ms, ease: a.ease === 'spring' ? 'spring' : parseEase(a.ease), fitted: false, change: ch, props: other, top: a.top - (A[2] || 0), y: a.y, by: a.by, pseudo: a.pseudo, own: a.own, paint })
+    moves.push({ k, phase: a.phase, start: (a.began ?? a.at) + a.delay, delay: a.delay, ms: a.ms, ease, fitted: worked, off: 0, known: true, change: ch, end: B, props: other, top: a.top - (A[2] || 0), y: a.y, by: a.by, pseudo: a.pseudo, own: a.own, paint })
   }
 
   // a fade and a rise that go together are one movement, though the browser runs each property by itself
   const one = new Map()
   for (const m of moves.splice(0)) {
     const key = [m.k.i, m.pseudo, Math.round(m.ms / 10), m.ease, m.phase].join('|'), was = one.get(key)
-    if (was && Math.abs(was.start - m.start) <= 24 && !Object.keys(m.change).some((c) => c in was.change)) { Object.assign(was.change, m.change); was.props = [...new Set([...was.props, ...m.props])]; continue }
+    if (was && Math.abs(was.start - m.start) <= 24 && !Object.keys(m.change).some((c) => c in was.change)) { Object.assign(was.change, m.change); Object.assign(was.paint, m.paint); was.props = [...new Set([...was.props, ...m.props])]; continue }
     one.set(key, m); moves.push(m)
   }
   for (const m of moves) m.change = Object.fromEntries(CHANNELS.filter((c) => m.change[c]).map((c) => [c, m.change[c]]))
 
-  // ---- what a script draws ----
   const tiedEls = new Set()
+  for (const p of near.values()) { const wide = Math.max(...p.x) - Math.min(...p.x), tall = Math.max(...p.y) - Math.min(...p.y); if (p.x.length >= 4) pointer.push({ k: p.k, change: {}, far: Math.hypot(wide, tall) }) }
+  // a script that follows the scroll through a short transition: many starts, each to where the page stands
+  for (const l of group(moves.filter((m) => m.by === 'transition' && m.phase === 'scroll' && !m.pseudo), (m) => m.k.i).values()) {
+    if (l.length < 5) continue
+    const c = [1, 2, 0, 3, 4].map((i) => ({ i, line: straight(l.map((m) => [m.y, m.end[i]])) })).sort((a, b) => b.line.hold - a.line.hold)[0], ends = l.map((m) => m.end[c.i])
+    if (c.line.hold < 0.95 || Math.abs(ends[ends.length - 1] - ends[0]) < SEEN[c.i] * 2) continue
+    const { k } = l[0], name = CHANNELS[c.i]
+    tiedEls.add(k.i)
+    const first = REST.slice(), last = REST.slice(); first[c.i] = ends[0]; last[c.i] = ends[ends.length - 1]
+    tied.push({ kind: kindOf(k), section: sectionOf(k), change: change(first, last), props: [], by: 'the page', axis: 'y', rate: name === 'x' || name === 'y' ? r1(c.line.slope, 100) : null, channel: name, over: Math.round(l[l.length - 1].y - l[0].y), lag: true, css: false, up: k.up })
+  }
+  if (tiedEls.size) for (const m of moves.splice(0)) if (!(tiedEls.has(m.k.i) && m.by === 'transition' && /^(load|scroll|rest|back)$/.test(m.phase))) moves.push(m)
+
+  // ---- what a script draws ----
+  const glides = rec.smooth && rec.smooth.frames > 5 && rec.smooth.ms > 160
   const scrolls = /** @type {[number, number][]} */ (raw.scroll)
   /** did the page itself move between two times? */
   const pageMoved = (/** @type {number} */ a, /** @type {number} */ b) => scrolls.some(([t]) => t > a && t <= b + 1)
+  const byAnim = group(raw.anims.filter((/** @type {any} */ a) => !a.pseudo && a.ms > 0 && a.line === 'time' && Object.keys({ ...a.from, ...a.to }).some((p) => /^(opacity|transform|translate|scale|rotate|filter|clipPath|strokeDashoffset)$/.test(p))), (a) => a.el)
   for (const k of raw.els) {
-    if (k.s.length < 3) continue
-    // an animation the browser runs on this element is already told: the samples show the same thing again
-    if (raw.anims.some((/** @type {any} */ a) => a.el === k.i && !a.pseudo && a.ms > 0)) continue
-    const down = k.s.filter((/** @type {any} */ x) => phaseAt(x[0]) === 'scroll'), back = k.s.filter((/** @type {any} */ x) => phaseAt(x[0]) === 'back')
+    if (k.s.length < 3 || tiedEls.has(k.i)) continue
+    // while the browser runs an animation on it, that is already told: the samples then show the same thing again
+    const spans = (byAnim.get(k.i) ?? []).map((/** @type {any} */ a) => [a.at - 40, a.loops === -1 ? Infinity : (a.began ?? a.at) + a.delay + a.ms * Math.max(1, a.loops) + 60])
+    /** @type {any[][]} */
+    const parts = [[]]
+    for (const x of k.s) if (spans.some(([f, t]) => x[0] >= f && x[0] <= t)) { if (parts[parts.length - 1].length) parts.push([]) } else parts[parts.length - 1].push(x)
+    const own = parts.flat()
+    if (own.length < 3) continue
+    const down = own.filter((/** @type {any} */ x) => phaseAt(x[0]) === 'scroll'), back = own.filter((/** @type {any} */ x) => phaseAt(x[0]) === 'back')
     if (down.length >= 5) {
       const a = down[0][2], b = down.reduce((/** @type {any} */ m, /** @type {any} */ x) => (dist(x[2], a) > dist(m, a) ? x[2] : m), a), c = lead(a, b)
       if (Math.abs(b[c] - a[c]) >= SEEN[c]) {
@@ -140,7 +207,21 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
         const line = straight(pts), span = pts.length ? Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0])) : 0
         const still = down.filter((/** @type {any} */ x, /** @type {number} */ i) => i && x[2][c] !== down[i - 1][2][c] && !pageMoved(down[i - 1][0] - 40, down[i][0])).length
         const rev = back.length >= 2 && Math.sign(back[back.length - 1][2][c] - back[0][2][c]) === -Math.sign(line.slope || 1)
-        if (changes >= 5 && ((withPage / changes >= 0.85 && still <= changes * 0.1) || (line.hold > 0.97 && span >= 300 && rev))) {
+        // on a page that glides it moves in nearly every frame, so a thing that runs by time moves with it too: is its course a better curve
+        // of the time, or of the place?
+        let timed = false
+        if (glides && changes >= 5) {
+          const run = stretches(down).filter((s) => s.length > 6).sort((p, q) => dist(q[q.length - 1][2], q[0][2]) - dist(p[p.length - 1][2], p[0][2]))[0]
+          if (run) {
+            const f = run[0][2][c], t = run[run.length - 1][2][c] - f
+            const fit = (/** @type {0 | 1} */ i) => (Math.abs(t) < SEEN[c] || fits++ > 500 ? null : fitEase(run.map((x) => [x[i], (x[2][c] - f) / t])))
+            const time = fit(0), place = fit(1)
+            // a straight line of the place is a drift; a curve of the time is a reveal, more surely so when the way back does not undo it
+            const drift = !!place && place.off <= 0.02 && !!place.ease && apart(place.ease, [0, 0, 1, 1]) <= 0.05
+            timed = !!time && !drift && time.ms < 3000 && Math.abs(t) > Math.abs(b[c] - a[c]) * 0.8 && (rev ? time.known && time.off <= 0.02 : time.off <= 0.06)
+          }
+        }
+        if (!timed && changes >= 5 && ((withPage / changes >= 0.85 && still <= changes * 0.1) || (line.hold > 0.97 && span >= 300 && rev))) {
           const name = CHANNELS[c]
           tiedEls.add(k.i)
           tied.push({ kind: kindOf(k), section: sectionOf(k), change: change(a, b), props: [], by: 'the page', axis: 'y', rate: (name === 'x' || name === 'y') && line.hold > 0.9 ? r1(line.slope, 100) : null, channel: name, over: Math.round(span), lag: still > 0, css: false, up: k.up })
@@ -148,7 +229,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
         }
       }
     }
-    const runs = stretches(k.s)
+    const runs = parts.flatMap((p) => stretches(/** @type {any} */ (p)))
     for (const s of runs) {
       const a = s[0][2], b = s[s.length - 1][2]
       const go = Math.max(1, s.findIndex((/** @type {any} */ x) => dist(x[2], a) > 0)), phase = phaseAt(s[go][0])
@@ -184,6 +265,8 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
   for (const l of byEl.values()) {
     const t = l.filter((m) => /^(load|scroll|rest)$/.test(m.phase)).map((m) => m.start).sort((a, b) => a - b).filter((x, i, v) => !i || x - v[i - 1] > 300)
     if (t.length < 4) continue
+    // only while the wheel turned, and at its own rhythm: that is the recorder, not the page
+    if (l.every((m) => m.phase === 'scroll') && median(t.slice(1).map((x, i) => x - t[i])) < 1400) continue
     const gaps = t.slice(1).map((x, i) => x - t[i]), mid = median(gaps)
     if (mid >= 900 && gaps.filter((g) => Math.abs(g - mid) < mid * 0.2).length >= gaps.length * 0.7) { slides.push({ what: 'slides', kind: kindOf(l[0].k), section: sectionOf(l[0].k), every: Math.round(mid / 100) * 100, ms: Math.round(median(l.map((m) => m.ms))), change: l[0].change, up: l[0].k.up }); for (const m of l) m.gone = true }
   }
@@ -191,13 +274,15 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
 
   /** groups of movements that are one thing said several times @param {any[]} list */
   const grouped = (list) => {
-    const by = group(list, (m) => [sectionOf(m.k), kindOf(m.k), Object.keys(m.change).map((c) => c + Math.sign(m.change[c][1] - m.change[c][0])).join(), m.props.join(), Math.round(m.ms / (m.fitted ? Math.max(80, m.ms * 0.15) : 20)), m.ease === 'spring' || !m.ease ? m.ease : m.fitted ? 'f' : m.ease.join()].join('|'))
-    return [...by.values()].map((l) => {
+    const by = group(list, (m) => [sectionOf(m.k), kindOf(m.k), Object.keys(m.change).map((c) => c + Math.sign(m.change[c][1] - m.change[c][0])).join(), m.props.join(), m.fitted ? 'f' : Math.round(m.ms / 20), m.ease === 'spring' || !m.ease ? m.ease : m.fitted ? 'f' : m.ease.join()].join('|'))
+    // measured lengths differ a little each time: the ones within a fifth of the shortest belong together
+    const near = [...by.values()].flatMap((l) => { if (!l[0].fitted) return [l]; const out = /** @type {any[][]} */ ([]); for (const m of l.sort((a, b) => a.ms - b.ms)) { const last = out[out.length - 1]; if (last && m.ms <= last[0].ms * 1.2) last.push(m); else out.push([m]) } return out })
+    return near.map((l) => {
       l.sort((a, b) => a.start - b.start)
       const uniq = [...new Map(l.map((m) => [m.k.i, m])).values()]
       /** @type {number[]} */
-      const steps = []
-      for (const sib of group(uniq, (m) => m.k.up).values()) for (let i = 1; i < sib.length; i++) { const d = sib[i].start - sib[i - 1].start; if (d >= 12 && d <= 400) steps.push(d) }
+      const steps = [] // not between things that each begin at one line of the screen: there the scroll makes the gap
+      for (const sib of group(uniq, (m) => m.k.up).values()) for (let i = 1; i < sib.length; i++) { const d = sib[i].start - sib[i - 1].start; const lone = Math.abs(sib[i].y - sib[i - 1].y) > 40 && Math.abs(sib[i].k.box[1] - sib[i - 1].k.box[1]) > 40 && Math.abs(sib[i].top - sib[i - 1].top) < 60; if (d >= 12 && d <= 400 && !lone) steps.push(d) }
       const m = l[Math.floor((l.length - 1) / 2)], pick = l.filter((x) => x.fitted && Array.isArray(x.ease)).sort((a, b) => Number(b.known) - Number(a.known) || a.off - b.off)[0] ?? m
       const ch = Object.fromEntries(Object.keys(m.change).map((c) => [c, [0, 1].map((i) => r1(median(l.map((x) => x.change[c]?.[i])), 100))]))
       const at = median(uniq.map((x) => x.top / H))
@@ -234,7 +319,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
     v: 1, height: raw.height, fps, rough: fps < 30, stopped: rec.stopped, windowed: rec.windowed, cut: raw.cut.elements + raw.cut.animations > 0,
     load, reveals, hover: answers('hover '), opens: [...answers('open ').map((x) => ({ ...x, way: 'open' })), ...answers('close ').map((x) => ({ ...x, way: 'close' }))], tied: alike(tied).slice(0, 24), pins, loops: alike(loops).slice(0, 16),
     counts: raw.counts.map((/** @type {any} */ c) => ({ ms: c.ms, on: c.y > 0 ? 'scroll' : 'load' })).slice(0, 6),
-    header: was ? { held: !!(down ?? was).held, hides: !!down && was.seen && !down.seen, returns: !!down && !down.seen && !!up?.seen, height: [was.h, down?.h ?? was.h], ground: [was.ground, down?.ground ?? was.ground], line: !!down && down.shadow && !was.shadow, glass: !!down && down.blur && !was.blur } : null,
+    header: was ? { held: !!(down ?? was).held, hides: !!down && was.seen && !down.seen && !!(was.held || down.held || up?.held || up?.seen), returns: !!down && !down.seen && !!up?.seen, height: [was.h, down?.h ?? was.h], ground: [was.ground, down?.ground ?? was.ground], line: !!down && down.shadow && !was.shadow, glass: !!down && down.blur && !was.blur } : null,
     smooth: rec.smooth && rec.smooth.frames > 5 && rec.smooth.ms > 160 ? rec.smooth.ms : 0,
     follower: pointer.some((p) => p.k.fixed && p.far > 200), leans: pointer.filter((p) => !p.k.fixed && p.far <= 200).length,
     reduced: calm ? { moving: count(raw), calm: count(calm.raw), loops: alike(loops).length, says: !count(raw) ? null : count(calm.raw) <= Math.floor(count(raw) * 0.25) ? 'stands still' : count(calm.raw) <= count(raw) * 0.6 ? 'moves less' : 'moves as before' } : null,
@@ -248,4 +333,4 @@ function group(list, key) { const m = new Map(); for (const x of list) { const k
 /** a headline's pieces: letters, words or lines @param {any[]} l */
 const partsOf = (l) => { const n = median(l.map((m) => m.k.chars)); return n <= 1 ? 'letters' : n <= 14 ? 'words' : 'lines' }
 /** the same thing on several elements, once with a count @param {any[]} list */
-const alike = (list) => [...group(list, (x) => JSON.stringify([x.what, x.kind, x.section, x.by, x.axis, x.rate === null || x.rate === undefined ? x.rate : Math.round(x.rate * 20), x.speed && Math.round(x.speed / 5), x.ms, x.every, Object.keys(x.change ?? {}), x.props])).values()].map((l) => { const { up, ...x } = l[0]; void up; return { ...x, n: l.length } })
+const alike = (list) => [...group(list, (x) => JSON.stringify([x.what, x.kind, x.section, x.by, x.axis, x.rate === null || x.rate === undefined ? x.rate : Math.round(x.rate * 20), x.speed && Math.round(x.speed / 5), x.ms, x.every, Object.keys(x.change ?? {}), x.props, x.alternate])).values()].map((l) => { const { up, ...x } = l[0]; void up; return { ...x, n: l.length } })

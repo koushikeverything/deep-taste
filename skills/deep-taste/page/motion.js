@@ -56,6 +56,8 @@
   }
   /** @type {Map<Element, number>} */
   const ups = new Map()
+  /** @type {Map<Element, any>} what stands still on the screen while the page moves */
+  const holds = new Map()
 
   /** transform, translate, scale and rotate as one: x, y, scale, turn @param {CSSStyleDeclaration} cs @param {Element} e */
   const look = (cs, e) => {
@@ -99,7 +101,8 @@
   const frameValue = (p, v) => {
     const s = String(v ?? '')
     if (/color/i.test(p)) return colour(s)
-    if (/^(opacity|scale|rotate|translate|width|height|top|left|right|bottom|strokeDashoffset|maxHeight|letterSpacing)$/.test(p)) return /^[-\d.a-z% ]{1,40}$/i.test(s) ? s : null
+    if (p === 'translate' && /^[-\d.a-z%, +*/()]{1,160}$/i.test(s)) return s
+    if (/^(opacity|scale|rotate|width|height|top|left|right|bottom|strokeDashoffset|maxHeight|letterSpacing)$/.test(p)) return /^[-\d.a-z% ]{1,40}$/i.test(s) ? s : null
     if (p === 'transform') return /^(?:none|(?:(?:translate|translate3d|translateX|translateY|translateZ|scale|scale3d|scaleX|scaleY|rotate|rotateX|rotateY|rotateZ|skewX|skewY|skew|perspective|matrix|matrix3d)\([-\d.a-z%, +*/()]{1,120}\) ?){1,6})$/i.test(s) ? s.slice(0, 200) : null
     if (/filter/i.test(p)) return /^(?:none|(?:(?:blur|brightness|saturate|contrast|grayscale|opacity)\([-\d.a-z%]{1,16}\) ?){1,4})$/i.test(s) ? s : null
     if (p === 'clipPath') return /^(?:none|(?:inset|circle|ellipse|polygon)\([-\d.a-z%, ]{1,120}\))$/i.test(s) ? s : null
@@ -120,9 +123,14 @@
     const ends = (/** @type {any} */ x) => Object.fromEntries(props.map((p) => [p, frameValue(p, x[p])]).filter((e) => e[1] !== null))
     // CSS puts the easing on the keyframes, a script on the whole; a transition on the whole as well
     const own = t.easing && t.easing !== 'linear' ? t.easing : k[0]?.easing
+    const turned = /reverse/.test(t.direction) // it runs from its end to its start
+    const all = k.length > 2 && k.length <= 80 && kind === 'time' ? k.map((/** @type {any} */ x) => ({ at: round(Number(x.computedOffset) || 0, 1000), look: ends(x) })) : null
+    if (turned && all) { all.reverse(); for (const x of all) x.at = round(1 - x.at, 1000) }
+    const even = k.every((/** @type {any} */ x) => !x.easing || x.easing === 'linear')
     anims.push({
+      all, even: even && (!t.easing || t.easing === 'linear'),
       el: el.i, own: targets?.some((t) => t[1] === f.target) ?? false, by: a.constructor.name === 'CSSTransition' ? 'transition' : a.constructor.name === 'CSSAnimation' ? 'css' : 'script', line: kind, axis: tl?.axis === 'inline' || tl?.axis === 'x' ? 'x' : 'y',
-      props, from: k.length ? ends(k[0]) : {}, to: k.length ? ends(k[k.length - 1]) : {}, stops: k.length,
+      props, from: k.length ? ends(k[turned ? k.length - 1 : 0]) : {}, to: k.length ? ends(k[turned ? 0 : k.length - 1]) : {}, stops: k.length,
       ms: typeof t.duration === 'number' ? round(t.duration, 1) : 0, delay: kind === 'time' ? round(t.delay, 1) : 0, loops: t.iterations === Infinity ? -1 : round(t.iterations, 10), alternate: /alternate/.test(t.direction),
       ease: /^(?:linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\([-\d., ]{1,60}\))$/.test(String(own)) ? String(own) : /^linear\(/.test(String(own)) ? 'spring' : /^steps/.test(String(own)) ? 'steps' : null,
       pseudo: !!f.pseudoElement, at: now(), began: typeof a.startTime === 'number' && kind === 'time' ? round(a.startTime - t0, 1) : null, y: Math.round(top()), top: Math.round(r.top), h: Math.round(r.height), w: Math.round(r.width), phase,
@@ -155,7 +163,7 @@
       if (m.attributeName === 'style' && !LIVE.test(e.getAttribute('style') || '') && !LIVE.test(m.oldValue || '')) continue
       const k = byEl.get(e)
       if (k) k.t = now()
-      else if (byEl.size < 300) { const n = { e, t: now() }; byEl.set(e, n); moved.add(n); try { rested(e); sample(e) } catch {} }
+      else if (byEl.size < 300) { const n = { e, t: now() }; byEl.set(e, n); moved.add(n); try { rested(e) } catch {} } // the next frame takes the new value: every value is then as old as the others
       else cutEls++
     }
   })
@@ -235,17 +243,32 @@
     },
     /** no more reading */
     stop() { on = false; watch.disconnect(); words.disconnect() },
-    /** the place of things that stay put while the page moves: sticky blocks and those a script pins */
+    /** R-04: called every few turns of the wheel: which large blocks stand still on the screen while the page moves, sticky or held by a script */
+    stay() {
+      const y = top(), all = document.querySelectorAll('body *')
+      for (let i = 0; i < Math.min(all.length, 4000); i++) {
+        const e = all[i], r = e.getBoundingClientRect()
+        if (r.height < innerHeight * 0.3 || r.width < 200 || r.bottom < 0 || r.top > innerHeight) { const h = holds.get(e); if (h?.from !== undefined && h.to === undefined) h.to = Math.min(y, h.y); continue }
+        const h = holds.get(e)
+        if (!h) { if (holds.size < 1500) holds.set(e, { y, top: r.top }); continue }
+        if (h.to !== undefined || y - h.y < 40) continue
+        if (Math.abs(r.top - h.top) <= 2) { if (h.from === undefined) { h.first = !h.was; h.from = h.was ? h.was.y + (h.was.top - h.top) : h.y; h.at = h.top; h.box = [r.left, h.from + h.top, r.width, r.height].map(Math.round) } h.y = y; continue }
+        // let go: it moves with the page again, one for one
+        if (h.from !== undefined) { h.to = Math.max(h.y, Math.min(y, y + (r.top - h.at))); continue }
+        h.was = { y: h.y, top: h.top }; h.y = y; h.top = r.top
+        // caught between two looks: it moved less than the page did
+        const less = y - h.was.y - (h.was.top - r.top)
+        if (less > 3 && less < y - h.was.y) h.was = { y: y - less, top: r.top }
+      }
+    },
+    /** the blocks that stood still for a while and were let go again */
     pins() {
-      const out = []
-      for (const e of document.querySelectorAll('body *')) {
-        if (out.length >= 40) break
-        const cs = getComputedStyle(e)
-        if (cs.position !== 'sticky') continue
-        const r = e.getBoundingClientRect(), p = e.parentElement?.getBoundingClientRect()
-        if (!p || r.height < innerHeight * 0.3 || r.width < 200 || cs.top === 'auto') continue
-        const hold = Math.round(p.height - r.height)
-        if (hold >= 80) out.push({ kind: 'sticky', box: [r.left, r.top + top(), r.width, r.height].map(Math.round), hold, top: Math.round(parseFloat(cs.top) || 0) })
+      const out = /** @type {any[]} */ ([]), took = /** @type {[Element, any][]} */ ([])
+      for (const [e, h] of [...holds].filter(([, h]) => h.from >= 0 && !(h.first && h.to === undefined)).sort((a, b) => b[1].box[2] * b[1].box[3] - a[1].box[2] * a[1].box[3])) {
+        const hold = Math.round((h.to ?? h.y) - h.from)
+        if (hold < 80 || out.length >= 40 || took.some(([p, o]) => p.contains(e) && Math.abs(o.from - h.from) < 60)) continue
+        took.push([e, h])
+        out.push({ box: h.box, hold, top: Math.round(h.at) })
       }
       return out
     },

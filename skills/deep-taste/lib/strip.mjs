@@ -22,6 +22,8 @@ const inOwnWorld = (send, pictures, labels, draw) => own(send, `(${STRIP})(${JSO
 /** @param {Send} send @param {number[]} box @param {number} scale @returns {Promise<string>} */
 const shot = async (send, [x, y, width, height], scale) => (await timeout(send('Page.captureScreenshot', { format: 'jpeg', quality: 60, clip: { x, y, width, height, scale } }).catch(() => null), 2500))?.data ?? ''
 
+/** how far down the page is: the page itself, or the window of its own it scrolls in */
+const TOP = `(() => { const d = document.documentElement; if (d.scrollHeight >= innerHeight * 1.15) return scrollY; let best = null; for (const e of document.querySelectorAll('body, body *')) { const r = e.getBoundingClientRect(); if (r.width >= innerWidth * 0.5 && r.height >= innerHeight * 0.5 && e.scrollHeight >= e.clientHeight * 1.3 && /auto|scroll/.test(getComputedStyle(e).overflowY) && (!best || e.scrollHeight > best.scrollHeight)) best = e } return best ? best.scrollTop : 0 })()`
 /** n shots over about ms, each with the time it was taken @param {Send} send @param {number} n @param {number} ms @param {number} from */
 async function burst(send, n, ms, from) {
   const pictures = [], labels = []
@@ -56,7 +58,7 @@ export async function strips(send, { start, ready, dir, stops = [], until = Infi
     if (Date.now() > until) break
     // up to just before it begins, then one more turn of the wheel
     for (let i = 0; i < 40; i++) {
-      const far = s.y - 210 - (Number(await own(send, 'scrollY')) || 0)
+      const far = s.y - 210 - (Number(await own(send, TOP)) || 0)
       if (far < 60) break
       await wheel(Math.min(far, 700))
       await sleep(40)

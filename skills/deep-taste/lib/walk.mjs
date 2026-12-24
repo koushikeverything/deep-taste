@@ -1083,7 +1083,7 @@ export async function motion(run) {
     try {
       m = await motionOf(c.send, { reload: async () => (await load())(), ready, sections, open: (tell) => openParts(c, tell, pressed) })
       const first = new Map()
-      for (const r of m.reveals) if (!first.has(r.section)) first.set(r.section, Math.max(0, r.y - (r.at ?? 0.85) * 900))
+      for (const r of m.reveals) if (!first.has(r.section)) first.set(r.section, r.y)
       /** @type {() => Promise<void>} */
       let arrived = async () => {}
       const s = await strips(c.send, { start: async () => { arrived = await load(); return Date.now() }, ready: async () => { await arrived(); await ready() }, dir: fresh, stops: [...first].slice(0, 4).map(([section, y]) => ({ section, y })), until: began + 75_000 })

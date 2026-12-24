@@ -48,7 +48,7 @@ export function loopLine(l) {
   const w = word(l.what, ['marquee', 'spin', 'pulse', 'slides'], 'pulse'), n = num(l.n) > 1 ? ` ×${num(l.n)}` : ''
   if (w === 'marquee') { const v = num(l.speed); return `marquee${n}: ${l.axis === 'y' ? (v < 0 ? 'up' : 'down') : v < 0 ? 'to the left' : 'to the right'} at ${Math.round(Math.abs(v))} px a second, without end` }
   if (w === 'slides') return `slides${n}: change by themselves every ${num(l.every)} ms, ${changeWords(l.change).join(', ') || 'moving'} in ${num(l.ms)} ms`
-  return `${w}${n} (${kind(l.kind)}): ${changeWords(l.change, true).join(', ') || 'moves'} · ${num(l.ms)} ms${l.alternate === true ? ', there and back' : ''} · ${easeWords(l.ease)}`
+  return `${w}${n} (${kind(l.kind)}): ${[...changeWords(l.change, true), ...propWords(l.props)].join(', ') || 'moves'} · ${num(l.ms)} ms${l.alternate === true ? ', there and back' : ''} · ${easeWords(l.ease)}`
 }
 /** One thing tied to scroll. @param {any} t */
 export function tiedLine(t) {
@@ -57,7 +57,7 @@ export function tiedLine(t) {
   return `${some(num(t.n) || 1, kind(t.kind))}: ${how}, following ${t.by === 'its way through the screen' ? 'its way through the screen' : 'the page'}${t.lag === true ? ', with a little lag' : ''}`
 }
 /** What a hover or a press does. @param {any} a @param {string} lead */
-export const answerLine = (a, lead) => `${lead}: ${(Array.isArray(a.does) ? a.does : []).map((/** @type {any} */ d) => {
+export const answerLine = (a, lead) => `${lead}: ${(Array.isArray(a.does) ? a.does : []).filter((/** @type {any} */ d) => d && typeof d === 'object').map((/** @type {any} */ d) => {
   const paint = Object.entries(d.paint ?? {}).map(([k, v]) => (Array.isArray(v) && colour(v[0]) && colour(v[1]) && Object.hasOwn(PROPS, k) ? `${PROPS[k]} ${colour(v[0])} → ${colour(v[1])}` : '')).filter(Boolean)
   return `${d.part === 'itself' ? 'itself' : `a ${kind(d.part)} in it`}: ${[...changeWords(d.change), ...paint, ...propWords(d.props)].join(', ') || 'changes'} · ${num(d.ms)} ms · ${easeWords(d.ease, d.fitted === true)}`
 }).join('; ')}`

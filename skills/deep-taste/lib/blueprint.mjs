@@ -67,7 +67,8 @@ export function blueprintPages(run) {
   const have = new Set(existsSync(root) ? readdirSync(root) : [])
   // loop 5: every recorded page, in the digest's order, so that both name a pattern the same
   const recorded = (Array.isArray(site.motion?.recorded) ? site.motion.recorded : []).map(String).filter((/** @type {string} */ d) => have.has(d)).map((/** @type {string} */ dir) => ({ dir, motion: readMotionFile(join(root, dir)) })).filter((/** @type {any} */ r) => r.motion)
-  const { keyOf } = motionPatterns(recorded)
+  const { keyOf, patterns } = motionPatterns(recorded)
+  if (site.motion && JSON.stringify(patterns.map((p) => [p.key, p.values])) !== JSON.stringify((site.motion.patterns ?? []).map((/** @type {any} */ p) => [p?.key, p?.values]))) throw new Error(`The motion recorded in this run is not what the digest holds (a page was recorded again?): run \`node explore.mjs merge ${run}\` first.`)
   for (const p of site.pageTypes ?? []) {
     const kind = /^[a-z0-9][a-z0-9-]{0,39}$/.test(String(p.type)) ? String(p.type) : 'other'
     if (!p.snap || !have.has(p.snap) || out.length >= 16) continue

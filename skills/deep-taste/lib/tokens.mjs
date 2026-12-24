@@ -219,7 +219,7 @@ export function typeOf(name, v) {
   if (sh) return sh
   if (/^\d{3}$/.test(v) && +v >= 100 && +v <= 900 && /weight/.test(name)) return { $type: 'number', $value: +v }
   // loop 5 U10 (R-12): what a movement starts from, and how fast it drifts against the scroll
-  if (/^-?[\d.]+$/.test(v) && Number.isFinite(+v) && /^(?:scale|opacity|rate)-(?:load|reveal|scrub|parallax|pulse|slides|hover)/.test(name)) return { $type: 'number', $value: +v }
+  if (/^-?[\d.]+$/.test(v) && Number.isFinite(+v) && /^(?:scale|opacity|rate)-(?:load|reveal|scrub|parallax|spin|pulse|slides|hover-(?:button|link|card|nav-item))(?:-[2-9])?$/.test(name)) return { $type: 'number', $value: +v }
   if (/^[\d.]+$/.test(v)) return { skip: 'a bare number; name it with "weight" for a font weight, or give it a unit' }
   if (KEYWORDS.test(v)) return { skip: 'a CSS keyword, not a font; write colours as hex, rgb() or oklch() to export them' }
   const fam = families(v)
