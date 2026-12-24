@@ -20,6 +20,11 @@ const WINDOWS = {
   flex: '#app{height:100vh;display:flex;flex-direction:column}#win{flex:1;min-height:0;overflow-y:auto}main{height:100%}',
   placed: '#app{position:fixed;inset:0}#win{position:absolute;top:56px;bottom:0;left:5%;right:5%;overflow:auto}',
   centred: '#app{height:100vh;position:relative}#win{position:absolute;top:50%;left:50%;width:80%;height:80%;background:#dde;transform:translate(-50%,-50%);overflow-y:scroll}',
+  // as Tailwind 4 centres it; a sidebar beside a full-width main; a fixed window inside a narrower positioned wrapper
+  translated: '#app{height:100vh}#win{position:absolute;top:50%;left:50%;width:80%;height:80%;translate:-50% -50%;overflow-y:auto}',
+  beside: '#app{height:100vh;display:flex}header{width:256px;height:auto!important;flex:none}#win{width:100%;overflow-y:auto}',
+  fixed: '#app{position:relative;width:1000px;margin:0 auto}#win{position:fixed;inset:70px 20px 20px}#win{overflow:auto}',
+  bodied: 'html{height:100%;overflow:hidden}body{height:100%;overflow-y:auto!important}#app{height:auto}#win{}',
 }
 
 describe('U1: a page that scrolls inside a window of its own', { skip: needsChrome }, () => {
@@ -42,20 +47,43 @@ describe('U1: a page that scrolls inside a window of its own', { skip: needsChro
         const state = '(() => { const r = document.querySelector("#win").getBoundingClientRect(); return JSON.stringify([r.left, r.top, r.width, r.height, document.documentElement.scrollHeight, document.body.outerHTML, document.adoptedStyleSheets.length]) })()'
         const was = await evaluate(send, state), first = await evaluate(send, 'Math.round(document.querySelector(".first").getBoundingClientRect().height)')
         const win = await evaluate(send, UNROLL)
-        assert.deepEqual(win, JSON.parse(was).slice(0, 4).map(Math.round), k)
-        const top = await evaluate(send, 'Math.round(document.querySelector("#win").getBoundingClientRect().top)')
-        assert.ok(Math.abs(top - win[1]) <= 1, `${k}: the window stays at ${win[1]}, not ${top}`)
+        if (k !== 'bodied') assert.deepEqual(win, JSON.parse(was).slice(0, 4).map(Math.round), k)
+        if (k !== 'bodied') {
+          const [left, top, width] = await evaluate(send, '(() => { const r = document.querySelector("#win").getBoundingClientRect(); return [r.left, r.top, r.width].map(Math.round) })()')
+          assert.ok(Math.abs(top - win[1]) <= 1 && Math.abs(left - win[0]) <= 1 && Math.abs(width - win[2]) <= 1, `${k}: the window stays at ${win}, not ${[left, top, width]}`)
+          assert.ok((await evaluate(send, 'document.documentElement.scrollWidth')) <= 1440, k)
+        }
         assert.equal(await evaluate(send, 'innerHeight'), 900)
         const high = await evaluate(send, SETTLE)
         assert.ok(high > 2300, `${k}: the page is ${high} high`)
         const sec = await evaluate(send, SECTIONS)
         const h = sec.sections.map((s) => s.box[3])
+        if (k !== 'bodied') {
         assert.deepEqual(h.slice(-3), [700, 900, 600], k)
-        assert.ok(Math.abs(h[0] - first) <= 2, `${k}: the first screen keeps its height (${h[0]} of ${first})`)
+        assert.ok(Math.abs(h.at(-4) - first) <= 2, `${k}: the first screen keeps its height (${h.at(-4)} of ${first})`)
+        }
         await evaluate(send, 'scrollTo(0, 0)')
         await evaluate(send, ROLL_BACK)
         assert.equal(await evaluate(send, state), was, k)
       }
+    })
+  })
+
+  test('blocks sized by the window keep their height however far down; those that wait for its scroll appear; the scroll is put back', async () => {
+    const many = '<i></i>'.repeat(150)
+    const five = Array.from({ length: 5 }, (_, i) => `<section style="height:100%"><h2>Part ${i}</h2>${many}<div class="part" style="height:40%"><p>Words.</p></div></section>`).join('')
+    server.routes['/snap'] = () => ({ type: 'text/html', body: `<!doctype html><title>s</title><style>html,body{height:100%;margin:0;overflow:hidden}#win{height:100%;overflow-y:auto}.part{opacity:0}</style><body><div id="win">${five}</div><script>const w=document.querySelector('#win');w.addEventListener('scroll',()=>{for(const p of document.querySelectorAll('.part'))if(p.getBoundingClientRect().top<innerHeight)p.style.opacity=1})</script></body>` })
+    await withPage(async (send, events) => {
+      await viewport(send, 1440, 900)
+      await go(send, events, server.url + '/snap')
+      await evaluate(send, 'document.querySelector("#win").scrollTop = 333')
+      for (let i = 0; i < 2; i++) { // a second call, with no undo between, is as good as the first
+        assert.ok(await evaluate(send, UNROLL))
+        const got = await evaluate(send, '[[...document.querySelectorAll("section")].map((e) => Math.round(e.getBoundingClientRect().height)), [...document.querySelectorAll(".part")].map((e) => [Math.round(e.getBoundingClientRect().height), +e.style.opacity])]')
+        assert.deepEqual(got, [Array(5).fill(900), Array(5).fill([360, 1])])
+      }
+      await evaluate(send, ROLL_BACK)
+      assert.equal(await evaluate(send, 'document.querySelector("#win").scrollTop'), 333)
     })
   })
 
@@ -109,7 +137,8 @@ describe('U2: an open font near a drawn wordmark', () => {
     return `<svg width="${x * 0.4}" height="48" viewBox="0 -10 ${x} 120"><path fill="#7a1f1f" d="${d}"/></svg>`
   }
   const page = (mark) => `<!doctype html><html><head><title>Hither</title><style>*{box-sizing:border-box}body{margin:0;font:16px Arial}</style></head><body><header style="height:80px;padding:16px 40px;display:flex;gap:30px"><a href="/" aria-label="Hither home">${mark}</a><a href="/a">One</a><a href="/b">Two</a><a href="/c">Three</a></header>${band(700, '#eef', 'Two')}${band(700, '#fee', 'Three')}</body></html>`
-  const KINDS = { didone: word({ stem: 20, thin: 3, foot: 9 }), sans: word({ stem: 13, thin: 12, foot: 0 }), stacked: `<svg width="200" height="60" viewBox="0 0 500 150"><path fill="#111" d="${Array.from({ length: 5 }, (_, i) => `M${10 + i * 90} 5h22v100h-22z`).join('')}${Array.from({ length: 9 }, (_, i) => `M${20 + i * 45} 120h3v25h-3z`).join('')}"/></svg>`, symbol: '<svg width="90" height="48" viewBox="0 0 90 48"><circle cx="24" cy="24" r="20"/><rect x="50" y="8" width="30" height="30"/></svg>' }
+  const KINDS = { didone: word({ stem: 20, thin: 3, foot: 9 }), sans: word({ stem: 13, thin: 12, foot: 0 }), stacked: `<svg width="240" height="60" viewBox="0 0 600 150"><path fill="#e11" d="M10 5h26v100h-26zM60 5h26v100h-26zM60 45h60v20h-60zM110 5h26v100h-26zM160 5h26v100h-26zM160 85h60v20h-60zM240 5h26v100h-26zM215 5h76v20h-76zM310 5h26v100h-26z${Array.from({ length: 11 }, (_, i) => `M${20 + i * 45} 120h${i % 2 ? 3 : 12}v25h-${i % 2 ? 3 : 12}z`).join('')}"/></svg>`, bars: `<svg width="90" height="48" viewBox="0 0 90 48"><path d="${Array.from({ length: 6 }, (_, i) => `M${4 + i * 14} 4h8v40h-8z`).join('')}"/></svg>`,
+    emblem: word({ stem: 13, thin: 12, foot: 0 }).replace('#7a1f1f', '#bbbbbb').replace('viewBox="0 ', 'viewBox="-130 ').replace(/viewBox="-130 -10 (\d+)/, (_, w) => `viewBox="-130 -10 ${+w + 130}`).replace('<path', '<circle cx="-70" cy="50" r="50" fill="#e00000"/><path'), symbol: '<svg width="90" height="48" viewBox="0 0 90 48"><circle cx="24" cy="24" r="20"/><rect x="50" y="8" width="30" height="30"/></svg>' }
 
   test('high contrast on feet gives Didones, bare even strokes a sans, a symbol nothing', { skip: needsChrome }, async () => {
     const { sweep } = await lib('sweep.mjs')
@@ -133,6 +162,9 @@ describe('U2: an open font near a drawn wordmark', () => {
     assert.equal(got.sans.face.contrast, 'low')
     assert.ok(got.stacked.face.size > 40 && got.stacked.face.weight >= 600, `the large line, not the small one with more letters: ${JSON.stringify(got.stacked.face)}`)
     assert.equal(got.symbol.face, undefined)
+    assert.equal(got.bars.face, undefined, 'bars of one size are a sign')
+    assert.equal(got.emblem.face.ink, '#bbbbbb', 'the letters\' own colour, whatever the emblem\'s')
+    assert.equal(got.emblem.face.serif, false)
     assert.doesNotMatch(JSON.stringify(got), /Hither|<svg|M10/, 'no name, no drawing')
   })
 
@@ -192,14 +224,26 @@ describe('U3, U4: sets of pictures, and the column they stand in', { skip: needs
   })
 
   test('a picture drawn as a background counts; a band\'s own ground does not', async () => {
-    const bg = "background:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E&quot;)"
-    const { sections } = await read(`<section style="height:500px;position:relative"><div style="position:absolute;inset:0;${bg}"></div><h2>Hero</h2><div style="width:400px;height:300px;${bg}"></div></section>`)
+    const bg = "background:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E&quot;) center/cover"
+    const { sections } = await read(`<section style="height:500px;position:relative"><div style="position:absolute;inset:0;${bg}"></div><h2>Hero</h2><div style="width:400px;height:300px;${bg}"></div><div style="width:300px;height:80px;${bg.replace('center/cover', '')}"></div><div style="width:120px;height:80px;${bg.replace('cover', '24px no-repeat')}"></div><div style="width:200px;height:90px;${bg}"><svg width="30" height="30"></svg></div></section>`)
     assert.deepEqual(sections[0].outline.filter((o) => o.kind === 'media').map((o) => [o.tag, o.box[2], o.box[3]]), [['picture', 400, 300]])
   })
 
   test('a low row over one block of many screens does not make the page one section', async () => {
-    const { sections } = await read(`<div style="padding:48px 80px"><div style="height:31px"><a href="/a">Trail</a></div><div>${[600, 900, 700, 800].map((h, i) => `<section style="height:${h}px"><h2>Part ${i}</h2><p>Words.</p></section>`).join('')}</div></div>`)
-    assert.deepEqual(sections.map((s) => s.box[3]).filter((h) => h > 100), [600, 900, 700, 800])
+    const { sections } = await read(`<div style="padding:48px 80px"><div style="height:31px"><a href="/a">Trail</a></div><div>${[500, 900, 700, 800].map((h, i) => `<section style="height:${h}px"><h2>Part ${i}</h2><p>Words.</p></section>`).join('')}</div></div>`)
+    assert.deepEqual(sections.map((s) => s.box[3]).filter((h) => h > 100), [500, 900, 700, 800])
+  })
+
+  test('a heading over its own cards, or over rows of one kind, stays one section; a masonry\'s middle column is not the page\'s', async () => {
+    const card = '<div style="height:300px;border:1px solid #ccc"><h3>Name</h3><p>Words.</p></div>'
+    const list = (inner) => `<section style="height:600px"><h1>Top</h1></section><section><h2>Features</h2><div>${inner}</div></section><section style="height:400px"><h2>End</h2></section>`
+    const a = await read(list(card.repeat(8)), 375), b = await read(list('<article style="height:180px"><h3>Post</h3><p>Words.</p></article>'.repeat(14)))
+    assert.equal(a.sections.length, 3)
+    assert.equal(b.sections.length, 3)
+    const c = await read(list(card.repeat(8)).replace('<section><h2>', '<div><h2>').replace('</div></section><section style="height:400px">', '</div></div><section style="height:400px">'), 375)
+    assert.equal(c.sections.length, 3)
+    const m = await read(`<section><h2>Wall</h2><div style="width:1200px;margin:0 auto;columns:3;column-gap:24px">${'<div style="height:300px;break-inside:avoid;margin:0 0 20px"><p>Words</p></div>'.repeat(9)}</div></section>`)
+    assert.equal(m.sections[0].contentWidth, 1200)
   })
 
   test('on a phone the column is as wide as the cards, not as the words padded inside them', async () => {

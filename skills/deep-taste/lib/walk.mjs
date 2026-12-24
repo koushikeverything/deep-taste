@@ -1006,6 +1006,7 @@ export async function snap(run, name, o) {
     console.log('Screens:\n' + files.join('\n') + (existsSync(join(dir, 'screen.png')) ? `\n${join(dir, 'screen.png')}  (a copy of desktop-1.png)` : '') + `\nDigest: ${join(dir, 'digest.md')}\nElements: ${join(dir, 'elements.json')} (${elements.length}) · icons: ${join(dir, 'icons.json')} (${icons.count})`)
     if (o.widths) console.log('Next: go to the next sample in pages.md, or merge')
     } catch (e) {
+      if (c.s.site) await evaluate(c.send, ROLL_BACK).catch(() => null) // 1.4.5: whatever failed, the page is put back
       // check round 1, W2: a failed widths or phone pass leaves no half snap: the snap folder is removed (this
       // command made it) and snaps.jsonl, appended only after both passes, gets no line
       if (e instanceof WidthsFailed) rmSync(dir, { recursive: true, force: true })

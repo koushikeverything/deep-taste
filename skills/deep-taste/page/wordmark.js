@@ -28,48 +28,59 @@
   let most = 0
   for (let i = 0; i < d.length; i += 4) most = Math.max(most, far(i))
   if (most < 60) return null
-  const ink = new Float32Array(W * H)
-  for (let i = 0; i < ink.length; i++) ink[i] = Math.min(1, far(i * 4) / most)
-  // the separate shapes
-  const id = new Int32Array(W * H)
-  /** @type {{ x0: number, x1: number, y0: number, y1: number, n: number, k: number }[]} */
-  let parts = [], last = 0
-  const stack = new Int32Array(W * H)
-  for (let s = 0; s < ink.length; s++) {
-    if (ink[s] < 0.4 || id[s]) continue
-    const p = { x0: W, x1: 0, y0: H, y1: 0, n: 0, k: ++last }
-    let top = 0
-    stack[top++] = s
-    id[s] = p.k
-    while (top) {
-      const i = stack[--top], x = i % W, y = (i / W) | 0
-      p.n++; p.x0 = Math.min(p.x0, x); p.x1 = Math.max(p.x1, x); p.y0 = Math.min(p.y0, y); p.y1 = Math.max(p.y1, y)
-      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue
-        const j = ny * W + nx
-        if (!id[j] && ink[j] >= 0.4) { id[j] = p.k; stack[top++] = j }
-      }
-    }
-    if (p.n > 12) parts.push(p)
-    if (parts.length > 200) return null
-  }
+  const ink = new Float32Array(W * H), id = new Int32Array(W * H)
   const high = (/** @type {any} */ p) => p.y1 - p.y0 + 1, wide = (/** @type {any} */ p) => p.x1 - p.x0 + 1
-  // the line of letters: the foot most tall shapes share; marks, dots and a symbol beside the name fall out
-  const tall = parts.filter((p) => high(p) >= H * 0.12)
-  if (tall.length < 4) return null
   const mid = (/** @type {number[]} */ v) => [...v].sort((a, b) => a - b)[v.length >> 1]
-  // of two lines the larger one is the name, not the one with more letters
-  let line = /** @type {typeof parts} */ ([]), weight = 0
-  for (const p of tall) {
-    const on = tall.filter((q) => Math.abs(q.y1 - p.y1) <= high(p) * 0.08 && high(q) > high(p) * 0.45 && high(q) < high(p) * 2.1)
-    const weigh = on.length < 4 ? 0 : on.length * mid(on.map(high))
-    if (weigh > weight) { line = on; weight = weigh }
+  /** the separate shapes, and the line of letters among them; the darkest of what is looked for draws at full strength @param {number} full @param {number} cut */
+  const find = (full, cut) => {
+    id.fill(0)
+    for (let i = 0; i < ink.length; i++) ink[i] = Math.min(1, far(i * 4) / full)
+    /** @type {{ x0: number, x1: number, y0: number, y1: number, n: number, k: number }[]} */
+    let parts = [], last = 0
+    const stack = new Int32Array(W * H)
+    for (let s = 0; s < ink.length; s++) {
+      if (ink[s] < cut || id[s]) continue
+      const p = { x0: W, x1: 0, y0: H, y1: 0, n: 0, k: ++last }
+      let top = 0
+      stack[top++] = s
+      id[s] = p.k
+      while (top) {
+        const i = stack[--top], x = i % W, y = (i / W) | 0
+        p.n++; p.x0 = Math.min(p.x0, x); p.x1 = Math.max(p.x1, x); p.y0 = Math.min(p.y0, y); p.y1 = Math.max(p.y1, y)
+        for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue
+          const j = ny * W + nx
+          if (!id[j] && ink[j] >= cut) { id[j] = p.k; stack[top++] = j }
+        }
+      }
+      if (p.n > 12) parts.push(p)
+      if (parts.length > 200) return []
+    }
+    // the line of letters: the foot most tall shapes share; marks, dots and a symbol beside the name fall out
+    const tall = parts.filter((p) => high(p) >= H * 0.12)
+    if (tall.length < 4) return []
+    // of two lines the larger one is the name, not the one with more letters
+    let line = /** @type {typeof parts} */ ([]), weight = 0
+    for (const p of tall) {
+      const on = tall.filter((q) => Math.abs(q.y1 - p.y1) <= high(p) * 0.08 && high(q) > high(p) * 0.45 && high(q) < high(p) * 2.1)
+      const weigh = on.length < 4 ? 0 : on.length * mid(on.map(high))
+      if (weigh > weight) { line = on; weight = weigh }
+    }
+    return line
   }
+  // the letters' own ink, not that of a stronger emblem beside them
+  let line = find(most, 0.25)
+  if (line.length < 4) return null
+  const strong = mid(line.map((p) => { let v = 0; for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++) { const i = y * W + x; if (id[i] === p.k) v = Math.max(v, ink[i]) } return v }))
+  line = find(most * strong, 0.4)
   if (line.length < 4) return null
   const usual = mid(line.map(high))
   line = line.filter((p) => high(p) <= usual * 1.75 && wide(p) <= usual * 2.4).sort((a, b) => a.x0 - b.x0)
   // small letters joined by a ligature or a rule are one wide shape: too few left says it is no name
   if (line.length < 4) return null
+  // bars of one size are a sign, not a name
+  const twin = (/** @type {any} */ p) => line.filter((q) => Math.abs(high(q) - high(p)) <= 2 && Math.abs(wide(q) - wide(p)) <= 2 && Math.abs(q.n - p.n) <= p.n * 0.03).length
+  if (Math.max(...line.map(twin)) >= line.length * 0.8) return null
   // capitals or tall letters, and the small ones: two heights with a gap between, or one
   const hs = line.map(high).sort((a, b) => b - a), lows = (/** @type {number} */ c) => hs.filter((h) => h < c * 0.84)
   // one drawn letter can stand over a line of capitals: they are capitals all the same
@@ -104,13 +115,19 @@
   const near = pitches.filter((v) => v < mid(pitches) * 1.7) // not over a word space
   const mean = (/** @type {number[]} */ v) => v.reduce((x, y) => x + y, 0) / Math.max(1, v.length)
   const mille = (/** @type {number} */ v) => Math.round((v / cap) * 1000)
-  let n = 0
-  const col = [0, 0, 0]
-  for (const p of line) for (let y = p.y0; y <= p.y1; y += 2) for (let x = p.x0; x <= p.x1; x += 2) { const i = y * W + x; if (id[i] === p.k && ink[i] > 0.95) { n++; for (let k = 0; k < 3; k++) col[k] += d[i * 4 + k] } }
+  // each letter's colour; letters of several colours have none to name
+  const cols = line.map((p) => {
+    const c = [0, 0, 0]
+    let n = 0
+    for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++) { const i = y * W + x; if (id[i] === p.k && ink[i] > 0.9) { n++; for (let k = 0; k < 3; k++) c[k] += d[i * 4 + k] } }
+    return n ? c.map((v) => v / n) : null
+  })
+  // (an emblem on their line may differ: nine in ten do)
+  const one = cols.find((f) => f && cols.filter((c) => c && Math.hypot(c[0] - f[0], c[1] - f[1], c[2] - f[2]) < 40).length >= Math.min(cols.length - 1, cols.length * 0.85)) ?? null
   const q = (/** @type {number[]} */ v, /** @type {number} */ f) => [...v].sort((a, b) => a - b)[Math.floor((v.length - 1) * f)]
   return {
     letters: line.length, caps, x: caps ? 1000 : mille(mid(small)), stem: mille(q(thick, 0.6)), thin: fine.length ? mille(q(fine, 0.35)) : 0,
     feet: feet.length >= 2 ? Math.round(mid(feet)) : null, pitch: mille(mean(near)), cap: Math.round((cap / H) * 1000) / 1000, foot: Math.round((foot / H) * 1000) / 1000,
-    ink: n ? '#' + col.map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('') : null,
+    ink: one ? '#' + one.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('') : null,
   }
 })

@@ -215,7 +215,10 @@
     if (kids.length === 1) return isWrapper(el, r) && !MEDIA.test(kids[0].k.tagName) && kids[0].r.height >= r.height * 0.85
     // 1.4.5: a low row (a trail, a tag) over one block of many screens: the block is the page, and opens in its turn
     const inner = r.width - px(cs(el).paddingLeft) - px(cs(el).paddingRight)
-    if (r.height > H * 2.5 && isWrapper(el, r) && kids.some(({ k, r: q }) => q.height >= r.height * 0.9 && q.width >= inner * 0.9 && !MEDIA.test(k.tagName) && shouldOpen(k, q))) return true
+    // not a heading over its own list, and not over blocks of one size: those are a section's
+    const parts = (k) => blockKids(k).filter(({ r: q }) => q.height >= 120).map(({ r: q }) => q.height)
+    const unlike = (k) => { const v = parts(k); return v.length === 1 || (v.length >= 2 && Math.max(...v) > Math.min(...v) * 1.5) }
+    if (r.height > H * 2.5 && !el.matches('section, article') && isWrapper(el, r) && kids.some(({ k, r: q }) => q.height >= r.height * 0.9 && unlike(k)) && !kids.some(({ k, r: q }) => q.height < r.height * 0.9 && headingIn(k)) && kids.some(({ k, r: q }) => q.height >= r.height * 0.9 && q.width >= inner * 0.9 && !MEDIA.test(k.tagName) && shouldOpen(k, q))) return true
     const bands = kids.filter(({ r: q }) => q.width >= r.width * 0.9)
     if (bands.length < 2) return false
     // 1.4.4: slides, side by side or on top of one another, are one section
@@ -384,7 +387,7 @@
   const contentWidthOf = (el, r) => {
     let best = null
     // 1.4.5: cards one above another (a phone's grid): the column is as wide as the card, not as what is padded inside it
-    const cards = cardsOf(el), stack = cards.length >= 2 && Math.abs(rect(cards[0]).left - rect(cards[1]).left) < 4 && rect(cards[1]).top >= rect(cards[0]).bottom - 2 ? new Set(cards) : null
+    const cards = cardsOf(el), stack = cards.length >= 2 && cards.every((c) => Math.abs(rect(cards[0]).left - rect(c).left) < 4) && rect(cards[1]).top >= rect(cards[0]).bottom - 2 ? new Set(cards) : null
     for (const d of [el, ...desc(el).slice(0, 600)]) {
       if (stack && d !== el && !stack.has(d) && cards.some((c) => c.contains(d))) continue
       const q = rect(d)
@@ -650,6 +653,15 @@
       put('card', { kind: 'card', box: at(rect(e)), radius: roundOf(e, s), fill: hexA(s.backgroundColor, o), border: edge(s, o), columns: row.length, gap: row.length > 1 && rect(row[1]).left >= rect(row[0]).right ? Math.round(rect(row[1]).left - rect(row[0]).right) : null }, 1e9)
       found.get('card').item.n = cards.length
     }
+    // drawn to the size of its box, so no texture, sprite or small sign; one that holds a picture is that picture's ground
+    const isPicture = (d, r) => {
+      const s = cs(d)
+      if (!/url\(/.test(s.backgroundImage)) return false
+      const b = rect(d), size = s.backgroundSize.split(',')[0].trim(), w = /^([\d.]+)(px|%)/.exec(size)
+      if (b.width < 80 || b.height < 60 || (b.width >= r.width * 0.9 && b.height >= r.height * 0.8)) return false
+      if (!/^(cover|contain)$/.test(size) && !(w && (w[2] === '%' ? +w[1] >= 60 : +w[1] >= b.width * 0.6))) return false
+      return !d.querySelector('img, picture, video, canvas, svg')
+    }
     let seen = 0
     const sets = new Map()
     const drawn = new Set() // a button, a pill or a heading is one item, however many spans its text is split into
@@ -657,7 +669,7 @@
       if (SKIP.test(d.tagName) || d.parentElement?.closest('svg')) continue
       const tag = d.tagName.toLowerCase()
       // 1.4.5: a block that shows a picture as its background and holds no words is a picture too, unless it is the band's own ground
-      const backed = !MEDIA.test(tag) && !els.includes(d) && !(d.textContent || '').trim() && /url\(/.test(cs(d).backgroundImage) && ((b) => b.width >= 80 && b.height >= 60 && !(b.width >= r.width * 0.9 && b.height >= r.height * 0.8))(rect(d))
+      const backed = !MEDIA.test(tag) && !els.includes(d) && !(d.textContent || '').trim() && isPicture(d, r)
       const media = backed || (MEDIA.test(tag) && !d.parentElement?.closest('picture'))
       const t = media ? '' : ownText(d)
       if (!t && !media) continue
