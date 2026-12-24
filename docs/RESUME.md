@@ -46,7 +46,7 @@
 
 1. **After PR #10 is merged: the benchmark** (A-09, R-15 in SPEC): new sites whose robots.txt allows it, with a motion dimension. It covers 1.4.5 and 1.5.0 in one run.
 2. **Then compound** loop 5's lesson (see "Recurring" in the check record).
-3. **Open question:** may the phone menu be pressed when only its name says "menu"? The guard refuses it now.
+3. **Decided by the user, 2026-12-24:** the phone menu is not pressed when only its name says "menu". The guard keeps refusing; don't ask again.
 4. **Deferred:** a marker file for the throwaway profile; move product-only text out of SKILL.md; the `www` twin judged by the start host's robots.txt;
    clone-it's own side of the boundary (the user's skill); the agent-skill pack's verified date.
 
