@@ -34,7 +34,7 @@ Not this skill: copying a site's animation code or files (`clone-it`); making a 
 ## Requirements
 
 ### R-01 The motion pass
-- One extra load of a page already snapped, at 1440, on a website run, with the recorder in place before the page's own scripts run.
+- An extra visit to a page already snapped, at 1440, on a website run, with the recorder in place before the page's own scripts run.
 - It watches the load, then scrolls down with real wheel steps, waits at rest, and scrolls back up a little.
 - Read-only, under the same guard, robots and challenge rules as a snap. Bounded in time (about 40 s a page) and in what it keeps.
 
@@ -124,7 +124,7 @@ The loop 4 table stands. New:
 | Need | Why (R-ID) | Scope |
 | --- | --- | --- |
 | `Page.addScriptToEvaluateOnNewDocument` in an isolated world, removed after the pass | R-01 | The run's own tab |
-| One reload of the page snapped, and one under reduced motion | R-01, R-09 | Same address, same guard |
+| Three reloads of the page snapped: recorded, under reduced motion, for the strips | R-01, R-09, R-10 | Same address, same guard |
 | `Input.dispatchMouseEvent`: wheel, and moves without a press | R-01, R-06, R-09 | The run's own tab |
 | `Emulation.setEmulatedMedia` | R-09 | The run's own tab |
 
