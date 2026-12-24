@@ -294,5 +294,37 @@
     "expect": "doesn't fire",
     "note": "motion capture is loop 5; deep-taste does not record scroll animations yet",
     "prompt": "capture the scroll animations on basement.studio"
+  },
+  {
+    "id": "P5M",
+    "expect": "fires",
+    "prompt": "make our landing page move like linear.app"
+  },
+  {
+    "id": "P6M",
+    "expect": "fires",
+    "prompt": "what easing and scroll reveals does stripe.com use? I want ours to feel the same"
+  },
+  {
+    "id": "N5M",
+    "expect": "doesn't fire",
+    "prompt": "add a fade-in to this modal"
+  },
+  {
+    "id": "N6M",
+    "expect": "doesn't fire",
+    "prompt": "make a 10 second logo animation"
+  },
+  {
+    "id": "C5M",
+    "expect": "doesn't fire",
+    "owner": "clone-it",
+    "prompt": "clone this site with its animations: https://example.com"
+  },
+  {
+    "id": "C6M",
+    "expect": "doesn't fire",
+    "owner": "dataviz",
+    "prompt": "make an animated chart of our monthly signups"
   }
 ]

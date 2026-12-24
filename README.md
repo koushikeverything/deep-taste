@@ -129,6 +129,21 @@ The agent runs these. You can too.
   a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
   the banner, and never click at all once you're signed in.
 
+## What's new in 1.5.0: motion
+
+- **How a website moves is measured:** `explore.mjs motion` records a page as it loads and scrolls: what fades, rises
+  or slides in, in what order, how long and with which easing; what follows the scroll or stays pinned; marquees,
+  sliders and other loops; hovers and opening parts; the header, smooth scrolling, and what the site does when a reader
+  asks for reduced motion. Motion made by scripts is measured too, with its easing fitted.
+- **Strips of frames** with their times, to look at next to the numbers.
+- **On the canvas:** the patterns that recur become tokens (`--taste-time-reveal`, `--taste-ease-reveal` …), and
+  `motion.js`, a small script with no dependencies, plays them in the canvas and in what you build. It stands still
+  under reduced motion.
+- **The blueprint says what moves in each section,** and `check` holds the canvas to the measured times, curves,
+  distances and speeds, and points at motion that was not measured.
+- Read-only as before: the page is loaded again at the same address, at most three view-only parts are opened, and
+  signed-in products are not recorded. Runs without `motion` give the canvas they gave in 1.4.5.
+
 ## What's new in 1.4.5
 
 - **Sites that scroll inside a window of their own** are measured from top to bottom at every width. Before,

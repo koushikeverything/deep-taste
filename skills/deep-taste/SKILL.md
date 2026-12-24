@@ -1,10 +1,10 @@
 ---
 name: deep-taste
-description: 'Capture a product''s or website''s look and feel as a canvas of its taste in real code: colors, fonts, fluid type, icons, region and section looks, key elements and states, light and dark themes, tokens (DTCG, Tailwind v4) and open-licence fonts. For an app it maps every module from its help docs and walks it, signed in, in a hidden browser. For a website it samples each page type, splits pages into sections and measures them from phone to desktop. Also works on one page, image or screenshot. Use to extract, capture or study a product''s or site''s style, colors, fonts, design system or "taste"; to make something "look like" or "feel like" a product or site, or build new pages that fit in with it; to cover a whole app; to get its dark mode, real icons, sections, mobile layout or breakpoints; to export its tokens; and when building with a canvas already in taste/. Not for rebuilding or cloning a site''s own pages and copy (clone-it), Figma files or variables (Figma), or turning your own CSS variables into tokens.'
+description: 'Capture a product''s or website''s look and feel as a canvas of its taste in real code: colors, fonts, fluid type, icons, section looks, motion, key elements and states, light and dark themes, tokens (DTCG, Tailwind v4) and open-licence fonts. For an app it maps every module from its help docs and walks it, signed in, in a hidden browser. For a website it samples each page type, measures its sections from phone to desktop and records how they move. Also works on one page, image or screenshot. Use to extract, capture or study a product''s or site''s style, colors, fonts, animations, design system or "taste"; to make something "look like", "feel like" or "move like" a product or site, or build new pages that fit in; to cover a whole app; to get its dark mode, real icons, sections, easing or breakpoints; to export its tokens; and when building with a canvas already in taste/. Not for cloning a site''s own pages and copy (clone-it), Figma files (Figma), or turning your own CSS variables into tokens.'
 compatibility: 'Node 18+ (Node 22+ for app and website walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.4.5"
+  version: "1.5.0"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
@@ -141,17 +141,20 @@ A website run is the walk on public pages, with no sign-in. Read
    Escape`, or click its close, then snap; one that stays is hidden with CSS unless it asks
    for something, and the snap says which. Open a
    mega menu or a FAQ item with `E click` and snap again.
-4. `E merge R` adds the **Website** part to `R/app-digest.md`: page types, sections by type, the
+4. `E motion R`, on the home page and one or two more kinds of page, right after their snap: records how the page
+   moves (load, scroll, loops, hover, header) and saves strips of frames. Look at the strips, then read
+   [references/motion.md](references/motion.md). Skip it when the user wants no motion.
+5. `E merge R` adds the **Website** part to `R/app-digest.md`: page types, sections by type, the
    breakpoint table, fluid type, hero, header and footer, surfaces, imagery, components, the cookie
-   banner and voice. Then `E close R`.
-5. **Icons.** When the merge lists Recurring icons, run `M icons taste/<slug> --run R` and draw an
+   banner, voice, and the motion with its tokens. Then `E close R`.
+6. **Icons.** When the merge lists Recurring icons, run `M icons taste/<slug> --run R` and draw an
    `Icons · …` piece, as in 1W step 6 (`check` warns when one is missing). Draw each as it says: solid or
    in lines, how much of its box it fills, and the box behind it. With none, add
    `icons · none recurring` to `coverage.md`.
-6. `M blueprint taste/<slug> --run R` writes `blueprint.md`: every section's space above, height, columns,
-   texts, buttons and cards as measured, at 1440 and 375. Draw from it and mark what you draw with
+7. `M blueprint taste/<slug> --run R` writes `blueprint.md`: every section's space above, height, columns,
+   texts, buttons, cards and what moves, as measured, at 1440 and 375. Draw from it and mark what you draw with
    its keys (`data-el`); `check` holds each to its measure. Never retype it or edit it.
-7. Write the canvas per references/website.md: one piece per section type, a `Layout · <page type>`
+8. Write the canvas per references/website.md: one piece per section type, a `Layout · <page type>`
    piece per page type, a breakpoint piece, `--taste-text-*` fluid tokens, and `coverage.md`.
    Its header has no `Screens:` line; `Source:` names the site and the date. `check` gives it the
    website budget of 40 pieces when it is held to the site digest (`--run R`) or has pieces with
