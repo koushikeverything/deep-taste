@@ -60,10 +60,10 @@ import { docs, searchDocs, sitemap } from './lib/docs.mjs'
 import { merge } from './lib/merge.mjs'
 import { pages } from './lib/pages.mjs'
 import { close, login, open, status } from './lib/session.mjs'
-import { click, go, hover, key, links, look, scroll, snap, states, type } from './lib/walk.mjs'
+import { click, go, hover, key, links, look, motion, scroll, snap, states, type } from './lib/walk.mjs'
 
 /** The commands that start or drive Chrome, and so need Node 22+ (the built-in WebSocket). */
-export const CHROME_COMMANDS = new Set(['open', 'login', 'status', 'look', 'click', 'type', 'key', 'hover', 'scroll', 'go', 'snap', 'states', 'links', 'pages', 'close'])
+export const CHROME_COMMANDS = new Set(['open', 'login', 'status', 'look', 'click', 'type', 'key', 'hover', 'scroll', 'go', 'snap', 'motion', 'states', 'links', 'pages', 'close'])
 export const NODE_MESSAGE = 'explore.mjs needs Node 22+ (it uses the built-in WebSocket).'
 
 /**
@@ -135,7 +135,7 @@ for (let i = 0; i < argv.length; i++) {
 const [cmd, a, b, c] = pos
 // close and status only read the run, and close must always be able to end its Chrome
 const run = (p) => (cmd === 'close' || cmd === 'status' ? resolve(expandHome(p)) : runPath(p))
-const usage = `node explore.mjs open <url> <run> [--fresh] [--show] [--ok <code>] [--site] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok <code>] | type <run> <n> <text> [--enter] [--ok <code>] | key <run> <combo> [--ok <code>] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> [--ok <code>] | snap <run> <name> [--still] [--phone] [--widths] [--theme dark|light] [--note "…"] | states <run> <n> [name] | links <run> | pages <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
+const usage = `node explore.mjs open <url> <run> [--fresh] [--show] [--ok <code>] [--site] | login <run> [--timeout 600] | status <run> | look <run> [--all] | click <run> <n|"text"> [--ok <code>] | type <run> <n> <text> [--enter] [--ok <code>] | key <run> <combo> [--ok <code>] | hover <run> <n> | scroll <run> [down|up|top|bottom|px] [--in n] | go <run> <url|back|forward|reload> [--ok <code>] | snap <run> <name> [--still] [--phone] [--widths] [--theme dark|light] [--note "…"] | motion <run> | states <run> <n> [name] | links <run> | pages <run> | sitemap <url> [out.json] [--max 3000] [--locale en] | merge <run> | close <run> [--forget] | classify <url> | docs <product-url|help-url> <run> [--locale en] [--max 40] | docs <run> --search "<term>" | coverage <run>`
 if (main) {
   try {
     const old = nodeTooOld(cmd)
@@ -152,6 +152,7 @@ if (main) {
     else if (cmd === 'scroll' && a) await scroll(run(a), b, opts.in)
     else if (cmd === 'go' && a && b !== undefined) await go(run(a), b, opts.ok)
     else if (cmd === 'snap' && a && b) await snap(run(a), b, { still: opts.still, phone: opts.phone, widths: opts.widths, theme: opts.theme, note: opts.note })
+    else if (cmd === 'motion' && a) await motion(run(a))
     else if (cmd === 'states' && a && b) await states(run(a), b, c)
     else if (cmd === 'links' && a) await links(run(a))
     else if (cmd === 'pages' && a) await pages(run(a))

@@ -1,0 +1,94 @@
+// @ts-check
+// loop 5 (R-02–R-11): what a page's motion.json says, in lines a builder can work from. One wording for the command, the digest and the
+// blueprint. Whatever the file holds, only numbers, colours and this file's own words come out.
+import { easeName } from './ease.mjs'
+import { KINDS } from './motion-read.mjs'
+
+const num = (/** @type {any} */ v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : 0)
+const word = (/** @type {any} */ v, /** @type {readonly string[]} */ list, /** @type {string} */ or) => (list.includes(v) ? v : or)
+const kind = (/** @type {any} */ v) => word(v, [...KINDS, 'itself', 'link'], 'shape')
+const MANY = /** @type {Record<string, string>} */ ({ 'part of a heading': 'parts of a heading', media: 'pictures', card: 'cards', 'nav item': 'nav items' })
+const some = (/** @type {number} */ n, /** @type {string} */ k) => (n > 1 ? `${n} ${MANY[k] ?? `${k}s`}` : k)
+/** @param {any} e @param {boolean} [fitted] */
+export const easeWords = (e, fitted = false) => (e === 'spring' ? 'as a spring' : Array.isArray(e) && e.length === 4 && e.every(Number.isFinite) ? easeName(/** @type {any} */ (e), fitted ? 0.02 : 0) + (fitted ? ' (fitted)' : '') : 'easing not read')
+
+/** What changes, from → to. @param {any} c */
+export function changeWords(c) {
+  const out = []
+  for (const [k, v] of Object.entries(c ?? {})) {
+    if (!Array.isArray(v)) continue
+    const [a, b] = v.map(num)
+    if (k === 'opacity') out.push(a < 0.05 && b > 0.95 ? 'fades in' : b < 0.05 ? 'fades out' : `opacity ${a} → ${b}`)
+    else if (k === 'y') out.push(b === 0 ? `${a > 0 ? 'rises' : 'drops'} ${Math.abs(a)} px` : `y ${a} → ${b} px`)
+    else if (k === 'x') out.push(b === 0 ? `slides in ${Math.abs(a)} px from the ${a > 0 ? 'right' : 'left'}` : `x ${a} → ${b} px`)
+    else if (k === 'scale') out.push(`scale ${a} → ${b}`)
+    else if (k === 'turn') out.push(`turns ${a}° → ${b}°`)
+    else if (k === 'blur') out.push(`blur ${a} → ${b} px`)
+    else if (k === 'clip') out.push(`uncovered from ${a}% to ${b}% clipped`)
+    else if (k === 'draw') out.push('draws itself')
+  }
+  return out
+}
+const PROPS = /** @type {Record<string, string>} */ ({ boxShadow: 'shadow', width: 'width', height: 'height', maxHeight: 'height', gridTemplateRows: 'height', backgroundPosition: 'background position', maskImage: 'mask', clipPath: 'clip', borderColor: 'border colour', color: 'ink', backgroundColor: 'ground' })
+const propWords = (/** @type {any} */ p) => [...new Set((Array.isArray(p) ? p : []).map((x) => (Object.hasOwn(PROPS, x) ? PROPS[x] : null)).filter(Boolean))].map((x) => `${x} changes`)
+const colour = (/** @type {any} */ v) => (/^(?:#[0-9a-f]{3,8}|(?:rgba?|oklch|oklab|hsla?|color)\([-\d.a-z%, /]{3,60}\))$/i.test(String(v)) ? String(v) : null)
+
+/** One movement. @param {any} g */
+export function moveLine(g) {
+  const what = [...changeWords(g.change), ...propWords(g.props)].join(', ') || 'changes'
+  const parts = word(g.parts, ['letters', 'words', 'lines'], '')
+  const bits = [`${parts ? `heading, by ${parts} (${num(g.n)})` : some(num(g.n), kind(g.kind))}: ${what}`, `${num(g.ms)} ms`, easeWords(g.ease, g.fitted === true)]
+  if (num(g.step)) bits.push(`${num(g.step)} ms apart`)
+  return bits.join(' · ')
+}
+const place = (/** @type {any} */ s) => (num(s) > 0 ? `section ${num(s)}` : 'the page')
+
+/** One loop. @param {any} l */
+export function loopLine(l) {
+  const w = word(l.what, ['marquee', 'spin', 'pulse', 'slides'], 'pulse'), n = num(l.n) > 1 ? ` ×${num(l.n)}` : ''
+  if (w === 'marquee') { const v = num(l.speed); return `marquee${n}: ${l.axis === 'y' ? (v < 0 ? 'up' : 'down') : v < 0 ? 'to the left' : 'to the right'} at ${Math.round(Math.abs(v))} px a second, without end` }
+  if (w === 'slides') return `slides${n}: change by themselves every ${num(l.every)} ms, ${changeWords(l.change).join(', ') || 'moving'} in ${num(l.ms)} ms`
+  return `${w}${n} (${kind(l.kind)}): ${changeWords(l.change).join(', ') || 'moves'} · ${num(l.ms)} ms${l.alternate === true ? ', there and back' : ''} · ${easeWords(l.ease)}`
+}
+/** One thing tied to scroll. @param {any} t */
+export function tiedLine(t) {
+  const c = changeWords(t.change).join(', ') || propWords(t.props).join(', ') || 'moves'
+  const how = typeof t.rate === 'number' ? `moves ${Math.abs(num(t.rate))} px ${t.channel === 'x' ? 'sideways' : num(t.rate) < 0 ? 'up' : 'down'} for each px scrolled` : c
+  return `${some(num(t.n) || 1, kind(t.kind))}: ${how}, following ${t.by === 'its way through the screen' ? 'its way through the screen' : 'the page'}${t.lag === true ? ', with a little lag' : ''}`
+}
+/** What a hover or a press does. @param {any} a @param {string} lead */
+const answerLine = (a, lead) => `${lead}: ${(Array.isArray(a.does) ? a.does : []).map((/** @type {any} */ d) => {
+  const paint = Object.entries(d.paint ?? {}).map(([k, v]) => (Array.isArray(v) && colour(v[0]) && colour(v[1]) && Object.hasOwn(PROPS, k) ? `${PROPS[k]} ${colour(v[0])} → ${colour(v[1])}` : '')).filter(Boolean)
+  return `${d.part === 'itself' ? 'itself' : `a ${kind(d.part)} in it`}: ${[...changeWords(d.change), ...paint, ...propWords(d.props)].join(', ') || 'changes'} · ${num(d.ms)} ms · ${easeWords(d.ease, d.fitted === true)}`
+}).join('; ')}`
+/** @param {any} s */
+const sceneLine = (s) => `drawn scene (${word(s.kind, ['canvas', 'video', 'animation file'], 'canvas')}, ${num(s.area)}% of the first screen): ${s.pace === 'still' ? 'stands still' : `${word(s.pace, ['slow', 'steady', 'fast'], 'slow')}, about ${num(s.changes)}% of it changes every third of a second`}${s.loops === true ? ', comes round to its start' : ''}${s.pointer === true ? ', answers to the pointer' : ''}`
+
+/** The motion of one page. @param {any} m a parsed motion.json @returns {string[]} */
+export function motionLines(m) {
+  /** @type {string[]} */
+  const out = []
+  const list = (/** @type {any} */ v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : [])
+  const add = (/** @type {string} */ head, /** @type {string[]} */ lines) => { if (lines.length) out.push('', `**${head}**`, ...lines.map((l) => `- ${l}`)) }
+  add('On load, in order', list(m.load).map((g) => `${num(g.start)} ms · ${place(g.section)} · ${moveLine(g)}`))
+  add('On scroll', list(m.reveals).map((g) => `${place(g.section)} · ${moveLine(g)}${typeof g.at === 'number' ? ` · begins ${Math.round(num(g.at) * 100)}% down the screen` : ''}${g.again === true ? ' · again each time' : ''}`))
+  add('Tied to the scroll', [...list(m.tied).map((t) => `${place(t.section)} · ${tiedLine(t)}`), ...list(m.pins).map((p) => `${place(p.section)} · pinned: stays put while the page scrolls ${num(p.hold)} px`)])
+  add('Always running', [...list(m.loops).map((l) => `${place(l.section)} · ${loopLine(l)}`), ...list(m.scenes).map(sceneLine)])
+  add('Under the pointer', [...list(m.hover).map((a) => answerLine(a, word(a.on, ['button', 'link', 'card', 'nav item'], 'button'))), ...list(m.opens).map((a) => answerLine(a, a.way === 'close' ? 'a part closes' : a.on === 'tab' ? 'a tab opens' : 'a part opens'))])
+  const h = m.header, page = []
+  if (h && typeof h === 'object') {
+    const g = Array.isArray(h.ground) ? h.ground.map(colour) : []
+    const hs = Array.isArray(h.height) ? h.height.map(num) : [0, 0]
+    page.push(`header: ${[h.held === true ? 'stays on screen' : 'scrolls away with the page', h.hides === true && `hides on the way down${h.returns === true ? ', back on the way up' : ''}`, Math.abs(hs[0] - hs[1]) > 3 && `${hs[0]} → ${hs[1]} px high`, g[0] !== g[1] && g[1] && `takes the ground ${g[1]}`, h.line === true && 'gains a shadow', h.glass === true && 'turns to glass'].filter(Boolean).join(', ')}`)
+  }
+  for (const c of list(m.counts)) page.push(`a number counts up over ${num(c.ms)} ms, on ${c.on === 'scroll' ? 'scroll' : 'load'}`)
+  page.push(num(m.smooth) ? `scrolling glides: about ${num(m.smooth)} ms after a turn of the wheel` : 'scrolling is the browser\'s own')
+  if (m.follower === true) page.push('something follows the cursor')
+  if (typeof m.reduced?.says === 'string') page.push(`asked for reduced motion, it ${word(m.reduced.says, ['stands still', 'moves less', 'moves as before'], 'moves as before')}`)
+  if (!out.length) out.push('', 'Nothing on this page moves by itself or on scroll.')
+  add('The page', page)
+  if (m.rough === true) out.push('', `⚠ The page drew only ${num(m.fps)} frames a second: fitted times and easings are rough.`)
+  if (m.stopped === true) out.push('', '⚠ The page is long: the recording ended before its foot.')
+  if (m.cut === true) out.push('', '⚠ More moves on this page than was kept.')
+  return out.slice(1)
+}

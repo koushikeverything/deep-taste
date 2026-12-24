@@ -33,7 +33,7 @@ export const apart = (a, b) => Math.max(...Array.from({ length: 9 }, (_, i) => M
  * samples: [ms, progress], progress 0 at rest before and 1 at rest after, in time order. The first frame that differs from rest was
  * drawn up to a frame after the start, so the start is searched for as well.
  * @param {[number, number][]} samples
- * @returns {{ start: number, ms: number, ease: Bezier, off: number, spring: boolean } | null} off: the worst miss, in progress
+ * @returns {{ start: number, ms: number, ease: Bezier, off: number, spring: boolean, known: boolean } | null} off: the worst miss, in progress
  */
 export function fitEase(samples) {
   const s = samples.filter(([t, p]) => Number.isFinite(t) && Number.isFinite(p))
@@ -82,7 +82,7 @@ export function fitEase(samples) {
   const off = worst(free.v), pick = known.find((k) => worst(k.v) <= Math.max(0.012, off * 1.25)) ?? free
   const [a, b] = pick.v.slice(4)
   const ease = /** @type {Bezier} */ (pick.v.slice(0, 4).map((x) => Math.round(x * 1000) / 1000))
-  return { start: Math.round(a), ms: Math.round(b - a), ease, off: Math.round(worst(pick.v) * 1000) / 1000, spring: turns >= 2 }
+  return { start: Math.round(a), ms: Math.round(b - a), ease, off: Math.round(worst(pick.v) * 1000) / 1000, spring: turns >= 2, known: pick !== free }
 }
 
 /** Curves in common use: the keywords, the material and "ease-out" families, and the powers script libraries offer. @type {Bezier[]} */

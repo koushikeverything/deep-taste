@@ -10,7 +10,7 @@ const SOURCE = load('motion')
 /** The recorder's own world: the page's scripts have no way into it. */
 export const WORLD = 'deep-taste-motion'
 /** The longest a visit scrolls, ms. @type {number} */
-export const SCROLL_MS = 24000
+export const SCROLL_MS = 20000
 
 /** Calls the recorder in its world. @param {Send} send @returns {Promise<(expr: string) => Promise<any>>} */
 async function inWorld(send) {
@@ -26,9 +26,10 @@ async function inWorld(send) {
 /**
  * One visit. opts.reload loads the page again (the caller guards it, waits for its load and checks for a challenge); opts.ready puts a
  * cookie banner or a box over the page away. short: load and scroll only, for the visit under reduced motion.
- * @param {Send} send @param {{ reload: () => Promise<void>, ready?: () => Promise<unknown>, short?: boolean }} opts
+ * open: presses what may be pressed (the caller's guard decides), telling each press to the function it is given.
+ * @param {Send} send @param {{ reload: () => Promise<void>, ready?: () => Promise<unknown>, open?: (tell: (what: string) => Promise<unknown>) => Promise<unknown>, short?: boolean }} opts
  */
-export async function record(send, { reload, ready, short = false }) {
+export async function record(send, { reload, ready, open, short = false }) {
   const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: SOURCE, worldName: WORLD })
   try {
     await reload()
@@ -89,6 +90,20 @@ export async function record(send, { reload, ready, short = false }) {
       await call("__motion.phase('pointer')")
       for (let i = 0; i <= 24; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300 + i * 34, y: 450 + Math.round(160 * Math.sin(i / 4)) }); await sleep(30) }
       await sleep(500)
+      // U5: the pointer rests on one thing of each kind; then, where the caller allows it, a part is opened and closed
+      for (let i = 0; i < 5; i++) {
+        await call("__motion.phase('between')")
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
+        const t = await call(`__motion.target(${i})`)
+        if (!t) break
+        await sleep(450)
+        await call(`__motion.phase('hover ${/^(button|link|card|nav item)$/.test(t.name) ? t.name : 'button'}')`)
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: t.x, y: t.y })
+        await sleep(450)
+        if (!(await call(`__motion.holds(${i})`))) await call("__motion.phase('between')")
+      }
+      await call("__motion.phase('between')")
+      await open?.(async (what) => call(`__motion.phase('${/^(open|close) (tab|part)$/.test(what) ? what : 'between'}')`))
     }
     const raw = await call('(() => { __motion.stop(); return __motion.take() })()')
     return { raw, header, smooth, pins, stopped, windowed: at.windowed }
@@ -99,7 +114,7 @@ export async function record(send, { reload, ready, short = false }) {
 
 /**
  * The motion of the page: a full visit, and one under reduced motion.
- * @param {Send} send @param {{ reload: () => Promise<void>, ready?: () => Promise<unknown>, sections?: [number, number][] }} opts sections: [top, height] at 1440
+ * @param {Send} send @param {{ reload: () => Promise<void>, ready?: () => Promise<unknown>, open?: (tell: (what: string) => Promise<unknown>) => Promise<unknown>, sections?: [number, number][] }} opts sections: [top, height] at 1440
  */
 export async function motionOf(send, opts) {
   const full = await record(send, opts)

@@ -115,7 +115,7 @@
     // CSS puts the easing on the keyframes, a script on the whole; a transition on the whole as well
     const own = t.easing && t.easing !== 'linear' ? t.easing : k[0]?.easing
     anims.push({
-      el: el.i, by: a.constructor.name === 'CSSTransition' ? 'transition' : a.constructor.name === 'CSSAnimation' ? 'css' : 'script', line: kind, axis: tl?.axis === 'inline' || tl?.axis === 'x' ? 'x' : 'y',
+      el: el.i, own: g.__targets?.some((/** @type {any} */ t) => t[1] === f.target) ?? false, by: a.constructor.name === 'CSSTransition' ? 'transition' : a.constructor.name === 'CSSAnimation' ? 'css' : 'script', line: kind, axis: tl?.axis === 'inline' || tl?.axis === 'x' ? 'x' : 'y',
       props, from: k.length ? ends(k[0]) : {}, to: k.length ? ends(k[k.length - 1]) : {}, stops: k.length,
       ms: typeof t.duration === 'number' ? round(t.duration, 1) : 0, delay: kind === 'time' ? round(t.delay, 1) : 0, loops: t.iterations === Infinity ? -1 : round(t.iterations, 10), alternate: /alternate/.test(t.direction),
       ease: /^(?:linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\([-\d., ]{1,60}\))$/.test(String(own)) ? String(own) : /^linear\(/.test(String(own)) ? 'spring' : /^steps/.test(String(own)) ? 'steps' : null,
@@ -195,6 +195,27 @@
     busy: () => anims.length + els.reduce((n, k) => n + k.s.length, 0),
     /** after one turn of the wheel at t: how long the page went on moving @param {number} t */
     glide(t) { const l = scroll.filter((x) => x[0] >= t); return l.length ? { ms: Math.round(l[l.length - 1][0] - l[0][0]), frames: l.length } : null },
+    /** U5: one of each kind of thing a pointer rests on, the largest of its kind near the top; brings the nth into view and says where it is @param {number} n */
+    target(n) {
+      if (!g.__targets) {
+        const pick = new Map()
+        for (const e of document.querySelectorAll('a[href], button, [role=button], article, li')) {
+          const r = e.getBoundingClientRect(), k = kindOf(e)
+          if (r.width < 24 || r.height < 12 || r.width > innerWidth * 0.9 || !/^(button|card|nav item)$/.test(k)) continue
+          const cs = getComputedStyle(e), solid = !/^rgba\(.*, 0\)$|^transparent$/.test(cs.backgroundColor) || cs.borderTopWidth !== '0px'
+          const name = k === 'button' ? (solid ? 'button' : 'link') : k
+          if (!pick.has(name)) pick.set(name, e)
+        }
+        g.__targets = [...pick]
+      }
+      const t = g.__targets[n]
+      if (!t || !t[1].isConnected) return null
+      t[1].scrollIntoView({ block: 'center', behavior: 'instant' })
+      const r = t[1].getBoundingClientRect()
+      return { name: t[0], x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
+    },
+    /** does the pointer rest on it? @param {number} n */
+    holds(n) { return !!g.__targets?.[n]?.[1].matches(':hover') },
     /** the header as it stands: is it there, how high, on what ground */
     header() {
       const all = [...document.querySelectorAll('header, [role=banner], nav')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > innerWidth * 0.5 && r.height > 20 && r.height < 260 })

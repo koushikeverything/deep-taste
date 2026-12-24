@@ -106,8 +106,9 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
       continue
     }
     if (!a.ms || (!Object.keys(ch).length && !other.length)) continue
-    if (a.phase === 'ready') continue
-    moves.push({ k, phase: a.phase, start: (a.began ?? a.at) + a.delay, delay: a.delay, ms: a.ms, ease: a.ease === 'spring' ? 'spring' : parseEase(a.ease), fitted: false, change: ch, props: other, top: a.top - (A[2] || 0), by: a.by, pseudo: a.pseudo })
+    if (a.phase === 'ready' || a.phase === 'between') continue
+    const paint = Object.fromEntries(['color', 'backgroundColor', 'borderColor'].filter((c) => a.from[c] && a.to[c] && a.from[c] !== a.to[c]).map((c) => [c, [a.from[c], a.to[c]]]))
+    moves.push({ k, phase: a.phase, start: (a.began ?? a.at) + a.delay, delay: a.delay, ms: a.ms, ease: a.ease === 'spring' ? 'spring' : parseEase(a.ease), fitted: false, change: ch, props: other, top: a.top - (A[2] || 0), y: a.y, by: a.by, pseudo: a.pseudo, own: a.own, paint })
   }
 
   // a fade and a rise that go together are one movement, though the browser runs each property by itself
@@ -120,6 +121,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
   for (const m of moves) m.change = Object.fromEntries(CHANNELS.filter((c) => m.change[c]).map((c) => [c, m.change[c]]))
 
   // ---- what a script draws ----
+  const tiedEls = new Set()
   const scrolls = /** @type {[number, number][]} */ (raw.scroll)
   /** did the page itself move between two times? */
   const pageMoved = (/** @type {number} */ a, /** @type {number} */ b) => scrolls.some(([t]) => t > a && t <= b + 1)
@@ -139,6 +141,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
         const rev = back.length >= 2 && Math.sign(back[back.length - 1][2][c] - back[0][2][c]) === -Math.sign(line.slope || 1)
         if (changes >= 5 && ((withPage / changes >= 0.85 && still <= changes * 0.1) || (line.hold > 0.97 && span >= 300 && rev))) {
           const name = CHANNELS[c]
+          tiedEls.add(k.i)
           tied.push({ kind: kindOf(k), section: sectionOf(k), change: change(a, b), props: [], by: 'the page', axis: 'y', rate: (name === 'x' || name === 'y') && line.hold > 0.9 ? r1(line.slope, 100) : null, channel: name, over: Math.round(span), lag: still > 0, css: false, up: k.up })
           continue
         }
@@ -151,8 +154,8 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
       const far = s.reduce((/** @type {number[]} */ m, /** @type {any} */ x) => (dist(x[2], a) > dist(m, a) ? x[2] : m), a), c = lead(a, far)
       if (Math.abs(far[c] - a[c]) < SEEN[c]) continue
       const ms = s[s.length - 1][0] - s[go - 1][0]
-      if (phase === 'pointer') { pointer.push({ k, change: change(a, far), far: Math.hypot(far[1] - a[1], far[2] - a[2]) }); continue }
-      if (phase === 'ready') continue
+      if (phase === 'pointer') { if (!tiedEls.has(k.i)) pointer.push({ k, change: change(a, far), far: Math.hypot(far[1] - a[1], far[2] - a[2]) }); continue }
+      if (phase === 'ready' || phase === 'between') continue
       // goes on at one speed: a marquee; the jump back to its start is left out
       if ((c === 1 || c === 2) && ms >= 900) {
         const v = s.slice(1).map((/** @type {any} */ x, /** @type {number} */ i) => [x[0] - s[i][0], x[2][c] - s[i][2][c]]).filter((/** @type {number[]} */ d) => d[0] > 4 && d[1] !== 0).map((/** @type {number[]} */ d) => (d[1] / d[0]) * 1000)
@@ -170,7 +173,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
       const fit = fitEase(s.map((/** @type {any} */ x) => [x[0], (x[2][c] - a[c]) / (goal[c] - a[c])]))
       if (!fit || fit.ms < 60) continue
       const y0 = s[go][1]
-      moves.push({ k, phase, start: fit.start, delay: null, ms: fit.ms, ease: fit.spring ? 'spring' : fit.off <= 0.12 ? fit.ease : null, fitted: true, off: fit.off, change: change(a, goal), props: [], top: k.box[1] - y0, by: 'script', pseudo: false })
+      moves.push({ k, phase, start: fit.start, delay: null, ms: fit.ms, ease: fit.spring ? 'spring' : fit.off <= 0.12 ? fit.ease : null, fitted: true, off: fit.off, known: fit.known, change: change(a, goal), props: [], top: k.box[1] - y0, y: y0, by: 'script', pseudo: false, own: false, paint: {} })
     }
   }
 
@@ -178,7 +181,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
   const byEl = group(moves, (m) => m.k.i)
   const slides = []
   for (const l of byEl.values()) {
-    const t = l.filter((m) => m.phase !== 'back' && m.phase !== 'pointer').map((m) => m.start).sort((a, b) => a - b).filter((x, i, v) => !i || x - v[i - 1] > 300)
+    const t = l.filter((m) => /^(load|scroll|rest)$/.test(m.phase)).map((m) => m.start).sort((a, b) => a - b).filter((x, i, v) => !i || x - v[i - 1] > 300)
     if (t.length < 4) continue
     const gaps = t.slice(1).map((x, i) => x - t[i]), mid = median(gaps)
     if (mid >= 900 && gaps.filter((g) => Math.abs(g - mid) < mid * 0.2).length >= gaps.length * 0.7) { slides.push({ what: 'slides', kind: kindOf(l[0].k), section: sectionOf(l[0].k), every: Math.round(mid / 100) * 100, ms: Math.round(median(l.map((m) => m.ms))), change: l[0].change, up: l[0].k.up }); for (const m of l) m.gone = true }
@@ -194,13 +197,13 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
       /** @type {number[]} */
       const steps = []
       for (const sib of group(uniq, (m) => m.k.up).values()) for (let i = 1; i < sib.length; i++) { const d = sib[i].start - sib[i - 1].start; if (d >= 12 && d <= 400) steps.push(d) }
-      const m = l[Math.floor((l.length - 1) / 2)], pick = l.filter((x) => x.fitted && Array.isArray(x.ease)).sort((a, b) => a.off - b.off)[0] ?? m
+      const m = l[Math.floor((l.length - 1) / 2)], pick = l.filter((x) => x.fitted && Array.isArray(x.ease)).sort((a, b) => Number(b.known) - Number(a.known) || a.off - b.off)[0] ?? m
       const ch = Object.fromEntries(Object.keys(m.change).map((c) => [c, [0, 1].map((i) => r1(median(l.map((x) => x.change[c]?.[i])), 100))]))
       const at = median(uniq.map((x) => x.top / H))
       return {
         kind: kindOf(m.k), section: sectionOf(m.k), n: uniq.length, change: ch, props: m.props, ms: Math.round(median(l.map((x) => x.ms))), delay: m.delay === null ? null : Math.round(Math.min(...l.map((x) => x.delay ?? 0))),
         step: steps.length >= Math.max(1, uniq.length * 0.4) ? Math.round(median(steps)) : 0, ease: pick.ease, fitted: m.fitted, start: Math.round(l[0].start), at: at >= -0.5 && at <= 1.5 ? r1(at, 100) : null,
-        by: m.by, parts: kindOf(m.k) === 'part of a heading' && uniq.length >= 2 ? partsOf(uniq) : null,
+        y: Math.round(median(uniq.map((x) => x.y))), by: m.by, parts: kindOf(m.k) === 'part of a heading' && uniq.length >= 2 ? partsOf(uniq) : null,
       }
     }).sort((a, b) => a.start - b.start)
   }
@@ -212,18 +215,26 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
   const reveals = grouped(downMoves).slice(0, 40)
   for (const g of reveals) g.again = downMoves.some((m) => again.has(m.k.i) && kindOf(m.k) === g.kind && sectionOf(m.k) === g.section)
 
+  /** what a rest of the pointer, or a press, sets off @param {string} start */
+  const answers = (start) => [...group(alive.filter((m) => m.phase.startsWith(start)), (m) => m.phase).entries()].map(([phase, l]) => ({
+    on: phase.slice(start.length), does: [...group(l, (m) => [m.own ? 'itself' : kindOf(m.k), m.ms, Object.keys(m.change).join(), m.props.join()].join('|')).values()].map(([m]) => ({
+      part: m.own ? 'itself' : kindOf(m.k), change: m.change, paint: m.paint, props: m.props.filter((/** @type {string} */ p) => !/color/i.test(p)), ms: Math.round(m.ms), delay: Math.round(m.delay ?? 0), ease: m.ease, fitted: m.fitted,
+    })).slice(0, 5),
+  }))
   const pins = rec.pins.map((p) => ({ section: sectionOf({ box: p.box, kind: '' }), hold: p.hold, top: p.top, height: p.box[3] }))
-  const count = (/** @type {any} */ r) => new Set([...r.anims.filter((/** @type {any} */ a) => a.ms > 0 && a.line === 'time').map((/** @type {any} */ a) => a.el), ...r.els.filter((/** @type {any} */ k) => k.s.length >= 4).map((/** @type {any} */ k) => k.i)]).size
+  const early = (/** @type {any} */ r) => { const end = r.marks.find((/** @type {any} */ x) => !/^(ready|scroll)$/.test(x[1])); return end ? end[0] : Infinity }
+  // what moved on the load and the way down, which both visits have
+  const count = (/** @type {any} */ r) => new Set([...r.anims.filter((/** @type {any} */ a) => a.ms > 0 && a.line === 'time' && a.at <= early(r)).map((/** @type {any} */ a) => a.el), ...r.els.filter((/** @type {any} */ k) => k.s.filter((/** @type {any} */ x) => x[0] <= early(r)).length >= 4).map((/** @type {any} */ k) => k.i)]).size
   const fps = Math.round((raw.frames / raw.took) * 1000)
   const h = rec.header, was = h?.top, down = h?.down, up = h?.up
   return {
     v: 1, height: raw.height, fps, rough: fps < 30, stopped: rec.stopped, windowed: rec.windowed, cut: raw.cut.elements + raw.cut.animations > 0,
-    load, reveals, tied: alike(tied).slice(0, 24), pins, loops: alike(loops).slice(0, 16),
+    load, reveals, hover: answers('hover '), opens: [...answers('open ').map((x) => ({ ...x, way: 'open' })), ...answers('close ').map((x) => ({ ...x, way: 'close' }))], tied: alike(tied).slice(0, 24), pins, loops: alike(loops).slice(0, 16),
     counts: raw.counts.map((/** @type {any} */ c) => ({ ms: c.ms, on: c.y > 0 ? 'scroll' : 'load' })).slice(0, 6),
     header: was ? { held: !!(down ?? was).held, hides: !!down && was.seen && !down.seen, returns: !!down && !down.seen && !!up?.seen, height: [was.h, down?.h ?? was.h], ground: [was.ground, down?.ground ?? was.ground], line: !!down && down.shadow && !was.shadow, glass: !!down && down.blur && !was.blur } : null,
     smooth: rec.smooth && rec.smooth.frames > 5 && rec.smooth.ms > 160 ? rec.smooth.ms : 0,
     follower: pointer.some((p) => p.k.fixed && p.far > 200), leans: pointer.filter((p) => !p.k.fixed && p.far <= 200).length,
-    reduced: calm ? { moving: count(raw), calm: count(calm.raw), loops: alike(loops).length, says: count(calm.raw) <= Math.max(1, count(raw) * 0.25) ? 'stands still' : count(calm.raw) <= count(raw) * 0.6 ? 'moves less' : 'moves as before' } : null,
+    reduced: calm ? { moving: count(raw), calm: count(calm.raw), loops: alike(loops).length, says: !count(raw) ? null : count(calm.raw) <= Math.floor(count(raw) * 0.25) ? 'stands still' : count(calm.raw) <= count(raw) * 0.6 ? 'moves less' : 'moves as before' } : null,
   }
 }
 
