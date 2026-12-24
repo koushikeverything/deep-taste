@@ -217,7 +217,8 @@
     const inner = r.width - px(cs(el).paddingLeft) - px(cs(el).paddingRight)
     // not a heading over its own list, and not over blocks of one size: those are a section's
     const parts = (k) => blockKids(k).filter(({ r: q }) => q.height >= 120).map(({ r: q }) => q.height)
-    const unlike = (k) => { const v = parts(k); return v.length === 1 || (v.length >= 2 && Math.max(...v) > Math.min(...v) * 1.5) }
+    const set = (k) => { const v = blockKids(k).filter(({ r: q }) => q.height >= 120).map((x) => x.k); return v.length >= 4 && v[0].tagName !== 'SECTION' && v.every((x) => x.tagName === v[0].tagName && x.className === v[0].className) }
+    const unlike = (k) => { if (set(k)) return false; const v = parts(k); return v.length === 1 || (v.length >= 2 && Math.max(...v) > Math.min(...v) * 1.5) }
     if (r.height > H * 2.5 && !el.matches('section, article') && isWrapper(el, r) && kids.some(({ k, r: q }) => q.height >= r.height * 0.9 && unlike(k)) && !kids.some(({ k, r: q }) => q.height < r.height * 0.9 && headingIn(k)) && kids.some(({ k, r: q }) => q.height >= r.height * 0.9 && q.width >= inner * 0.9 && !MEDIA.test(k.tagName) && shouldOpen(k, q))) return true
     const bands = kids.filter(({ r: q }) => q.width >= r.width * 0.9)
     if (bands.length < 2) return false
@@ -660,7 +661,7 @@
       if (!/url\(/.test(s.backgroundImage)) return false
       const b = rect(d), size = s.backgroundSize.split(',')[0].trim(), w = /^([\d.]+)(px|%)/.exec(size)
       if (b.width < 80 || b.height < 60 || (b.width >= r.width * 0.9 && b.height >= r.height * 0.8)) return false
-      if (!/^(cover|contain)$/.test(size) && !(w && (w[2] === '%' ? +w[1] >= 60 : +w[1] >= b.width * 0.6))) return false
+      if (!/^(cover|contain)$/.test(size) && !(w && (w[2] === '%' ? +w[1] >= 60 : +w[1] >= b.width * 0.6)) && !(size === 'auto' && s.backgroundRepeat === 'no-repeat' && b.width >= 200 && b.height >= 150)) return false
       return !d.querySelector('img, picture, video, canvas, svg')
     }
     let seen = 0

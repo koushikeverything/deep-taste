@@ -79,7 +79,7 @@
   // small letters joined by a ligature or a rule are one wide shape: too few left says it is no name
   if (line.length < 4) return null
   // bars of one size are a sign, not a name
-  const twin = (/** @type {any} */ p) => line.filter((q) => Math.abs(high(q) - high(p)) <= 2 && Math.abs(wide(q) - wide(p)) <= 2 && Math.abs(q.n - p.n) <= p.n * 0.03).length
+  const twin = (/** @type {any} */ p) => line.filter((q) => Math.abs(high(q) - high(p)) <= 2 && Math.abs(wide(q) - wide(p)) <= 2 && Math.abs(q.n - p.n) <= p.n * 0.08).length
   if (Math.max(...line.map(twin)) >= line.length * 0.8) return null
   // capitals or tall letters, and the small ones: two heights with a gap between, or one
   const hs = line.map(high).sort((a, b) => b - a), lows = (/** @type {number} */ c) => hs.filter((h) => h < c * 0.84)

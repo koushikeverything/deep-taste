@@ -55,7 +55,7 @@
     // a shift of the page's own (translate: -50% -50%), in px: a share of the height would grow with the box
     const t = s.translate && s.translate !== 'none' ? s.translate.split(' ') : []
     const px = (/** @type {string | undefined} */ v, /** @type {number} */ of) => (v ? (/%$/.test(v) ? (parseFloat(v) / 100) * of : parseFloat(v)) || 0 : 0)
-    return { left: r.left, top: r.top, width: r.width, height: r.height, placed: /^(fixed|absolute)$/.test(s.position), fixed: s.position === 'fixed', x: parseFloat(s.left) || 0, y: parseFloat(s.top) || 0, shift: [px(t[0], r.width), px(t[1], r.height)], root: e === html || e === body }
+    return { left: r.left, top: r.top, width: r.width, height: r.height, placed: /^(fixed|absolute)$/.test(s.position), fixed: s.position === 'fixed', x: parseFloat(s.left) || 0, y: parseFloat(s.top) || 0, shift: [px(t[0], r.width), px(t[1], r.height)], root: e === html || e === body, own: e !== html && s.display === 'block' && s.overflowY !== 'visible' }
   })
   // a block sized by the window (a first screen at height: 100%) keeps the size it had
   const sized = [...scroller.querySelectorAll('*')].slice(0, 8000).map((e) => ({ e, h: box(e).height })).filter((x) => x.h >= 40)
@@ -69,6 +69,7 @@
   const write = () => sheet.replaceSync(chain.map((_, i) => {
     const b = before[i], [x, y] = [b.shift[0] + move[i][0], b.shift[1] + move[i][1]]
     return `[${MARK}="${i}"][${MARK}]{height:auto!important;min-height:${Math.ceil(b.height + more)}px!important;max-height:${i ? 'none' : MOST + 'px'}!important;box-sizing:border-box!important;${i ? 'overflow-x:clip!important;overflow-y:visible!important' : 'overflow:clip!important'};transition:none!important;contain:none!important;`
+      + (b.own ? 'display:flow-root!important;' : '') // it kept its children's margins in while it scrolled, and still does
       + (b.root ? '' : `width:${b.width}px!important;min-width:0!important;max-width:none!important;flex:none!important;`)
       + (b.placed && !b.root ? `${b.fixed ? 'position:absolute!important;' : ''}inset:${b.y}px auto auto ${b.x}px!important;` : '')
       + (x || y ? `translate:${x}px ${y}px!important;` : '') + '}'
