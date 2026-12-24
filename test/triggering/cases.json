@@ -291,8 +291,8 @@
   },
   {
     "id": "L4N3",
-    "expect": "doesn't fire",
-    "note": "motion capture is loop 5; deep-taste does not record scroll animations yet",
+    "expect": "fires",
+    "note": "1.5.0 records how a site moves; before it, this was out of reach",
     "prompt": "capture the scroll animations on basement.studio"
   },
   {
@@ -326,5 +326,36 @@
     "expect": "doesn't fire",
     "owner": "dataviz",
     "prompt": "make an animated chart of our monthly signups"
+  },
+  {
+    "id": "P7M",
+    "expect": "fires",
+    "prompt": "how does stripe.com bring things in as you scroll? we want that on our own pages"
+  },
+  {
+    "id": "P8M",
+    "expect": "fires",
+    "prompt": "get me the timing of the logo strip and hero animation on linear.app"
+  },
+  {
+    "id": "P9M",
+    "expect": "fires",
+    "prompt": "our app should have the same snappy transitions as Linear's app"
+  },
+  {
+    "id": "N7M",
+    "expect": "doesn't fire",
+    "prompt": "add scroll reveal animations to our landing page with GSAP"
+  },
+  {
+    "id": "N8M",
+    "expect": "doesn't fire",
+    "prompt": "the easing on our sidebar feels off, smooth it out"
+  },
+  {
+    "id": "C7M",
+    "expect": "doesn't fire",
+    "owner": "clone-it",
+    "prompt": "recreate apple.com's scroll animation on our page, same code"
   }
 ]

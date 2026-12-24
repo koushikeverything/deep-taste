@@ -19,7 +19,7 @@ async function inWorld(send) {
   const { executionContextId } = await send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: WORLD })
   return async (expr) => {
     const r = await send('Runtime.evaluate', { expression: expr, contextId: executionContextId, returnByValue: true, awaitPromise: true })
-    if (r.exceptionDetails) throw new Error('The page went away while its motion was recorded.')
+    if (r.exceptionDetails) throw new Error('The page went away while its motion was recorded. Run motion once more; if it says so again, record another page and say in coverage.md which one was left out.')
     return r.result.value
   }
 }
@@ -35,7 +35,7 @@ export async function record(send, { reload, ready, open, short = false }) {
   try {
     await reload()
     const call = await inWorld(send)
-    if (!(await call('!!globalThis.__motion'))) throw new Error('The recorder did not start on this page.')
+    if (!(await call('!!globalThis.__motion'))) throw new Error('The recorder did not start on this page. Run motion once more; if it says so again, record another page and say in coverage.md which one was left out.')
     // what loads: until nothing new has moved for a while
     const began = Date.now(), least = short ? 1200 : 3000
     for (let was = -1, still = 0; Date.now() - began < (short ? 3000 : 7000);) {

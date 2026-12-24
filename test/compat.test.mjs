@@ -165,3 +165,8 @@ test('T5: the built-in-browser opt-in is strict: only on the user\'s explicit as
   assert.doesNotMatch(without, /walk the product with it the same way/) // T5
   assert.match(walkMd, /Never `go` or `open` the URL of a control `E` refused/) // T5 / S8, P2-2: open is guarded like go
 })
+
+test('loop 5 (R-01): the first step of the skill leads a question about motion to the recorder, and building with a taste names it', () => {
+  const s = readFileSync(join(SKILL, 'SKILL.md'), 'utf8'), part = (/** @type {string} */ h) => s.slice(s.indexOf(h), s.indexOf('\n## ', s.indexOf(h) + 4))
+  assert.match(part('## 0. '), /E motion R/); assert.match(part('## 1W. '), /recorded on websites only/); assert.match(part('## Building with a taste'), /motion\.js/)
+})

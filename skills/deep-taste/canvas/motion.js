@@ -127,6 +127,7 @@
       const t = setInterval(again, replay)
       off.push(() => clearInterval(t))
       for (const d of drift) { const a = d.el.animate({ translate: [d.at(-160 * d.rate), d.at(160 * d.rate)] }, { duration: replay, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }); off.push(() => a.cancel()) }
+      for (const el of of('header')) { const h = setInterval(() => { el.toggleAttribute('data-scrolled'); el.toggleAttribute('data-hidden') }, replay / 2); off.push(() => { clearInterval(h); el.removeAttribute('data-scrolled'); el.removeAttribute('data-hidden') }) }
       return stop
     }
 

@@ -119,12 +119,13 @@ Every earlier command, output and test behaves as shipped. A run without the mot
 
 ## Permissions, network, secrets
 
-The loop 4 table stands. New:
+The loop 4 table stands (its DevTools row is repeated here: a test compares it with the code). New:
 
 | Need | Why (R-ID) | Scope |
 | --- | --- | --- |
+| DevTools `CSS` and `DOM` domains, read only, through `lib/fluid.mjs:CSS_ALLOW` (`CSS.enable`, `CSS.getMatchedStylesForNode`, `CSS.getMediaQueries`, `DOM.enable`, `DOM.getDocument`, `DOM.querySelector`, `DOM.querySelectorAll`, `DOM.describeNode`); the width sweep also uses `Emulation` and `Page.reload`/`captureScreenshot` on the run's own tab, as `snap --phone` does | R-02, R-05 | The page being measured, no writes |
 | `Page.addScriptToEvaluateOnNewDocument` in an isolated world, removed after the pass | R-01 | The run's own tab |
-| Three reloads of the page snapped: recorded, under reduced motion, for the strips | R-01, R-09, R-10 | Same address, same guard |
+| Four loads of the page snapped: recorded, under reduced motion, for the strips, and to leave it as it was | R-01, R-09, R-10 | Same address, same guard |
 | `Input.dispatchMouseEvent`: wheel, and moves without a press | R-01, R-06, R-09 | The run's own tab |
 | `Emulation.setEmulatedMedia` | R-09 | The run's own tab |
 

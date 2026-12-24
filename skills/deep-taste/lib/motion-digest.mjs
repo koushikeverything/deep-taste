@@ -46,7 +46,7 @@ function movesOf(m) {
     if (l.what === 'marquee') add('marquee', l, loopLine(l), { speed: near(l.speed, 10) })
     else if (/^(spin|pulse|slides)$/.test(l.what) && fin(l.ms) && Object.keys(valuesOf(l.change, 0)).length) add(l.what, l, loopLine(l), { time: Math.round(l.ms), every: fin(l.every) ? Math.round(l.every) : undefined, ...valuesOf(l.change, 0) })
   }
-  for (const t of objs(m.tied)) add(fin(t.rate) ? 'parallax' : 'scrub', t, tiedLine(t), fin(t.rate) ? { rate: near(t.rate) } : valuesOf(t.change, 0))
+  for (const t of objs(m.tied)) add(fin(t.rate) && t.channel !== 'x' ? 'parallax' : 'scrub', t, tiedLine(t), fin(t.rate) && t.channel !== 'x' ? { rate: near(t.rate) } : valuesOf(t.change, 0))
   for (const p of objs(m.pins)) if (fin(p.hold)) add('pin', p, `pinned: stays put while the page scrolls ${Math.round(p.hold)} px`, { hold: Math.round(p.hold) })
   for (const h of objs(m.hover)) {
     const on = /^(button|link|card|nav item)$/.test(h.on) ? h.on : 'button'
@@ -94,7 +94,7 @@ export function motionPatterns(pages) {
     if (n > (MOST[a.family] ?? 1)) { left[a.family] = (left[a.family] ?? 0) + 1; continue }
     const key = n > 1 ? `${a.family}-${n}` : a.family
     for (const g of a.of) keyOf.set(g, key)
-    patterns.push({ key, family: a.family, line: a.line, seen: a.seen, pages: a.dirs.size, values: a.values, ease: a.ease })
+    patterns.push({ key, family: a.family, line: a.line, seen: a.seen, pages: a.dirs.size, values: a.values, ease: a.ease, ...(a.family === 'marquee' && a.of.axis === 'y' ? { axis: 'y' } : {}) })
   }
   const order = ['load', 'reveal', 'parallax', 'scrub', 'pin', 'marquee', 'slides', 'spin', 'pulse', 'count', 'hover', 'open', 'tab']
   const at = (/** @type {Pattern} */ p) => order.indexOf(p.family.split('-')[0])
@@ -108,7 +108,7 @@ export function sectionMoves(m, a, b, keyOf) {
   const name = (/** @type {any} */ g) => (keyOf.get(g) ? ` (${keyOf.get(g)})` : '')
   return [
     ...objs(m.load).filter(here).map((g) => `on load, ${fin(g.start) ? Math.round(g.start) : 0} ms in${name(g)}: ${moveLine(g)}`),
-    ...objs(m.reveals).filter(here).map((g) => `on scroll${name(g)}: ${moveLine(g)}`),
+    ...objs(m.reveals).filter(here).map((g) => `on scroll${name(g)}: ${moveLine(g)}${fin(g.at) && g.at > 0.1 && g.at <= 1 ? ` · begins at ${near(g.at)} of the screen's height (data-motion-at)` : ''}`),
     ...objs(m.tied).filter(here).map((g) => `with the scroll${name(g)}: ${tiedLine(g)}`),
     ...objs(m.pins).filter(here).filter((g) => fin(g.hold)).map((g) => `pinned${name(g)}: stays put while the page scrolls ${Math.round(g.hold)} px`),
     ...objs(m.loops).filter(here).map((g) => `always${name(g)}: ${loopLine(g)}`),

@@ -5,8 +5,8 @@ Read this after `E motion` has run on a website run, before drawing any piece th
 ## Record it
 
 `E motion R` records the page on screen. Snap the page with `--widths` first: its sections name the places.
-The page is loaded again at the same address, three times in all: once to record, once under reduced motion, once for the
-pictures. It takes about a minute. Do it for the home page and one or two more kinds of page; motion repeats.
+The page is loaded again at the same address, four times in all: to record, under reduced motion, for the
+pictures, and to leave it as it was. It takes about a minute. Do it for the home page and one or two more kinds of page; motion repeats.
 
 It writes into the page's snap folder:
 
@@ -20,7 +20,7 @@ fills in nothing. A bot check stops it, as it stops `snap`.
 
 **What the marks mean.** *fitted*: the site moves it by script, and the curve is the nearest to what was seen, not what its
 authors wrote. *⚠ frames a second*: the page drew slowly, so fitted values are rough. *⚠ the page is long*: its foot was not
-reached. A drawn scene (canvas, video) is told in words only: draw a generic one of your own that moves at that pace.
+reached. *⚠ More moves*: the busiest page parts were kept, look at the strips for the rest. A drawn scene (canvas, video) is told in words only: draw a generic one of your own that moves at that pace.
 
 ## What `E merge` and `M blueprint` add
 
@@ -31,7 +31,7 @@ reached. A drawn scene (canvas, video) is told in words only: draw a generic one
 ## Draw it
 
 1. Paste the tokens into `:root`: `--taste-time-<key>`, `--taste-ease-<key>`, `--taste-step-<key>` (between one part and the
-   next), `--taste-y-<key>` and so on for what it starts from, `--taste-speed-<key>` (px a second; below 0 is to the left).
+   next), `--taste-y-<key>` and so on for what it starts from (for a `hover-…` key: what it goes to), `--taste-speed-<key>` (px a second; below 0 is to the left, or up).
 2. Copy `<skill>/canvas/motion.js` beside `index.html` and load it before `canvas.js`: `<script src="motion.js"></script>`.
 3. Mark what moves in a piece, and start it in a loop that rests in between:
 
@@ -46,21 +46,39 @@ reached. A drawn scene (canvas, video) is told in words only: draw a generic one
 <script>taste.setup('motion-reveal', (root) => tasteMotion(root, { replay: 3200 }))</script>
 ```
 
-| In the page | Mark |
+| What moves | Mark |
 |---|---|
 | Plays when the page opens | `data-motion="load"`, with `data-motion-delay` for a later start |
-| Comes in on scroll | `data-motion="reveal"`; `data-motion-at="0.85"` is how far down the screen it begins |
-| One after another | `data-motion-parts="children"`, `"words"` or `"letters"` |
-| Runs without end | `data-motion="marquee"` around the items |
+| Comes in on scroll | `data-motion="reveal"`; `data-motion-at` is where on the screen it begins, as the **moves** line says |
+| One after another | `data-motion-parts="children"`, `"words"` or `"letters"`; for lines, wrap each line and use `children` |
+| Runs without end | `data-motion="marquee"` around the items, with their `gap` on it; `data-motion-axis="y"` when the digest says up or down. The items end up two boxes deeper: style them by class, not with `>` |
 | Drifts against the scroll | `data-motion="parallax"` |
 | Counts up | `data-motion="count"` on the number |
 | A header that hides or shrinks | `data-motion="header"`, then style `[data-hidden]` and `[data-scrolled]` |
 | A second pattern of its kind | add `data-motion-role="reveal-2"` |
-| Hover, opening, spin, pulse, slides | plain CSS with the tokens: `transition: transform var(--taste-time-hover-button) var(--taste-ease-hover-button)` |
-| Pinned while the page scrolls (`pin`) | `position: sticky` in a box as tall as the screen plus the measured hold |
-| Follows the scroll (`scrub`) | `animation-timeline: view()` with the measured start; or skip it and say so |
 
-A Pause button: `let stop = tasteMotion(root, { replay: 3200 })`; a click calls `stop()`, the next one starts it again.
+In plain CSS, with the tokens:
+
+| What moves | How |
+|---|---|
+| Hover, opening, tab | `transition: transform var(--taste-time-hover-button) var(--taste-ease-hover-button, ease)`; the `, ease` is for a key without a curve |
+| Spin, pulse, slides | `@keyframes` with `var(--taste-time-pulse)`, `infinite`, and `alternate` when the digest says so |
+| Draws itself | `stroke-dasharray` and a `stroke-dashoffset` that goes to 0, over the key's time |
+| Pinned (`pin`) | `position: sticky; top: 0` in a box as tall as the screen plus `var(--taste-hold-pin)` |
+| Follows the scroll (`scrub`) | `animation-timeline: view()` from the measured start; or skip it and say so |
+
+A piece has no scroll of its own: `replay` stands in for it in `motion.js` (a header changes back and forth). Put a
+`pin` or `scrub` piece in a box of fixed height with `overflow-y: auto`.
+
+`replay` is the time from one start to the next: the longest delay + time + step × parts, and about 2 s of rest.
+Every piece that plays has a Pause button:
+
+```js
+taste.setup('motion-reveal', (root) => {
+  let stop = tasteMotion(root, { replay: 3200 })
+  root.querySelector('.pause').onclick = () => { stop = stop ? void stop() : tasteMotion(root, { replay: 3200 }) }
+})
+```
 
 Pieces: one per kind of motion the site is known by, not one per key; several keys may play in one piece. A key you leave
 out gets a line in `coverage.md`: `motion pulse · skipped: a blinking caret, no part of the feel`.

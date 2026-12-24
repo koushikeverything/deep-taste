@@ -1038,7 +1038,7 @@ export async function motion(run) {
     const bar = (await runBar(run, c.s.startUrl))(here)
     if (bar) throw new Error(`${bar} Nothing was recorded.`)
     const g = goCheck(here, Object.values(readRefs(run)), { site: true })
-    if (g.refuse) throw new Error(`motion loads the page again, and ${g.why} Nothing was recorded.`)
+    if (g.refuse) throw new Error(`motion loads the page again, and ${g.why} Nothing was recorded. Go to another page of the same kind and record that one.`)
     const plain = (/** @type {string} */ u) => String(u).split('#')[0]
     const rows = existsSync(join(run, 'snaps.jsonl')) ? readFileSync(join(run, 'snaps.jsonl'), 'utf8').split('\n').flatMap((l) => { try { const r = JSON.parse(l); return r && typeof r === 'object' ? [r] : [] } catch { return [] } }) : []
     const row = rows.filter((r) => plain(r.url) === plain(here) && existsSync(join(run, 'snaps', basename(String(r.dir)), 'sweep.json'))).pop()
@@ -1048,7 +1048,7 @@ export async function motion(run) {
     const sections = (JSON.parse(readFileSync(join(dir, 'sweep.json'), 'utf8')).at?.find((/** @type {any} */ a) => a.width === 1440)?.sections ?? []).map((/** @type {any} */ s) => [Number(s.box?.[1]) || 0, Number(s.box?.[3]) || 0])
     await c.send('Emulation.setDeviceMetricsOverride', DESKTOP)
     const began = Date.now()
-    const stop = (/** @type {string} */ why) => Object.assign(new Error(`${why} The recording stopped; nothing of it was kept.`), { stop: true })
+    const stop = (/** @type {string} */ why) => Object.assign(new Error(`${why} The recording stopped; nothing of it was kept. Run motion once more; if it says so again, record another page and say in coverage.md which one was left out.`), { stop: true })
     /** after every load: the same page, and neither a bot check nor a sign-in */
     const checked = async () => {
       const ch = await evaluate(c.send, probe('challengeState')).catch(() => null)

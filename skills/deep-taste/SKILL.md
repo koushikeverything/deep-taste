@@ -23,6 +23,7 @@ logged-in app, an image, a video, a PDF, a photo of an object, code you have.
 ```
 taste/<source-slug>/index.html   values (:root) + rules (header) + one <template> per piece
 taste/<source-slug>/canvas.js    copied from canvas/, never edited
+taste/<source-slug>/motion.js    website that moves: copied from canvas/, never edited
 taste/<source-slug>/blueprint.md whole website only: the measured layout of each page type, from `M blueprint`
 taste/<source-slug>/coverage.md  whole product only: every area, captured or skipped and why
 taste/<source-slug>/tokens.json  the values as design tokens (DTCG), + tailwind.theme.css; from `M tokens`
@@ -60,6 +61,9 @@ say. Never guess.
   (dashboard, workspace, a sign-in wall). Do step 1W, then steps 2–6.
 - **Whole website**: the user wants a public site's look across its pages, its sections or its
   breakpoints. Do step 1S, then steps 2–6.
+- **How a site moves** (animations, scroll reveals, easing, "move like"): `E open <url> R --site`,
+  `E snap R home --widths`, `E motion R`. For a question, answer from its report and the strips, then
+  `E close R`; no canvas. To build with it, go on with step 1S.
 
 Unsure: ask once, in a line, whether to cover one page, the whole website or the whole app.
 
@@ -101,6 +105,7 @@ they exist. The full walk, its ground rules and every command are in
    prints `approve: <code>`. Ask the user, naming the control and what it would do; only on their
    yes, run the same command with `--ok <code>`. A code passes that one action once. Never ask for
    a blanket yes.
+   Motion is recorded on websites only: for an app take timings from `E states`, and say so in the report.
 4. **Coverage gate.** `E coverage R` every 15 snaps: modules done, left, %. Done when every row is
    visited, `same as`, or skipped with a reason.
 5. **Merge.** `E merge R` → `R/app-digest.md`, split Light / Dark, with "Dark only", "Persistent
@@ -167,7 +172,7 @@ treatment. `M check --run R` fails a run of 8 words shared with the site.
 
 **Values** go in `:root` in `<head>`, named by role, never by the source: `--taste-ground`,
 `--taste-ink`, `--taste-ink-soft`, `--taste-line`, `--taste-accent`, `--taste-sans`,
-`--taste-radius`, `--taste-ease`. Four to twenty per theme. Pieces use them, so a builder lifts them in one go.
+`--taste-radius`, `--taste-ease`. Four to twenty per theme, plus the digest's motion tokens. Pieces use them, so a builder lifts them in one go.
 For `--taste-sans` name the face that rendered (a type row's `rendered`, shown as `Family → rendered
 Face`), not the first in the stack. A system face rendered means the canvas uses the system stack;
 only a web font that rendered goes through `M fonts`.
@@ -389,7 +394,8 @@ no `Icons` piece, icon files with no licence line, panel regions in a layout wit
 `--taste-surface-*` token matching their light and dark surfaces (or two swapped within a layout),
 `data-region` elements more than 2px off their size in every layout (or in the one their
 `data-layout` names), an unknown `data-layout`, and key-screen components with no piece or line. Fix them all. A website digest adds the six-width
-pass, the `data-el` measures and the coverage and copied-words checks in [references/website.md](references/website.md).
+pass, the `data-el` measures and the coverage and copied-words checks in [references/website.md](references/website.md), and, after
+`E motion`, the measured times, curves and distances ([references/motion.md](references/motion.md)).
 
 It then shoots every piece alone at 1:1. Put each shot beside the same part of the source and
 fix the first difference you see, then the next, in this order: size and weight of the largest
@@ -423,7 +429,8 @@ another project, use `tokens.json` or `@import` `tailwind.theme.css` (utilities 
 `rounded-taste` then follow light and dark on their own). For a page
 of a website taste, **`blueprint.md` is the layout**: take the section order, the space above each section, the column
 lines (x), the sizes, fills and borders from the page type that fits, or the nearest one, on desktop
-and on phone. Where a piece differs from it, it wins. Where
+and on phone. If it has **moves** lines, copy `motion.js` too and follow "Build with it" in
+[references/motion.md](references/motion.md). Where a piece differs from it, it wins. Where
 the canvas is silent, choose what the Application piece would. Never bring in the source's name,
 words or pictures. Build each shell at its own Layout table's sizes, panels on their
 surface tokens and `panel: no` regions showing the page; content sits in the container column when

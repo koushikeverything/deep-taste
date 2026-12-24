@@ -48,6 +48,7 @@ Just ask. The skill is picked up for requests like these:
 - "map every screen of our app and build its design system"
 - "go through every module of our workspace and capture its design system, in the background"
 - "I want my landing page to feel like linear.app: its sections, type and breakpoints"
+- "what easing and scroll reveals does stripe.com use? I want ours to feel the same"
 
 When you give a website link, it checks whether the link is the marketing site or the app. If you
 might mean the app behind it, it asks which one you want.
@@ -78,6 +79,7 @@ The agent runs these. You can too.
 | `node explore.mjs open <url> <R> --site` | A website run: a hidden Chrome on a throwaway profile, deleted at `close`. Nothing signs in. It measures the cookie banner's style before declining it, and stops on a bot challenge. |
 | `node explore.mjs pages <R>` | Picks the pages to visit, one or two per page type and 16 at most, from the sitemap or else the nav and footer links. It reads each pick first, leaves out pages with next to nothing on them, and prefers one with an FAQ or a sign-up form: `pages.md` and `pages.json`. |
 | `node explore.mjs snap <R> <name> --widths` | The page at 375, 768, 1024, 1280, 1440 and 1920 (375 as a phone): its sections with their padding, theme, background, content width and grid; the breakpoints, authored and seen; fluid type fitted as `clamp()`; and at 1440 the hero, header, footer, effects, imagery style, components, voice patterns and quality signals. `merge` then adds a **Website** part to the app digest. |
+| `node explore.mjs motion <R>` | Records how the page just snapped moves, by loading it again: what plays on load, on scroll, all the time and under the pointer, with times, easings and distances, and strips of frames. Websites only. |
 | `node explore.mjs coverage <R>` | Modules visited, left and skipped, against `map.md`. |
 | `node explore.mjs status <R>` | Hidden or visible, signed in or not. |
 
@@ -137,7 +139,8 @@ The agent runs these. You can too.
   asks for reduced motion. Motion made by scripts is measured too, with its easing fitted.
 - **Strips of frames** with their times, to look at next to the numbers.
 - **On the canvas:** the patterns that recur become tokens (`--taste-time-reveal`, `--taste-ease-reveal` …), and
-  `motion.js`, a small script with no dependencies, plays them in the canvas and in what you build. It stands still
+  `motion.js`, a small script with no dependencies, plays the ones for load, scroll, marquees, drift and
+  count-ups in the canvas and in what you build; hovers and loops are plain CSS. It stands still
   under reduced motion.
 - **The blueprint says what moves in each section,** and `check` holds the canvas to the measured times, curves,
   distances and speeds, and points at motion that was not measured.

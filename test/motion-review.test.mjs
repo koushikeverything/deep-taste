@@ -7,7 +7,7 @@ import { SKILL, needsChrome } from './helpers.mjs'
 
 const lib = (f) => import(join(SKILL, 'lib', f))
 const { evaluate, go, sleep, viewport, withPage } = await lib('chrome.mjs'), { motionOf } = await lib('motion.mjs'), { px, calls, lookOf, readMotion } = await lib('motion-read.mjs')
-const { motionLines } = await lib('motion-text.mjs'), { motionPatterns } = await lib('motion-digest.mjs'), { loadPatterns, motionChecks } = await lib('motion-check.mjs'), { typeOf } = await lib('tokens.mjs')
+const { motionLines } = await lib('motion-text.mjs'), { motionPatterns, patternTokens, sectionMoves } = await lib('motion-digest.mjs'), { loadPatterns, motionChecks } = await lib('motion-check.mjs'), { typeOf } = await lib('tokens.mjs')
 const HELPER = readFileSync(join(SKILL, 'canvas', 'motion.js'), 'utf8').replaceAll('</script>', '<\\/script>')
 const url = (css, body, js = '') => 'data:text/html;base64,' + Buffer.from(`<!doctype html><title>r</title><style>body{margin:0;font:16px sans-serif}section{height:900px;padding:40px;box-sizing:border-box}article{width:300px;height:160px;border:1px solid}${css}</style><body>${body}<script>${js}</script>`).toString('base64')
 async function record(css, body, js, n = 6) {
@@ -105,9 +105,17 @@ describe('check round 1, pure', () => {
     const patterns = loadPatterns({ patterns: [{ key: 'pulse', values: { time: 900 }, ease: null }] }), vars = new Map([['--taste-time-pulse', '900ms']])
     const good = '<template id="a"><style>i{animation:p var(--taste-time-pulse)}@media (prefers-reduced-motion:reduce){i{animation:none}}</style></template>'
     const r = motionChecks({ html: good + '<template id="b"><style>u{animation:q 9s infinite}</style></template>', patterns, vars, helper: false })
-    assert.match(r.problems.join('\n'), /^b: it animates in CSS without/m); assert.match(r.warnings.join('\n'), /^b: .*no measured time/m)
+    assert.match(r.problems.join('\n'), /^b: it animates in CSS without/m); assert.match(r.warnings.join('\n'), /^b: .*no measured value/m)
     assert.match(motionChecks({ html: good + '<template id="c"><div data-motion="header"></div></template>', patterns, vars, helper: false }).problems.join('\n'), /motion\.js/)
     assert.doesNotThrow(() => { const odd = { hover: [{ does: [null] }], opens: [{ way: 'open', does: [null, 3] }], loops: [null], header: 4 }; motionLines(odd); motionPatterns([{ dir: 'x', motion: odd }]) })
+  })
+  test('DX: a marquee that runs up is held to its axis; sideways drift is no parallax; a scroll piece needs no time; where a reveal begins is told', () => {
+    const motion = { v: 1, loops: [{ what: 'marquee', kind: 'block', section: 1, axis: 'y', speed: -40, ms: 1, n: 1 }], tied: [{ kind: 'text', section: 1, change: { x: [-80, 80] }, props: [], by: 'the page', axis: 'y', rate: 0.2, channel: 'x', n: 1 }], reveals: [{ kind: 'card', section: 1, n: 1, change: { y: [40, 0] }, props: [], ms: 600, ease: [0, 0, 0.58, 1], at: 0.8 }] }
+    const { patterns, keyOf } = motionPatterns([{ dir: 'a', motion }])
+    assert.deepEqual(patterns.map((p) => p.key), ['reveal', 'scrub', 'marquee']); assert.match(sectionMoves(motion, 1, 1, keyOf).join(), /begins at 0\.8 of the screen/)
+    const vars = new Map(patterns.flatMap((p) => patternTokens(p))), html = (axis) => `<script src="motion.js"></script><template id="m"><div data-motion="marquee"${axis}></div><div data-motion="reveal"></div></template><template id="s"><style>i{animation:s linear both;animation-timeline:view();translate:var(--taste-x-scrub)}@media (prefers-reduced-motion:reduce){i{animation:none}}</style></template>`
+    const run = (axis) => motionChecks({ html: html(axis), patterns: loadPatterns({ patterns }), vars, helper: true })
+    assert.match(run('').problems.join(), /data-motion-axis="y"/); assert.deepEqual(run(' data-motion-axis="y"'), { problems: [], warnings: [] })
   })
   test('R-16: a name 1.4.5 did not export is exported only when it is a motion token', () => {
     assert.ok('skip' in typeOf('opacity-hover', '0.8')); assert.equal(typeOf('opacity-reveal-2', '0.2').$type, 'number'); assert.equal(typeOf('scale-spin-2', '0.9').$type, 'number')

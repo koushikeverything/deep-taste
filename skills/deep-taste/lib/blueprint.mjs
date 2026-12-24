@@ -177,7 +177,7 @@ export function blueprintMarkdown(pages, origin) {
   if (fonts.length) out.push(`- Fonts, as the site names them (use the canvas's Fonts piece and Swaps for the file to load): ${fonts.map((f, i) => `F${i + 1} ${quote(f, 40)}`).join(' · ')}`)
   // loop 5 (R-13): what moves in each section, by the names the digest gives its patterns
   const keyOf = pages.find((p) => p.keyOf)?.keyOf ?? new Map()
-  if (pages.some((p) => p.motion)) out.push('- **moves** lines say what a section does, with its motion\'s name in brackets where the canvas has tokens for it (`--taste-time-<name>` and so on; `motion.js` plays them).')
+  if (pages.some((p) => p.motion)) out.push('- **moves** lines say what a section does, with its motion\'s name in brackets where the canvas has tokens for it (`--taste-time-<name>` and so on; `motion.js` plays load, reveal, marquee, parallax and count; the rest is CSS, see motion.md).')
   const list = (/** @type {BpSection[]} */ secs, /** @type {any} */ motion = null) => {
     secs.forEach((s, i) => {
       out.push('', `**${s.at}${s.repeat > 1 ? `–${s.at + s.repeat - 1}` : ''}. ${s.type}${s.repeat > 1 ? ` ×${s.repeat} alike` : ''}** · space above ${s.before}${!i && s.before > 200 ? ' (a drawn scene or a picture outside the sections fills it: see the shot)' : ''} · height ${s.height} · ${s.theme}${s.gradient ? ` ground ${s.gradient}` : s.cover ? ` · ${s.cover} covers the ground: read its colour from the shot${s.surface ? `; ${s.surface} is beneath` : ''}` : s.surface ? ` ground ${s.surface}` : ''}${s.contentWidth ? ` · content ${s.contentWidth} wide` : ''}${s.grid ? ` · ${s.grid.columns} columns${s.grid.gap !== null && s.grid.gap >= 0 ? `, gap ${s.grid.gap}` : ''}` : ''}`)

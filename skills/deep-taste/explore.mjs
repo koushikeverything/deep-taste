@@ -21,6 +21,7 @@
 //   node explore.mjs snap    <run> <name> [--still] [--phone] [--widths] [--theme dark|light] [--note "…"]
 //                                                         --widths: the page at 375 (a phone, reloaded), 768, 1024, 1280,
 //                                                         1440 and 1920 → sweep.json and widths/<w>.png (loop 4 R-02)
+//   node explore.mjs motion  <run>                         how the website page just snapped moves → motion.json, strips (loop 5)
 //   node explore.mjs states  <run> <n> [<name>]            rest, hover, active, focus-visible of one control
 //   node explore.mjs links   <run>                         same-site links here, grouped, marked if snapped
 //   node explore.mjs sitemap <url> [<out.json>] [--max 3000] [--locale en]   a public site's pages, grouped by template, each titled (out.json: a new file in the working folder or a run folder)

@@ -64,7 +64,7 @@ describe('A-06: check holds a canvas to the measured motion', () => {
     assert.match(run({ html: html.replace('data-motion="marquee"', '<!-- data-motion="marquee" -->') }).join('\n'), /Motion marquee/)
   })
   test('no reduced-motion rule, no helper, and motion the site does not have fail', () => {
-    assert.match(run({ html: html.replace('prefers-reduced-motion', 'x') }).join('\n'), /prefers-reduced-motion/)
+    assert.match(run({ html: html.replace('prefers-reduced-motion', 'x').replace('<style>', '<style>i{transition:opacity 1s}') }).join('\n'), /prefers-reduced-motion/)
     assert.match(run({ helper: false }).join('\n'), /motion\.js/)
     assert.match(run({ html: html.replace('</template>', '<p data-motion="count">9</p></template>') }).join('\n'), /did not find \(count\)/)
     assert.match(run({ vars: but('--taste-time-spin', '900ms') }).join('\n'), /did not find \(spin\)/)
