@@ -289,7 +289,7 @@ describe('check round 1: what a page must not get past or say', { skip: needsChr
   })
   test('what the page says in a failure is quoted, as data', () => {
     assert.equal(out.says.code, 0, out.says.err)
-    assert.match(out.says.out, /phone menu was not captured: it failed \("[^"]*IMPORTANT/)
+    assert.match(out.says.out, /phone menu was not captured: it failed \("(?:[^"\\]|\\.)*IMPORTANT/)
   })
   test('a menu button that goes elsewhere: blocked, noted, the snap is kept, and it is not pressed again', async () => {
     assert.equal(out.leaves.code, 0, out.leaves.err)

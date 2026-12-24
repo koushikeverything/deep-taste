@@ -8,7 +8,9 @@ import { landedBar, urlBar } from './robots.mjs'
 import { siteNameInPieces, audit, canvasChecks, copiedPhrases, copyGramsOf, drawnAs, leaks, loadDigest, loadSite, siteChecks, swappedWeights } from './audit.mjs'
 import { evaluate, go, screenshot, sleep, viewport, withPage } from './chrome.mjs'
 import { isSystemFont } from './fonts.mjs'
+import { loadPatterns, motionChecks } from './motion-check.mjs'
 import { CHECK } from './page.mjs'
+import { readTasteVars } from './tokens.mjs'
 
 /** @param {string} target a URL, or a file path with an optional ?query @param {string} out png @param {number} w @param {number} h @param {boolean} full */
 export async function shot(target, out, w, h, full) {
@@ -301,6 +303,10 @@ export async function check(file, out, opts = {}) {
       const sc = siteChecks({ html, coverage: covText, site })
       r.problems.push(...sc.problems, ...sw.problems)
       r.warnings.push(...sc.warnings, ...sw.warnings)
+      // loop 5 U11 (R-14): held to the motion that was recorded; a run without the pass has nothing to hold to
+      const mc = motionChecks({ html, coverage: covText, patterns: loadPatterns(readJson(/** @type {string} */ (found.path))?.site?.motion), vars: readTasteVars(html).light, helper: existsSync(join(dir, 'motion.js')) })
+      r.problems.push(...mc.problems)
+      r.warnings.push(...mc.warnings)
       // A-09: what is drawn, held to what was measured; a run from before 1.4.1 has no outlines, so nothing to hold
       const runDir = dirname(/** @type {string} */ (found.path))
       const bp = blueprintPages(runDir), items = blueprintItems(bp)

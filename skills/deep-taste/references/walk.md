@@ -126,7 +126,8 @@ from the sitemap or, without one, from the nav and footer links. Read `R/pages.m
 `E snap R <name> --widths` each one. That measures the page at 375, 768, 1024, 1280, 1440 and
 1920 (375 reloads it as a phone, guarded like `--phone`; on a refusal, snap without `--widths`),
 and writes `sweep.json` and `widths/<w>.png`: sections, breakpoints and fluid type. Section types
-are suggestions: confirm each on the shots. Open a mega menu, the 375 menu or a FAQ item with
+are suggestions: confirm each on the shots. On the home page and one or two more kinds of page, run `E motion R` right
+after the snap: how the page moves, and strips of frames ([motion.md](motion.md)). Open a mega menu, the 375 menu or a FAQ item with
 `E click` and snap again; the pricing toggle is the only control that passes without asking.
 `--widths` also works in product runs, and `node measure.mjs site <url> <dir> --widths` does the
 same for one page. After `E merge R`, write the canvas per [website.md](website.md). The rest of this

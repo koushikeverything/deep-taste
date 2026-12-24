@@ -63,16 +63,16 @@ test('R-06: frontmatter is portable-tier only, and name equals the folder', () =
   assert.ok(desc.length <= 1024, String(desc.length))
 })
 
-test("A-13: the description is the design doc's verbatim, version 1.4.5, and every reference link resolves inside the folder", () => {
+test("A-13: the description is the design doc's verbatim, version 1.5.0, and every reference link resolves inside the folder", () => {
   const fm = skillMd.match(/^---\n([\s\S]*?)\n---/)[1]
   const line = fm.match(/^description: '[\s\S]*?'$/m)[0]
   // A-13: triggering is designed, not edited in build. The design doc lives only in the private
   // process repo; the public release leaves docs/ out, so there the comparison has nothing to read.
-  // loop 4 U10: the description comes from the loop 4 design (its length is held by the R-06 test above)
-  const designPath = join(ROOT, 'docs', 'design', '2026-12-19-loop4.md')
-  if (existsSync(designPath)) assert.ok(readFileSync(designPath, 'utf8').includes(line), 'description differs from docs/design/2026-12-19-loop4.md') // A-13
-  assert.match(fm, /version: "1\.4\.5"/) // A-13
-  for (const doc of ['SKILL.md', join('references', 'walk.md'), join('references', 'website.md')]) {
+  // loop 5 U12: the description comes from the loop 5 design (its length is held by the R-06 test above)
+  const designPath = join(ROOT, 'docs', 'design', '2026-12-24-loop5.md')
+  if (existsSync(designPath)) assert.ok(readFileSync(designPath, 'utf8').includes(line), 'description differs from docs/design/2026-12-24-loop5.md') // A-13
+  assert.match(fm, /version: "1\.5\.0"/) // A-13
+  for (const doc of ['SKILL.md', join('references', 'walk.md'), join('references', 'website.md'), join('references', 'motion.md')]) {
     const src = readFileSync(join(SKILL, doc), 'utf8')
     assert.doesNotMatch(src, /\]\(\.\.\//, doc) // A-07: nothing outside the folder
     for (const [, href] of src.matchAll(/\]\(((?:references|page|canvas|lib)\/[^)#\s]+)\)/g)) assert.ok(existsSync(join(SKILL, href)), `${doc} → ${href}`) // A-07
@@ -164,4 +164,9 @@ test('T5: the built-in-browser opt-in is strict: only on the user\'s explicit as
   assert.match(without, /nothing enforces them in that browser, so ask before any click that could change something/) // T5
   assert.doesNotMatch(without, /walk the product with it the same way/) // T5
   assert.match(walkMd, /Never `go` or `open` the URL of a control `E` refused/) // T5 / S8, P2-2: open is guarded like go
+})
+
+test('loop 5 (R-01): the first step of the skill leads a question about motion to the recorder, and building with a taste names it', () => {
+  const s = readFileSync(join(SKILL, 'SKILL.md'), 'utf8'), part = (/** @type {string} */ h) => s.slice(s.indexOf(h), s.indexOf('\n## ', s.indexOf(h) + 4))
+  assert.match(part('## 0. '), /E motion R/); assert.match(part('## 1W. '), /recorded on websites only/); assert.match(part('## Building with a taste'), /motion\.js/)
 })
