@@ -252,6 +252,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
       }
       const goal = Math.abs(b[c] - a[c]) >= SEEN[c] ? b : null
       if (!goal) continue // out and back again: nothing arrived
+      if (Math.abs(goal[1] - a[1]) > raw.w * 1.5 || Math.abs(goal[2] - a[2]) > H * 1.5) continue // a carousel put back to its start: nobody sees that come in
       const fit = fits++ > 500 ? null : fitEase(s.map((/** @type {any} */ x) => [x[0], (x[2][c] - a[c]) / (goal[c] - a[c])]))
       if (!fit || fit.ms < 60) continue
       const y0 = s[go][1]

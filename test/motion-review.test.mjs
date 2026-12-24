@@ -94,11 +94,13 @@ describe('check round 1, pure', () => {
   })
   test('F-03, R-08: fades of unlike lengths stay apart; keyframes worked out ahead give their curve', () => {
     const el = (i, ms, at) => ({ i, kind: 'card', box: [0, 1000, 300, 200], fixed: false, chars: 3, up: 0, s: Array.from({ length: 200 }, (_, j) => { const t = j * 17, p = Math.min(1, Math.max(0, (t - at) / ms)); return [1000 + t, 300, [p, 0, 0, 1, 0, 0, 0, 0]] }) })
+    const jump = { ...el(1, 1100, 100), kind: 'media' }; jump.s = jump.s.map(([t, y, v]) => [t, y, [1, -6800 * (1 - v[0]), 0, 1, 0, 0, 0, 0]])
     const spring = Array.from({ length: 30 }, (_, i) => { const t = i / 29; return { at: t, look: { transform: `translateY(${60 * Math.exp(-6 * t) * Math.cos(14 * t)}px)` } } })
-    const raw = { frames: 600, took: 10000, w: 1440, h: 900, height: 3000, cut: { elements: 0, animations: 0 }, scroll: [[1000, 300]], marks: [[900, 'scroll']], counts: [], els: [el(0, 600, 100), el(1, 1500, 100), el(2, 1500, 100), { i: 3, kind: 'block', box: [0, 1000, 300, 200], fixed: false, chars: 3, up: 9, s: [] }],
-      anims: [{ el: 3, props: ['transform'], from: { transform: 'translateY(60px)' }, to: { transform: 'none' }, all: [...spring.slice(0, 29), { at: 1, look: { transform: 'none' } }], even: true, stops: 30, ms: 1000, delay: 0, loops: 1, alternate: false, ease: 'linear', line: 'time', by: 'script', phase: 'scroll', at: 1200, began: 1200, y: 300, top: 700, h: 200, w: 300 }] }
+    const raw = { frames: 600, took: 10000, w: 1440, h: 900, height: 3000, cut: { elements: 0, animations: 0 }, scroll: [[1000, 300]], marks: [[900, 'scroll']], counts: [], els: [el(0, 600, 100), jump, el(2, 1500, 100), el(3, 1500, 100), { i: 4, kind: 'block', box: [0, 1000, 300, 200], fixed: false, chars: 3, up: 9, s: [] }],
+      anims: [{ el: 4, props: ['transform'], from: { transform: 'translateY(60px)' }, to: { transform: 'none' }, all: [...spring.slice(0, 29), { at: 1, look: { transform: 'none' } }], even: true, stops: 30, ms: 1000, delay: 0, loops: 1, alternate: false, ease: 'linear', line: 'time', by: 'script', phase: 'scroll', at: 1200, began: 1200, y: 300, top: 700, h: 200, w: 300 }] }
     const m = readMotion({ raw, header: { top: null }, smooth: null, pins: [], stopped: false, windowed: false }, { sections: [[0, 3000]] })
     assert.deepEqual(m.reveals.filter((g) => g.kind === 'card').map((g) => [g.n, Math.round(g.ms / 100)]).sort(), [[1, 6], [2, 15]], JSON.stringify(m.reveals))
+    assert.ok(!m.reveals.some((g) => g.kind === 'media'), 'a carousel put back is no reveal')
     assert.equal(m.reveals.find((g) => g.kind === 'block').ease, 'spring')
   })
   test('A-06: each piece needs its own reduced-motion rule; an unmeasured animation is pointed at; odd files do not crash', () => {

@@ -104,7 +104,7 @@ export async function record(send, { reload, ready, open, short = false }) {
         await sleep(450)
         await call(`__motion.phase('hover ${/^(button|link|card|nav item)$/.test(t.name) ? t.name : 'button'}')`)
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: t.x, y: t.y })
-        await sleep(450)
+        await sleep(900) // a script's hover is seen only as long as it is watched
         if (!(await call(`__motion.holds(${i})`))) await call("__motion.phase('between')")
       }
       await call("__motion.phase('between')")
