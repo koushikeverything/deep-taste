@@ -98,6 +98,14 @@ with the measured space between them (scale both by one factor if the page is ta
 header and footer bands too. It is a map of the page, not a second copy of the sections: the sections live
 in their own pieces.
 
+## How each page type opens: one `Opening · <page type>` piece each
+
+A shop's product page, an about page and a blog index open in their own ways, and a visitor knows the site by them. For each
+page type, draw its first screen from the **Opening** line and the keyed items of those sections in `blueprint.md` (mark
+them with `data-el`), under the site's header. Look at the top of `widths/1440.png`, and at `widths/375-top.png`: the phone's first screen as
+it loads, before any scroll, with the header that may hide later. A page type that opens like another needs no second piece:
+`opening careers · skipped: opens as about`. `check` points at a page type whose opening no piece draws.
+
 ## The breakpoint piece
 
 One `Breakpoints · …` piece, up to 1440 wide: the "Breakpoints" table drawn as a visible piece, not text in
@@ -195,6 +203,8 @@ section logo-wall · skipped: logos are never drawn; the hero shows the row as p
 section faq · drawn as pricing: the shots show plan cards, not questions
 component carousel · skipped: only the first frame was captured
 motion pulse · skipped: a blinking caret, no part of the feel
+motion 04-careers · skipped: the page would not load again
+opening careers · skipped: opens as about
 icons · none recurring
 ```
 
@@ -214,11 +224,12 @@ width (the viewport too, so `vw` resolves as on the site), and reports:
 
 - a `[data-section]` whose content column is more than 2px off its type's at some width;
 - a `[data-text-role]` more than 1px off its role's measured size at some width;
-- a section painted in the other theme from its type's;
+- a section painted in a theme its type never has on the site;
+- a page that showed signs of motion, with no page of its kind recorded and no `coverage.md` line;
 - a `[data-el]` element that differs from its `blueprint.md` item, a key that is not in it, a missing
   `blueprint.md`, or section pieces with no `data-el` at all;
 - a section type or page type with no piece and no `coverage.md` line;
 - the copied words (W7): the element labels and type samples the run kept, and the salted hashes of the
   site's body text in each `sweep.json`; it warns that it could not run only when it has neither;
-- as warnings: a fluid role with no `--taste-text-*` token, and `data-section`, `data-page-type` or
+- as warnings: a page type whose opening no piece draws, a fluid role with no `--taste-text-*` token, and `data-section`, `data-page-type` or
   `data-text-role` values the digest does not have.

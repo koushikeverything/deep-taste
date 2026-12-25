@@ -4,7 +4,7 @@ description: 'Capture a product''s or website''s look and feel as a canvas of it
 compatibility: 'Node 18+ (Node 22+ for app and website walks) and a Chromium-based browser (Chrome, Chromium, Edge, Brave, or CHROME_PATH); works without one at lower fidelity.'
 license: MIT
 metadata:
-  version: "1.5.0"
+  version: "1.5.1"
   forked-from: "ibelick/skills extract-taste (MIT, Julien Thibeaut)"
 ---
 
@@ -146,9 +146,10 @@ A website run is the walk on public pages, with no sign-in. Read
    Escape`, or click its close, then snap; one that stays is hidden with CSS unless it asks
    for something, and the snap says which. Open a
    mega menu or a FAQ item with `E click` and snap again.
-4. `E motion R`, on the home page and one or two more kinds of page, right after their snap: records how the page
-   moves (load, scroll, loops, hover, header) and saves strips of frames. Look at the strips, then read
-   [references/motion.md](references/motion.md). Skip it when the user wants no motion.
+4. `E motion R`, right after the snap, on the home page and on one page of every kind whose snap says it shows signs of
+   motion: records how it moves (load, scroll, loops, hover, the bars at the screen's edges, the header on a phone) and saves
+   strips of frames. Look at the strips, then read [references/motion.md](references/motion.md). `check` asks for each page
+   that showed signs and was not recorded. Skip it only when the user wants no motion.
 5. `E merge R` adds the **Website** part to `R/app-digest.md`: page types, sections by type, the
    breakpoint table, fluid type, hero, header and footer, surfaces, imagery, components, the cookie
    banner, voice, and the motion with its tokens. Then `E close R`.
@@ -160,7 +161,7 @@ A website run is the walk on public pages, with no sign-in. Read
    texts, buttons, cards and what moves, as measured, at 1440 and 375. Draw from it and mark what you draw with
    its keys (`data-el`); `check` holds each to its measure. Never retype it or edit it.
 8. Write the canvas per references/website.md: one piece per section type, a `Layout · <page type>`
-   piece per page type, a breakpoint piece, `--taste-text-*` fluid tokens, and `coverage.md`.
+   and an `Opening · <page type>` piece per page type, a breakpoint piece, `--taste-text-*` fluid tokens, and `coverage.md`.
    Its header has no `Screens:` line; `Source:` names the site and the date. `check` gives it the
    website budget of 40 pieces when it is held to the site digest (`--run R`) or has pieces with
    `data-section` or `data-page-type`. A `Screens:` line is for a whole app only.

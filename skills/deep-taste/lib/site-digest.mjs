@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { DATA_NOTE, clean, quote } from './digest-format.mjs'
 import { motionMarkdown, readMotionFile, siteMotion } from './motion-digest.mjs'
 import { pageType } from './pages.mjs'
-import { RICH, WIDTHS } from './sweep.mjs'
+import { RICH, WIDTHS, signsOf } from './sweep.mjs'
 import { scrub } from './scrub.mjs'
 
 const HEX = /^#[0-9a-f]{6}( @\d{1,3}%)?$/i
@@ -303,6 +303,10 @@ export function siteOf(snaps, run) {
 
   const motion = siteMotion(snaps.map((s) => ({ dir: String(s.dir), motion: readMotionFile(join(run, 'snaps', String(s.dir))) })).filter((p) => p.motion))
 
+  // 1.5.1: the pages nobody watched, with the signs of motion they showed. Only for runs whose sweeps counted them
+  const watched = new Set(snaps.filter((s) => s.url && motion?.recorded.includes(String(s.dir))).map((s) => norm(s.url))) // a page snapped twice is recorded into its last snap
+  const still = swept.some((s) => s.sweep.signs) ? swept.filter((s) => !motion?.recorded.includes(String(s.dir)) && !(s.url && watched.has(norm(s.url)))).map((s) => ({ snap: String(s.dir), type: pageTypes.find((/** @type {any} */ p) => p.snap === s.dir)?.type ?? 'other', signs: signsOf(s.sweep.signs) })) : []
+
   // check round 1, W6: the whole site key, scrubbed once more in Node (one line, capped at SITE_STR, bounded),
   // whatever an older or hand-edited sweep.json holds
   return scrub({
@@ -326,6 +330,7 @@ export function siteOf(snaps, run) {
     voice,
     quality,
     ...(motion ? { motion } : {}), // loop 5: only when a page was recorded (R-16)
+    ...(still.length ? { unrecorded: still, motionTypes: [...new Set(pageTypes.filter((/** @type {any} */ p) => motion?.recorded.includes(String(p.snap))).map((/** @type {any} */ p) => p.type))] } : {}),
   }, { str: SITE_STR, depth: 10, items: 400 })
 }
 /**
@@ -436,5 +441,6 @@ export function siteMarkdown(s) {
     out.push('\n## Quality', `- Contrast (lowest first): ${q.contrast.slice(0, 6).map((r) => `${word(r.role)} ${colour(r.fg)} on ${colour(r.bg)} ${val(r.ratio)} ${word(r.level)}`).join('; ') || 'none read'}${q.failing.length ? ` · failing: ${q.failing.map(word).join(', ')}` : ''}`, `- Fonts: ${val(q.fontFiles)} files (${tallyText(q.fontFormats)}) · images: ${tallyText(q.imageFormats)}${q.modernImages !== null ? `, ${Math.round(q.modernImages * 100)}% modern formats` : ''}`, `- Drawn: ${Math.round(q.drawn.area * 100)}% of the page, ${Math.round(q.drawn.firstScreen * 100)}% of the first screen · focus rules: ${val(q.focusRules, 'none readable')}`)
   }
   if (s.motion) out.push(...motionMarkdown(s.motion))
+  if (s.unrecorded?.length) out.push(...(s.motion ? [] : ['\n## Motion', 'No page was recorded (`node explore.mjs motion <run>`): nothing is known of how this site moves. That is not the same as a site that stands still.']), `- Pages whose motion was not recorded, so nothing is known of it: ${s.unrecorded.map((/** @type {any} */ u) => `${word(u.snap)} (${word(u.type)}${u.signs ? `; signs seen: ${word(u.signs)}` : ''})`).join('; ')}`)
   return out.filter((l) => l !== '').join('\n') + '\n'
 }

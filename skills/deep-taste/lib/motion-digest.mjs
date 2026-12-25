@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { NAMED, apart } from './ease.mjs'
-import { answerLine, loopLine, moveLine, pageLines, sceneLine, tiedLine } from './motion-text.mjs'
+import { answerLine, filmLine, loopLine, moveLine, pageLines, pinLine, sceneLine, stillLines, tiedLine } from './motion-text.mjs'
 
 /** @typedef {{ key: string, family: string, line: string, seen: number, pages: number, values: Record<string, number>, ease: number[] | 'spring' | null }} Pattern */
 const fin = (/** @type {any} */ v) => typeof v === 'number' && Number.isFinite(v)
@@ -47,11 +47,11 @@ function movesOf(m) {
     else if (/^(spin|pulse|slides)$/.test(l.what) && fin(l.ms) && Object.keys(valuesOf(l.change, 0)).length) add(l.what, l, loopLine(l), { time: Math.round(l.ms), every: fin(l.every) ? Math.round(l.every) : undefined, ...valuesOf(l.change, 0) })
   }
   for (const t of objs(m.tied)) add(fin(t.rate) && t.channel !== 'x' ? 'parallax' : 'scrub', t, tiedLine(t), fin(t.rate) && t.channel !== 'x' ? { rate: near(t.rate) } : valuesOf(t.change, 0))
-  for (const p of objs(m.pins)) if (fin(p.hold)) add('pin', p, `pinned: stays put while the page scrolls ${Math.round(p.hold)} px`, { hold: Math.round(p.hold) })
+  for (const p of objs(m.pins)) if (fin(p.hold)) if (p.stack && p.stack.at > 1) continue; else add('pin', p, pinLine(p), { hold: Math.round(p.hold) })
   for (const h of objs(m.hover)) {
-    const on = /^(button|link|card|nav item)$/.test(h.on) ? h.on : 'button'
-    const d = objs(h.does).find((x) => x.part === 'itself') ?? objs(h.does)[0]
-    if (d && fin(d.ms) && d.ms > 0) add(`hover-${on.replace(' ', '-')}`, d, answerLine(h, on), { time: Math.round(d.ms), ...valuesOf(d.change, 1) })
+    const on = /^(button|link|card|nav item|row)$/.test(h.on) ? h.on : 'button'
+    const timed = objs(h.does).filter((x) => fin(x.ms) && x.ms > 0 && !x.spin && x.now !== true), d = timed.find((x) => x.part === 'itself') ?? timed[0]
+    if (d && fin(d.ms) && d.ms > 0) add(`hover-${on.replace(' ', '-')}`, d, answerLine({ does: objs(h.does).filter((x) => !x.spin && x.now !== true) }, on), { time: Math.round(d.ms), ...valuesOf(d.change, 1) })
   }
   for (const o of objs(m.opens).filter((x) => x.way === 'open')) { const d = objs(o.does)[0]; if (d && fin(d.ms) && d.ms > 0) add(o.on === 'tab' ? 'tab' : 'open', d, answerLine(o, o.on === 'tab' ? 'a tab opens' : 'a part opens'), { time: Math.round(d.ms) }) }
   for (const c of objs(m.counts)) if (fin(c.ms)) add('count', c, `a number counts up over ${Math.round(c.ms)} ms`, { time: Math.round(c.ms) })
@@ -110,12 +110,17 @@ export function sectionMoves(m, a, b, keyOf) {
     ...objs(m.load).filter(here).map((g) => `on load, ${fin(g.start) ? Math.round(g.start) : 0} ms in${name(g)}: ${moveLine(g)}`),
     ...objs(m.reveals).filter(here).map((g) => `on scroll${name(g)}: ${moveLine(g)}${fin(g.at) && g.at > 0.1 && g.at <= 1 ? ` · begins at ${near(g.at)} of the screen's height (data-motion-at)` : ''}`),
     ...objs(m.tied).filter(here).map((g) => `with the scroll${name(g)}: ${tiedLine(g)}`),
-    ...objs(m.pins).filter(here).filter((g) => fin(g.hold)).map((g) => `pinned${name(g)}: stays put while the page scrolls ${Math.round(g.hold)} px`),
+    ...objs(m.pins).filter(here).filter((g) => fin(g.hold)).map((g) => (g.stack || g.small ? `${pinLine(g)}${name(g)}` : `pinned${name(g)}: stays put while the page scrolls ${Math.round(g.hold)} px`)),
     ...objs(m.loops).filter(here).map((g) => `always${name(g)}: ${loopLine(g)}`),
+    ...objs(m.films).filter(here).map((g) => `always: ${filmLine(g)}`),
   ].slice(0, 12)
 }
-/** the header and the drawn scenes of one page, in lines @param {any} m */
-export const headerMoves = (m) => [...pageLines(m).slice(0, 1).filter((l) => l.startsWith('header')), ...objs(m.scenes).map(sceneLine)]
+/** 1.5.1: the page-wide lines a builder draws from: the header, the bars at the screen's edges, the phone's, a push from the top, a clock */
+const WIDE = /^(?:header|bar at|one small thing|on a phone|\d+ ms after|a clock|\d+ numbers of a clock)/
+/** 1.5.1: what the pointer changes without a time to it: at once, or a spin; and what was tried in vain @param {any} m */
+const pointerLines = (m) => [...objs(m.hover).flatMap((h) => { const l = objs(h.does).filter((x) => x.spin || x.now === true); return l.length ? [`under the pointer, ${answerLine({ does: l }, /^(button|link|card|nav item|row)$/.test(h.on) ? h.on : 'button')}`] : [] }), ...stillLines(m).map((l) => `under the pointer, ${l}`)]
+/** the header, the edges of the screen, the pointer and the drawn scenes of one page, in lines @param {any} m */
+export const headerMoves = (m) => [...pageLines(m).filter((l) => WIDE.test(l)), ...pointerLines(m), ...objs(m.scenes).map(sceneLine)]
 
 /** units of a token's value */
 const UNIT = /** @type {Record<string, string>} */ ({ time: 'ms', step: 'ms', every: 'ms', x: 'px', y: 'px', blur: 'px', speed: 'px', hold: 'px', turn: 'deg', clip: '%' })
@@ -138,6 +143,8 @@ export function siteMotion(pages) {
   const glides = pages.map((p) => p.motion.smooth).filter((v) => fin(v) && v > 0)
   return {
     recorded: pages.map((p) => p.dir), patterns, left,
+    // 1.5.1: what no token can hold, once each, with the pages it was seen on
+    also: [...pages.reduce((m, p) => { for (const l of new Set([...pageLines(p.motion).filter((x) => WIDE.test(x) && !x.startsWith('header:')), ...pointerLines(p.motion).filter((x) => !/not tried|could not reach/.test(x)), ...objs(p.motion.films).map(filmLine)])) m.set(l, (m.get(l) ?? 0) + 1); return m }, new Map())].map(([line, n]) => ({ line, pages: n })).slice(0, 30),
     header: headers.length ? { held: headers.some((h) => h.held === true), hides: headers.some((h) => h.hides === true), shrinks: headers.some((h) => Array.isArray(h.height) && fin(h.height[0]) && fin(h.height[1]) && Math.abs(h.height[0] - h.height[1]) > 3) } : null,
     glide: glides.length ? Math.round(glides.reduce((a, x) => a + x, 0) / glides.length) : 0,
     follower: some((m) => m.follower === true) > 0,
@@ -150,7 +157,7 @@ export function siteMotion(pages) {
 /** Its part of app-digest.md. @param {NonNullable<ReturnType<typeof siteMotion>>} m */
 export function motionMarkdown(m) {
   const out = ['\n## Motion', `Recorded on ${m.recorded.length} page${m.recorded.length === 1 ? '' : 's'}; each page's own list is in blueprint.md, its strips in snaps/<n>/motion/.`]
-  if (!m.patterns.length) out.push('Nothing on these pages moves by itself, on scroll or under the pointer: the canvas adds no motion.')
+  if (!m.patterns.length) out.push(m.also.length ? 'No movement with a time or a distance to measure was seen on these pages; what else was seen is below. The canvas adds no other motion.' : 'Nothing was seen to move on these pages: the canvas adds no motion.')
   else {
     out.push('Each pattern needs a piece that plays it (`data-motion-role="<key>"`, or its tokens in the piece\'s CSS), or a coverage.md line `motion <key> · skipped: <why>`.', '| key | what it does | seen | pages |', '| --- | --- | --- | --- |')
     for (const p of m.patterns) out.push(`| ${p.key} | ${p.line.replace(/\|/g, '\\|')} | ${p.seen} | ${p.pages} |`)
@@ -162,6 +169,7 @@ export function motionMarkdown(m) {
   if (h) out.push(`- Header: ${[h.held ? 'stays on screen' : 'scrolls away', h.hides && 'hides on the way down', h.shrinks && 'changes height'].filter(Boolean).join(', ')}`)
   out.push(`- Scrolling: ${m.glide ? `glides, about ${m.glide} ms after a turn of the wheel (offer it only with reduced motion off)` : 'the browser\'s own'}${m.follower ? '; something follows the cursor' : ''}`)
   out.push(`- Asked for reduced motion: ${m.calms ? `calms down on ${m.calms} page${m.calms === 1 ? '' : 's'}` : m.ignores ? 'the site ignores it; the canvas must not' : 'nothing to calm'}`)
+  for (const a of m.also) out.push(`- ${a.line[0].toUpperCase()}${a.line.slice(1)}${m.recorded.length > 1 ? ` (${a.pages} of ${m.recorded.length} pages)` : ''}`)
   if (m.rough) out.push(`- ⚠ ${m.rough} page${m.rough === 1 ? '' : 's'} drew slowly: fitted values there are rough.`)
   return out
 }

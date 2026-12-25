@@ -131,6 +131,21 @@ The agent runs these. You can too.
   a decline button, and otherwise hide it with CSS. They never accept, never click anything outside
   the banner, and never click at all once you're signed in.
 
+## What's new in 1.5.1
+
+- **Bars at every edge of the screen:** what is held at the top, foot and sides, and whether it stays, leaves or comes back
+  on scroll, on a desktop and on a phone.
+- **What the pointer sets off, wherever it shows:** links drawn inside a picture, changes that come at once, a sign that
+  spins on after the pointer has left, rows that light up. What was tried and stood still is said too.
+- **More kinds of motion:** blocks that stack over one another, labels that stick, films, ticking clocks, a bar that arrives and pushes the
+  page down. The wheel stops at the page's foot.
+- **Nothing recorded is not "nothing moves":** a snap names the signs of motion it sees, the digest and the blueprint
+  name the pages nobody watched, and `check` asks for them.
+- **How each page type opens** gets a piece of its own, and the phone is also photographed as it first loads, with its header.
+- Fixes: fluid sizes in a `font` shorthand are no longer read as font names, a section type seen both light and dark may
+  be drawn either way, late entrances are photographed when they have ended, and a page left out of the blueprint
+  because it is laid out like another is named.
+
 ## What's new in 1.5.0: motion
 
 - **How a website moves is measured:** `explore.mjs motion` records a page as it loads and scrolls: what fades, rises

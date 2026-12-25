@@ -18,7 +18,7 @@ import { motionOf } from './motion.mjs'
 import { motionLines } from './motion-text.mjs'
 import { hoverShots } from './states.mjs'
 import { strips } from './strip.mjs'
-import { WIDTHS, WINDOWED, sweep, sweepSummary } from './sweep.mjs'
+import { PHONE_W, WIDTHS, WINDOWED, sweep, sweepSummary } from './sweep.mjs'
 import { goCheck, readRefs, siteNavOk } from './urlguard.mjs'
 import { consume, pageKey, refusal } from './approve.mjs'
 import { liftPage, runBar } from './robots.mjs'
@@ -946,7 +946,7 @@ export async function snap(run, name, o) {
         throw new WidthsFailed(`The widths pass failed (${clean(String(err?.message ?? err).split('\n')[0], 200)}); snap again, or snap without --widths. The snap folder was removed, nothing of this snap was kept.`)
       }
       writeFileSync(join(dir, 'sweep.json'), JSON.stringify(sw, null, 2))
-      for (const a of sw.at) if (a.shot) files.push(join(dir, a.shot))
+      for (const a of sw.at) for (const f of [a.top, a.shot]) if (f) files.push(join(dir, f))
       sweepLines = sweepSummary(sw)
       if (sw.phone?.reloaded) phoneNote = await shellChange(c, elements, shellWas)
     }
@@ -1081,7 +1081,15 @@ export async function motion(run) {
     rmSync(fresh, { recursive: true, force: true })
     mkdirSync(fresh, { recursive: true })
     try {
-      m = await motionOf(c.send, { reload: async () => (await load())(), ready, sections, open: (tell) => openParts(c, tell, pressed) })
+      const { userAgent } = await c.raw('Browser.getVersion')
+      const phone = async (/** @type {boolean} */ on) => {
+        // each by itself: one that fails on the way back leaves the others done
+        const all = await Promise.allSettled([phoneAgent(c, on, userAgent), c.send('Emulation.setDeviceMetricsOverride', on ? { width: PHONE_W, height: 812, deviceScaleFactor: 2, mobile: true } : DESKTOP), c.send('Emulation.setTouchEmulationEnabled', { enabled: on })])
+        const bad = all.find((r) => r.status === 'rejected')
+        if (bad) throw /** @type {PromiseRejectedResult} */ (bad).reason
+      }
+      m = await motionOf(c.send, { reload: async () => (await load())(), ready, sections, open: (tell) => openParts(c, tell, pressed), phone })
+      if (!m.phone) notes.add('As a phone the page could not be recorded: what its header does there is not known. Say so in coverage.md.')
       const first = new Map()
       for (const r of m.reveals) if (!first.has(r.section)) first.set(r.section, r.y)
       /** @type {() => Promise<void>} */

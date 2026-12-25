@@ -60,7 +60,8 @@ describe('U8: the site digest of a website run built from fixture snaps', { skip
     assert.match(r.out, /^Website: \d+ page types, \d+ section types, \d+ breakpoint rows, \d+ fluid roles/m)
     assert.ok(r.out.includes(`\nNext: close ${run}, then write the canvas per references/website.md`), r.out) // check round 1: the next steps
     assert.ok(site, 'site key')
-    assert.deepEqual(Object.keys(site), ['origin', 'source', 'widths', 'swept', 'unswept', 'pageTypes', 'sections', 'breakpoints', 'fluid', 'faces', 'hero', 'header', 'footer', 'surfaces', 'media', 'components', 'consent', 'voice', 'quality'])
+    assert.deepEqual(Object.keys(site), ['origin', 'source', 'widths', 'swept', 'unswept', 'pageTypes', 'sections', 'breakpoints', 'fluid', 'faces', 'hero', 'header', 'footer', 'surfaces', 'media', 'components', 'consent', 'voice', 'quality', 'unrecorded', 'motionTypes']) // 1.5.1: no page of this run was watched, and the digest says so
+    assert.equal(site.unrecorded.length, PAGES.length); assert.match(md, /No page was recorded .* not the same as a site that stands still/)
     let at = md.indexOf('# App digest')
     for (const h of HEADINGS) {
       const i = md.indexOf('\n' + h, at)

@@ -3,7 +3,7 @@
 import { apart, parseEase } from './ease.mjs'
 import { SPRING, patternTokens } from './motion-digest.mjs'
 
-const KEY = /^(?:load|reveal|marquee|parallax|scrub|pin|spin|pulse|slides|count|open|tab|hover-(?:button|link|card|nav-item))(?:-[2-9])?$/
+const KEY = /^(?:load|reveal|marquee|parallax|scrub|pin|spin|pulse|slides|count|open|tab|hover-(?:button|link|card|nav-item|row))(?:-[2-9])?$/
 const PARTS = ['time', 'step', 'every', 'x', 'y', 'blur', 'speed', 'hold', 'turn', 'clip', 'opacity', 'scale', 'rate', 'ease']
 const fin = (/** @type {any} */ v) => typeof v === 'number' && Number.isFinite(v)
 /** a token's number, times in ms @param {string} v */
@@ -18,6 +18,25 @@ export function loadPatterns(motion) {
     key: String(p.key), values: Object.fromEntries(Object.entries(p.values ?? {}).filter(([k, v]) => PARTS.includes(k) && fin(v))),
     ease: p.ease === 'spring' ? 'spring' : Array.isArray(p.ease) && p.ease.length === 4 && p.ease.every(fin) ? p.ease : null, ...(p.axis === 'y' ? { axis: 'y' } : {}),
   }))
+}
+
+/**
+ * 1.5.1: the pages nobody watched. A kind of page that showed signs of motion, with none of its kind recorded, is a problem until it is
+ * recorded or coverage.md says why not; a run with no recording at all gets one warning.
+ * @param {any} site the digest's site part @param {string} [coverage] @returns {{ problems: string[], warnings: string[] }}
+ */
+export function unrecordedChecks(site, coverage = '') {
+  const list = (Array.isArray(site?.unrecorded) ? site.unrecorded : []).filter((/** @type {any} */ u) => /^[\w-]{1,80}$/.test(String(u?.snap)) && u.signs)
+  if (!list.length) return { problems: [], warnings: [] }
+  if (!site.motion) return { problems: [], warnings: ['No page of this run was recorded (`node explore.mjs motion <run>`), though pages showed signs of motion: the canvas cannot say how the site moves. Leave it so only when the user wants no motion.'] }
+  const problems = /** @type {string[]} */ ([]), done = new Set()
+  for (const u of list) {
+    const type = /^[a-z][a-z0-9-]{0,39}$/.test(String(u.type)) ? String(u.type) : 'other'
+    if ((type !== 'other' && ((Array.isArray(site.motionTypes) ? site.motionTypes : []).includes(type) || done.has(type))) || new RegExp(`^\\s*(?:[-*]\\s*)?motion\\s+${u.snap}\\s*·\\s*skipped:\\s*\\S`, 'im').test(coverage)) continue
+    done.add(type)
+    problems.push(`Page ${u.snap} (${type}) showed signs of motion (${String(u.signs).replace(/[^\w ,]/g, '').slice(0, 120)}) but was not recorded: go to it, run \`node explore.mjs motion <run>\` and merge again, or add “motion ${u.snap} · skipped: <why>” to coverage.md.`)
+  }
+  return { problems, warnings: [] }
 }
 
 /**

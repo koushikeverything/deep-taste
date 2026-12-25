@@ -49,7 +49,7 @@ function itemOf(o) {
 
 /** @typedef {{ type: string, at: number, before: number, height: number, repeat: number, surface: string | null, cover: string | null, theme: string, gradient?: string | null, contentWidth: number | null, grid: { columns: number, gap: number | null } | null, items: { key: string, item: Item }[] }} BpSection */
 /** @typedef {{ height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] }} BpHeader */
-/** @typedef {{ type: string, snap: string, motion?: any, keyOf?: Map<any, string>, header: { height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] } | null, desktop: BpSection[], phone: BpSection[], phoneHeader?: BpHeader | null, menu?: { box: number[], surface: string | null, theme: string, items: { key: string, item: Item }[] } | null }} BpPage */
+/** @typedef {{ type: string, snap: string, alike?: string[], unwatched?: string | null, motion?: any, keyOf?: Map<any, string>, header: { height: number, surface: string | null, transparent: boolean, items: { key: string, item: Item }[] } | null, desktop: BpSection[], phone: BpSection[], phoneHeader?: BpHeader | null, menu?: { box: number[], surface: string | null, theme: string, items: { key: string, item: Item }[] } | null }} BpPage */
 
 /**
  * The pages of a run with keyed items: the first snapped sample of each page type, then (1.4.2) every other one
@@ -64,6 +64,8 @@ export function blueprintPages(run) {
   const root = join(run, 'snaps')
   /** @type {Map<string, string[]>} */
   const seen = new Map()
+  /** 1.5.1: what each kept page is made of, to tell another page of its kind in the same order from one that only shares the order @type {{ order: string, kind: string, parts: Set<string>, page: BpPage }[]} */
+  const kept = []
   const have = new Set(existsSync(root) ? readdirSync(root) : [])
   // loop 5: every recorded page, in the digest's order, so that both name a pattern the same
   const recorded = (Array.isArray(site.motion?.recorded) ? site.motion.recorded : []).map(String).filter((/** @type {string} */ d) => have.has(d)).map((/** @type {string} */ dir) => ({ dir, motion: readMotionFile(join(root, dir)) })).filter((/** @type {any} */ r) => r.motion)
@@ -76,7 +78,9 @@ export function blueprintPages(run) {
     if (!Array.isArray(sw)) continue
     const order = (sw.find((/** @type {any} */ a) => a?.width === RICH)?.sections ?? []).map((/** @type {any} */ s) => (s?.type === 'other' ? `other ${num(s.contentWidth)} ${num(s.grid?.columns) ?? 1}` : s?.type)).join('|')
     const alikes = seen.get(kind) ?? []
-    if (alikes.includes(order)) continue
+    const parts = partsOf(sw)
+    const twin = kept.find((k) => k.kind === kind && k.order === order && shareOf(k.parts, parts) >= 0.4)
+    if (twin) { (twin.page.alike ??= []).push(String(p.snap)); continue }
     seen.set(kind, [...alikes, order])
     const type = alikes.length ? `${kind}-${alikes.length + 1}` : kind
     const at = (/** @type {number} */ w) => sw.find((/** @type {any} */ a) => a?.width === w && Array.isArray(a.sections))
@@ -104,13 +108,16 @@ export function blueprintPages(run) {
     /** @returns {BpHeader | null} */
     const headAt = (/** @type {number} */ w, /** @type {string} */ mark) => { const h = at(w)?.header; return h ? { height: num(h.height) ?? 0, surface: hex(h.surface), transparent: h.transparent === true, items: keyed(h.outline, mark) } : null }
     const m = at(PHONE_W)?.menu, moves = recorded.find((r) => r.dir === p.snap)?.motion
-    out.push({
-      type, snap: String(p.snap), ...(moves ? { motion: moves, keyOf } : {}), header: headAt(RICH, '.0'),
+    /** @type {BpPage} */
+    const page = ({
+      type, snap: String(p.snap), ...(moves ? { motion: moves, keyOf } : Array.isArray(site.unrecorded) && site.unrecorded.some((/** @type {any} */ u) => u?.snap === p.snap) ? { unwatched: String((site.unrecorded.find((/** @type {any} */ u) => u?.snap === p.snap) ?? {}).signs ?? '').replace(/[^\w ,]/g, '').slice(0, 120) } : {}), header: headAt(RICH, '.0'),
       desktop: sectionsAt(RICH, ''), phone: sectionsAt(PHONE_W, '@375'),
       // 1.4.3: the phone's own header, and its menu when the walk opened it
       phoneHeader: headAt(PHONE_W, '@375.0'),
       menu: m && Array.isArray(m.box) && m.box.length === 4 && m.box.every((/** @type {unknown} */ v) => num(v) !== null) ? { box: m.box, surface: hex(m.surface), theme: m.theme === 'dark' ? 'dark' : 'light', items: keyed(m.outline, '@375.menu') } : null,
     })
+    out.push(page)
+    kept.push({ order, kind, parts, page })
   }
   // 1.4.5: the wordmark is read at 1440; the phone's is the same drawing, at its own size there
   for (const p of out) {
@@ -119,6 +126,28 @@ export function blueprintPages(run) {
     m.face = { ...d.face, size: Math.round(((d.face.size * m.box[3]) / d.box[3]) * 10) / 10 }
   }
   return out
+}
+
+/** 1.5.1: what a page holds at 1440: per section, the kinds of thing in it with their sizes and fills @param {any[]} sw */
+const partsOf = (sw) => new Set((sw.find((a) => a?.width === RICH)?.sections ?? []).flatMap((/** @type {any} */ s, /** @type {number} */ i) => (s?.outline ?? []).map((/** @type {any} */ o) => [i, o?.kind, num(o?.size), o?.fill ?? '', num(o?.columns)].join('|'))))
+/** how much of two pages is the same, 0 to 1 @param {Set<string>} a @param {Set<string>} b */
+const shareOf = (a, b) => { const both = [...a].filter((x) => b.has(x)).length, all = a.size + b.size - both; return all ? both / all : 1 }
+
+/** 1.5.1: how a page opens: the sections that begin on its first screen, with their keyed items @param {BpPage} p @returns {BpSection[]} */
+export function openingOf(p) {
+  const out = []
+  let y = p.header?.height ?? 0
+  for (const s of p.desktop) { y += s.before; if (y > 700 && out.length) break; out.push(s); y += s.height * s.repeat; if (y >= 900) break }
+  return out
+}
+/** 1.5.1: each kind of page opens in its own way: one that no piece draws from is pointed at @param {BpPage[]} pages @param {{ els?: any[] }[]} pieces @param {string} [coverage] */
+export function openingChecks(pages, pieces, coverage = '') {
+  const drawn = new Set(pieces.flatMap((p) => (p.els ?? []).map((e) => String(e.key))))
+  const left = pages.filter((p) => !(/-\d+$/.test(p.type) && !/^other-/.test(p.type))).filter((p) => {
+    const keys = openingOf(p).flatMap((s) => s.items.map((i) => i.key))
+    return keys.length && !keys.some((k) => drawn.has(k)) && !new RegExp(`^\\s*(?:[-*]\\s*)?(?:opening|page-type)\\s+${p.type}\\s*·\\s*skipped:\\s*\\S`, 'im').test(coverage)
+  }).map((p) => p.type)
+  return left.length ? [`How ${left.length > 1 ? 'these pages open' : 'this page opens'} is drawn in no piece: ${left.join(', ')}. Draw each one's first screen as an “Opening · <page type>” piece, with its keys from blueprint.md, or add “opening <page type> · skipped: <why>” to coverage.md.`] : []
 }
 
 /** every keyed item of the pages @param {BpPage[]} pages @returns {Map<string, Item>} */
@@ -190,6 +219,10 @@ export function blueprintMarkdown(pages, origin) {
     out.push('', `## ${p.type} · desktop ${RICH}${no ? ` (snap ${no} of the walk)` : ''}`)
     const head = (/** @type {BpHeader | null | undefined} */ h) => { if (h) out.push('', `**Header** · ${h.height} tall${h.surface ? ` · on ${h.surface}${h.transparent ? ' (no fill of its own)' : ''}` : ''}`, ...h.items.map((x) => line(x.key, x.item, fonts))) }
     head(p.header)
+    if (p.alike?.length) out.push('', `Laid out the same, and not written out: snap ${p.alike.map((x) => x.match(/^0*(\d{1,3})-/)?.[1] ?? '?').join(', ')}.`)
+    const opens = openingOf(p)
+    if (opens.length) out.push('', `**Opening** · the first screen is ${opens.map((s) => `${s.type} (${s.at})`).join(', then ')}: draw it as this page type's own piece; see the top of widths/${RICH}.png and widths/${PHONE_W}-top.png in the snap's folder`)
+    if (typeof p.unwatched === 'string') out.push('', `**Not recorded** · how this page moves is not known${p.unwatched ? `; it showed ${p.unwatched}` : ''}. That is not the same as standing still.`)
     if (p.motion) { const l = [...headerMoves(p.motion), ...sectionMoves(p.motion, 0, 0, keyOf)]; if (l.length) out.push('', '**The page itself**', ...l.map((x) => `- moves: ${x}`)) }
     list(p.desktop, p.motion)
     if (p.phone.length) {

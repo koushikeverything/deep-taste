@@ -9,6 +9,10 @@ const REST = [1, 0, 0, 1, 0, 0, 0, 0]
 /** what a change must be to be seen, per channel */
 const SEEN = [0.08, 2, 2, 0.01, 0.8, 0.8, 3, 4]
 export const KINDS = Object.freeze(['heading', 'part of a heading', 'text', 'button', 'card', 'media', 'drawing', 'line', 'scene', 'header', 'nav item', 'section', 'block', 'shape'])
+/** 1.5.1: what may change at once under the pointer; what a bar at the screen's edge may do */
+export const DOES = Object.freeze(['comes in', 'goes', 'gets an underline', 'loses its underline', 'gets a shadow', 'loses its shadow', 'grows clearer', 'fades', 'shifts', 'grows'])
+const ORDER = ['top', 'foot', 'left', 'right', 'float']
+export const BARS = Object.freeze(['stays', 'leaves', 'leaves, comes back', 'partly leaves', 'comes in', 'sticks'])
 
 const median = (/** @type {number[]} */ v) => { const s = v.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : 0 }
 const r1 = (/** @type {number} */ v, k = 10) => Math.round(v * k) / k
@@ -106,19 +110,33 @@ export function straight(p) {
 const lead = (a, b) => CHANNELS.reduce((best, _, i) => (Math.abs(a[i] - b[i]) / SEEN[i] > Math.abs(a[best] - b[best]) / SEEN[best] ? i : best), 0)
 
 /**
- * @param {{ raw: any, header: any, smooth: any, pins: any[], stopped: boolean, windowed: boolean }} rec
- * @param {{ sections?: [number, number][], calm?: any }} [o]
+ * @param {{ raw: any, header: any, smooth: any, pins: any[], stopped: boolean, windowed: boolean, bars?: any, now?: any[], pointed?: string[], covered?: string[], inside?: Record<string, number[]> }} rec
+ * @param {{ sections?: [number, number][], calm?: any, phone?: any }} [o] calm: the visit under reduced motion; phone: the one as a phone
  */
-export function readMotion(rec, { sections = [], calm = null } = {}) {
+export function readMotion(rec, { sections = [], calm = null, phone = null } = {}) {
   const raw = rec.raw, H = raw.h || 900
   let fits = 0 // a page with thousands of movements: the first ones are measured whole (F-03)
   const phaseAt = (/** @type {number} */ t) => { let p = 'load'; for (const [at, name] of raw.marks) if (at <= t) p = name; return p }
   const sectionOf = (/** @type {any} */ k) => { if (k.fixed || k.kind === 'header' || k.kind === 'nav item') return 0; const y = k.box[1] + Math.min(k.box[3], 200) / 2; const i = sections.findIndex(([t, h]) => y >= t - 4 && y < t + h); return i + 1 }
   const kindOf = (/** @type {any} */ k) => (KINDS.includes(k.kind) ? k.kind : 'shape')
+  // 1.5.1: a turn is told from -180 to 180: over that edge it goes on
+  for (const k of raw.els) for (let i = 1, add = 0; i < k.s.length; i++) { const d = k.s[i][2][4] + add - k.s[i - 1][2][4]; if (Math.abs(d) > 180) add -= Math.round(d / 360) * 360; if (add) k.s[i][2] = k.s[i][2].map((/** @type {number} */ v, /** @type {number} */ c) => (c === 4 ? v + add : v)) }
+  // 1.5.1: rows the wheel brought under the pointer. A hover begins as the pointer comes on, ends as it goes off, and hardly ever happens
+  // to a thing of its kind the pointer is not on; a reveal does
+  // of its kind: the same sort of thing, taken as far, in the same time; on the way out, cut short perhaps, as on its own way in
+  const kindly = (/** @type {any} */ a) => { const A = lookOf(a.from, a.w, a.h), B = lookOf(a.to, a.w, a.h); return [raw.els[a.el]?.kind, a.props.join(), a.ms, ...A.map((v, i) => Math.round(Math.abs(v - B[i]) * (i === 0 || i === 3 ? 100 : 1)))].join('|') }
+  const whole = new Map(), same = (/** @type {any} */ a) => [a.el, a.pseudo, a.props.join()].join('|')
+  const wheeled = raw.anims.filter((/** @type {any} */ a) => a.by === 'transition' && /^(scroll|back)$/.test(a.phase))
+  for (const a of wheeled) if (a.under === 'in' && !whole.has(same(a))) whole.set(same(a), kindly(a))
+  const rows = new Set([...group(wheeled, (/** @type {any} */ a) => (a.under === 'out' && whole.get(same(a))) || kindly(a)).values()]
+    .filter((l) => l.some((a) => a.under === 'in') && l.some((a) => a.under === 'out') && l.filter((a) => a.under).length >= l.length * 0.7)
+    .flatMap((l) => l.filter((a) => a.under === 'in' && dist(lookOf(a.from, a.w, a.h), REST) < 0.5).map((a) => a.el)))
   /** @type {any[]} one entry a movement */
   const moves = []
   /** @type {any[]} */
   const tied = [], loops = [], pointer = []
+  /** 1.5.1: what a script turns without end @type {Set<number>} */
+  const turning = new Set()
   /** @type {Map<number, { k: any, x: number[], y: number[] }>} where browser transitions took a thing while only the pointer moved */
   const near = new Map()
 
@@ -148,7 +166,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
     }
     if (!a.ms || (!Object.keys(ch).length && !other.length)) continue
     if (a.phase === 'pointer') { const at = near.get(a.el) ?? { k, x: [], y: [] }; at.x.push(B[1]); at.y.push(B[2]); near.set(a.el, at) }
-    if (a.phase === 'ready' || a.phase === 'between') continue
+    if (a.phase === 'ready' || a.phase === 'between' || a.phase.startsWith('leave ') || a.under === 'left' || (a.under === 'out' && rows.has(a.el))) continue
     // many keyframes with a straight line between them are a curve, or a spring, worked out ahead: read off its points
     let ease = a.ease === 'spring' ? 'spring' : parseEase(a.ease), worked = false
     if (looks.length >= 6 && a.even && Object.keys(ch).length && !there) {
@@ -156,7 +174,7 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
       if (f) { ease = f.spring ? 'spring' : f.off <= 0.12 ? f.ease : null; worked = true }
     }
     const paint = Object.fromEntries(['color', 'backgroundColor', 'borderColor'].filter((c) => a.from[c] && a.to[c] && a.from[c] !== a.to[c]).map((c) => [c, [a.from[c], a.to[c]]]))
-    moves.push({ k, phase: a.phase, start: (a.began ?? a.at) + a.delay, delay: a.delay, ms: a.ms, ease, fitted: worked, off: 0, known: true, change: ch, end: B, props: other, top: a.top - (A[2] || 0), y: a.y, by: a.by, pseudo: a.pseudo, own: a.own, paint })
+    moves.push({ k, phase: a.under && rows.has(a.el) ? 'hover row' : a.phase, start: (a.began ?? a.at) + a.delay, delay: a.delay, ms: a.ms, ease, fitted: worked, off: 0, known: true, change: ch, end: B, props: other, top: a.top - (A[2] || 0), y: a.y, by: a.by, pseudo: a.pseudo, own: a.own, paint })
   }
 
   // a fade and a rise that go together are one movement, though the browser runs each property by itself
@@ -237,7 +255,15 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
       if (Math.abs(far[c] - a[c]) < SEEN[c]) continue
       const ms = s[s.length - 1][0] - s[go - 1][0]
       if (phase === 'pointer') { if (!tiedEls.has(k.i)) pointer.push({ k, change: change(a, far), far: Math.hypot(far[1] - a[1], far[2] - a[2]) }); continue }
-      if (phase === 'ready' || phase === 'between') continue
+      if (phase === 'ready' || phase === 'between' || phase.startsWith('leave ')) continue
+      // 1.5.1: turned round by the pointer: how fast at most, and how long it goes on once the pointer has left
+      if (phase.startsWith('hover ') && Math.max(...s.map((/** @type {any} */ x) => x[2][4])) - Math.min(...s.map((/** @type {any} */ x) => x[2][4])) >= 300) {
+        const gone = raw.marks.find((/** @type {any} */ m) => m[0] > s[go][0] && m[1].startsWith('leave ')), end = s.length > 2 && dist(s[s.length - 1][2], s[s.length - 2][2]) === 0 ? s[s.length - 2][0] : s[s.length - 1][0]
+        let peak = 0
+        for (let i = go + 4; i < s.length; i++) { const d = s[i][0] - s[i - 4][0]; if (d > 20) peak = Math.max(peak, Math.abs(s[i][2][4] - s[i - 4][2][4]) / d * 1000) }
+        moves.push({ k, phase, start: s[go - 1][0], delay: null, ms, ease: null, fitted: true, off: 0, known: true, change: {}, props: [], top: 0, y: s[go][1], by: 'script', pseudo: false, own: false, paint: {}, spin: { peak: Math.round(peak / 10) * 10, coast: gone ? Math.max(0, Math.round((end - gone[0]) / 100) * 100) : 0 } })
+        continue
+      }
       // goes on at one speed: a marquee; the jump back to its start is left out
       if ((c === 1 || c === 2) && ms >= 900) {
         const v = s.slice(1).map((/** @type {any} */ x, /** @type {number} */ i) => [x[0] - s[i][0], x[2][c] - s[i][2][c]]).filter((/** @type {number[]} */ d) => d[0] > 4 && d[1] !== 0).map((/** @type {number[]} */ d) => (d[1] / d[0]) * 1000)
@@ -247,6 +273,17 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
           let best = /** @type {any[]} */ ([]), cur = /** @type {any[]} */ ([])
           for (const x of steady) { if (cur.length && Math.sign(x[2][c] - cur[cur.length - 1][2][c]) === -Math.sign(mid)) cur = []; cur.push(x); if (cur.length > best.length) best = cur }
           loops.push({ what: 'marquee', kind: kindOf(k), section: sectionOf(k), axis: CHANNELS[c], speed: r1(straight(best.map((x) => [x[0], x[2][c]])).slope * 1000), ms: 0, width: Math.round(k.box[2]), up: k.up })
+          continue
+        }
+      }
+      // 1.5.1: and a turn that goes on at one speed: a spin
+      if (c === 4 && ms >= 900 && Math.abs(s[s.length - 1][2][4] - a[4]) >= 300) {
+        const v = s.slice(4).map((/** @type {any} */ x, /** @type {number} */ i) => (x[2][4] - s[i][2][4]) / Math.max(1, x[0] - s[i][0])), mid = median(v)
+        // one that turns round once and then stands did not run on: it still turned when the part of the visit ended, or went round twice
+        const over = raw.marks.find((/** @type {any} */ m) => m[0] > s[0][0])?.[0] ?? raw.took, on = Math.abs(s[s.length - 1][2][4] - a[4]) >= 700 || over - s[s.length - 1][0] < 200
+        if (mid && on && v.filter((/** @type {number} */ x) => Math.abs(x - mid) <= Math.abs(mid) * 0.35).length >= v.length * 0.7) {
+          if (!turning.has(k.i)) loops.push({ what: 'spin', kind: kindOf(k), section: sectionOf(k), change: { [CHANNELS[4]]: [0, Math.sign(mid) * 360] }, props: [], ms: Math.round(360 / Math.abs(mid)), alternate: false, ease: [0, 0, 1, 1], up: k.up })
+          turning.add(k.i)
           continue
         }
       }
@@ -305,22 +342,68 @@ export function readMotion(rec, { sections = [], calm = null } = {}) {
   for (const g of reveals) g.again = downMoves.some((m) => again.has(m.k.i) && kindOf(m.k) === g.kind && sectionOf(m.k) === g.section)
 
   /** what a rest of the pointer, or a press, sets off @param {string} start */
-  const answers = (start) => [...group(alive.filter((m) => m.phase.startsWith(start)), (m) => m.phase).entries()].map(([phase, l]) => ({
-    on: phase.slice(start.length), does: [...group(l, (m) => [m.own ? 'itself' : kindOf(m.k), m.ms, Object.keys(m.change).join(), m.props.join()].join('|')).values()].map(([m]) => ({
-      part: m.own ? 'itself' : kindOf(m.k), change: m.change, paint: m.paint, props: m.props.filter((/** @type {string} */ p) => !/color/i.test(p)), ms: Math.round(m.ms), delay: Math.round(m.delay ?? 0), ease: m.ease, fitted: m.fitted,
+  // 1.5.1: what also moves while nothing is touched is not the pointer's doing; and is it in the thing, or elsewhere on the page?
+  const idle = new Set([...turning, ...alive.filter((m) => m.phase === 'rest').map((m) => m.k.i)])
+  const partOf = (/** @type {any} */ m) => (m.own ? 'itself' : kindOf(m.k)), apartOf = (/** @type {any} */ m, /** @type {string} */ on) => !m.own && Array.isArray(rec.inside?.[on]) && !rec.inside[on].includes(m.k.i)
+  const answers = (/** @type {string} */ start) => [...group(alive.filter((m) => m.phase.startsWith(start) && !(start === 'hover ' && m.by === 'script' && idle.has(m.k.i))), (m) => m.phase).entries()].map(([phase, l]) => ({
+    on: phase.slice(start.length), does: [...group(l, (m) => [partOf(m), m.spin ? 0 : m.ms, Object.keys(m.change).join(), m.props.join(), !!m.spin].join('|')).values()].map(([m]) => ({
+      part: partOf(m), ...(apartOf(m, phase.slice(start.length)) ? { beside: true } : {}), ...(m.spin ? { spin: m.spin } : {}), change: m.change, paint: m.paint, props: m.props.filter((/** @type {string} */ p) => !/color/i.test(p)), ms: Math.round(m.ms), delay: Math.round(m.delay ?? 0), ease: m.ease, fitted: m.fitted,
     })).slice(0, 5),
   }))
-  const pins = rec.pins.map((p) => ({ section: sectionOf({ box: p.box, kind: '' }), hold: p.hold, top: p.top, height: p.box[3] }))
+  const hover = /** @type {any[]} */ (answers('hover '))
+  // a card the wheel brought under the pointer answers as the card pointed at does: told once
+  const row = hover.find((h) => h.on === 'row'), told = (/** @type {any} */ d) => JSON.stringify([d.change, d.paint, d.ms])
+  if (row) { row.does = row.does.filter((/** @type {any} */ d) => !hover.some((h) => h.on === d.part && h.does.some((/** @type {any} */ x) => x.part === 'itself' && told(x) === told(d)))); if (!row.does.length) hover.splice(hover.indexOf(row), 1) }
+  // 1.5.1: a change without a transition: at once
+  for (const [on, l] of group(rec.now ?? [], (x) => x.on)) {
+    let at = hover.find((h) => h.on === on)
+    if (!at) hover.push(at = { on, does: [] })
+    for (const [x] of group(l, (/** @type {any} */ x) => JSON.stringify([x.own, x.kind, x.pseudo, x.paint, x.does])).values()) if (at.does.length < 6) at.does.push({ part: x.own ? 'itself' : kindOf(x), change: {}, paint: x.paint, props: [], ms: 0, delay: 0, ease: null, fitted: false, now: true, does: x.does })
+  }
+  const pins = /** @type {any[]} */ (rec.pins.map((p) => ({ section: sectionOf({ box: p.box, kind: '' }), hold: p.hold, top: p.top, height: p.box[3], ...(p.small ? { small: true, kind: kindOf(p) } : {}) })))
+  // 1.5.1: blocks held at one line, each arriving over the one before while that is still held
+  const large = rec.pins.map((p, i) => ({ p, i, from: p.box[1] - p.top })).filter((x) => !x.p.small).sort((a, b) => a.from - b.from)
+  for (let i = 0; i < large.length;) {
+    let j = i + 1
+    while (j < large.length && Math.abs(large[j].p.top - large[i].p.top) <= 60 && Math.abs(large[j].p.box[0] - large[i].p.box[0]) < 60 && large[j].from > large[j - 1].from + 40 && large[j].from - large[j - 1].p.box[3] < large[j - 1].from + large[j - 1].p.hold - 40) j++
+    if (j - i >= 2) for (let k = i; k < j; k++) pins[large[k].i].stack = { n: j - i, at: k - i + 1 }
+    i = j
+  }
   const early = (/** @type {any} */ r) => { const end = r.marks.find((/** @type {any} */ x) => !/^(ready|scroll)$/.test(x[1])); return end ? end[0] : Infinity }
   // what moved on the load and the way down, which both visits have
   const count = (/** @type {any} */ r) => new Set([...r.anims.filter((/** @type {any} */ a) => a.ms > 0 && a.line === 'time' && a.at <= early(r)).map((/** @type {any} */ a) => a.el), ...r.els.filter((/** @type {any} */ k) => k.s.filter((/** @type {any} */ x) => x[0] <= early(r)).length >= 4).map((/** @type {any} */ k) => k.i)]).size
   const fps = Math.round((raw.frames / raw.took) * 1000)
-  const h = rec.header, was = h?.top, down = h?.down, up = h?.up
+  const share = (/** @type {any} */ b) => (b && b.n ? b.seen / b.n : null)
+  /** 1.5.1: what is held at the edges of the screen, and what it does on the way down and back @param {any} b */
+  const barsOf = (b) => (!b?.top || !b.down ? [] : [...new Set([...Object.keys(b.top), ...Object.keys(b.down)])].filter((x) => /^(?:top|foot|left|right)(?: late)?$|^float \d+$/.test(x)).sort((x, y) => ORDER.indexOf(x.split(' ')[0]) - ORDER.indexOf(y.split(' ')[0])).slice(0, 10).flatMap((name) => {
+    const edge = name.split(' ')[0]
+    const t = b.top[name], d = b.down[name], u = b.up?.[name]
+    if (name.endsWith(' late')) return [{ edge, says: 'sticks', height: Math.round(d?.h ?? 0), n: d?.n ?? 0 }]
+    if (!d && !t) return []
+    // counted at the last look, when everything that ever stood there was known
+    const all = Math.max(t?.n ?? 0, d?.n ?? 0, u?.n ?? 0), at = [t, d, u].map((x) => (x ? x.seen / all : 0))
+    const says = at[0] < 0.15 ? (at[1] >= 0.5 ? 'comes in' : null) : at[1] < 0.15 ? (at[2] >= at[0] * 0.6 ? 'leaves, comes back' : 'leaves') : at[1] <= at[0] * 0.7 ? 'partly leaves' : 'stays'
+    return says ? [{ edge, says, height: Math.round(Math.max(t?.h ?? 0, d?.h ?? 0)), n: all }] : []
+  }))
+  const headerOf = (/** @type {any} */ h, /** @type {any} */ b) => {
+    const was = h?.top, down = h?.down, up = h?.up
+    if (!was) return null
+    // 1.5.1: a header can stand where it is while all that is in it goes
+    const [t, d, u] = [b?.top?.top, b?.down?.top, b?.up?.top].map(share), empty = (t ?? 0) > 0.5 && d !== null && d < 0.15
+    const hides = !!down && was.seen && (!down.seen || empty) && !!(was.held || down.held || up?.held || (up?.seen && (up.y ?? 0) > was.h + 40))
+    return { held: !!(down ?? was).held, hides, returns: !!down && hides && (empty && down.seen ? (u ?? 0) > 0.5 : !!up?.seen), height: [was.h, down?.h ?? was.h], ground: [was.ground, down?.ground ?? was.ground], line: !!down && down.shadow && !was.shadow, glass: !!down && down.blur && !was.blur }
+  }
+  // 1.5.1: something came in at the top and the page made room for it
+  const pushed = (raw.pushes ?? []).filter((/** @type {any} */ p) => p.px > 0), first = pushed.find((/** @type {any} */ p) => p.t > 300), run = first ? pushed.filter((/** @type {any} */ p) => p.t >= first.t && p.t - first.t < 1500) : []
+  const fills = run.length ? run[run.length - 1].h : 0
+  const px0 = Math.round(run.reduce((/** @type {number} */ a, /** @type {any} */ p) => a + p.px, 0))
   return {
     v: 1, height: raw.height, fps, rough: fps < 30, stopped: rec.stopped, windowed: rec.windowed, cut: raw.cut.elements + raw.cut.animations > 0,
-    load, reveals, hover: answers('hover '), opens: [...answers('open ').map((x) => ({ ...x, way: 'open' })), ...answers('close ').map((x) => ({ ...x, way: 'close' }))], tied: alike(tied).slice(0, 24), pins, loops: alike(loops).slice(0, 16),
+    load, reveals, hover, pointed: rec.pointed ?? [], covered: rec.covered ?? [], push: px0 >= 16 && px0 <= 260 && fills > 0 && fills <= px0 + 12 ? { at: Math.round(first.t), px: px0, ms: Math.round(run[run.length - 1].t - first.t) } : null, clocks: raw.clocks ?? 0,
+    films: alike((raw.films ?? []).map((/** @type {any} */ f) => ({ what: 'film', section: sectionOf({ box: f.box, kind: '' }), loop: f.loop }))),
+    bars: barsOf(rec.bars), phone: phone ? { header: headerOf(phone.header, phone.bars), bars: barsOf(phone.bars) } : null, opens: [...answers('open ').map((x) => ({ ...x, way: 'open' })), ...answers('close ').map((x) => ({ ...x, way: 'close' }))], tied: alike(tied).slice(0, 24), pins, loops: alike(loops).slice(0, 16),
     counts: raw.counts.map((/** @type {any} */ c) => ({ ms: c.ms, on: c.y > 0 ? 'scroll' : 'load' })).slice(0, 6),
-    header: was ? { held: !!(down ?? was).held, hides: !!down && was.seen && !down.seen && !!(was.held || down.held || up?.held || up?.seen), returns: !!down && !down.seen && !!up?.seen, height: [was.h, down?.h ?? was.h], ground: [was.ground, down?.ground ?? was.ground], line: !!down && down.shadow && !was.shadow, glass: !!down && down.blur && !was.blur } : null,
+    header: headerOf(rec.header, rec.bars),
     smooth: rec.smooth && rec.smooth.frames > 5 && rec.smooth.ms > 160 ? rec.smooth.ms : 0,
     follower: pointer.some((p) => p.k.fixed && p.far > 200), leans: pointer.filter((p) => !p.k.fixed && p.far <= 200).length,
     reduced: calm ? { moving: count(raw), calm: count(calm.raw), loops: alike(loops).length, says: !count(raw) ? null : count(calm.raw) <= Math.floor(count(raw) * 0.25) ? 'stands still' : count(calm.raw) <= count(raw) * 0.6 ? 'moves less' : 'moves as before' } : null,

@@ -343,6 +343,15 @@ export function writeInside(dir, name, data) {
   return p
 }
 
+/** 1.5.1: the family list of a `font` shorthand: what follows the size (a length, or a function such as clamp()) and its line height @param {string} v */
+export function familyOf(v) {
+  // parts of the value, split at spaces outside brackets and quotes; a slash stands alone
+  const parts = v.match(/\/|(?:[^\s/("']+|\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\)|"[^"]*"|'[^']*')+/g) ?? []
+  const at = parts.findIndex((p) => /^(?:clamp|calc|min|max)\(|^[\d.]+(?:px|r?em|%|pt|v[wh]|cq[iw])$/i.test(p))
+  if (at < 0) return null
+  return parts.slice(parts[at + 1] === '/' ? at + 3 : at + 1).join(' ').trim() || null
+}
+
 /** Font stacks the canvas uses: --taste-* font values, font-family and font declarations. @param {string} html */
 export function usedStacks(html) {
   const rules = canvasRules(html)
@@ -353,7 +362,7 @@ export function usedStacks(html) {
   for (const [k, v] of [...light, ...dark]) if ((/font|sans|serif|mono|display|heading|body|family/.test(k) || stack(v).some(isSystemFont)) && !/^[-\d.#]|\(/.test(v.trim()) || /^-apple-system/.test(v.trim())) stacks.push(res(v))
   for (const r of rules) for (const [p, v] of decls(r.body)) {
     if (p === 'font-family') stacks.push(res(v))
-    else if (p === 'font') { const m = res(v).match(/(?:^|\s)[\d.]+(?:px|rem|em|%|pt)(?:\s*\/\s*[\w.%-]+)?\s+(.+)$/); if (m) stacks.push(m[1]) }
+    else if (p === 'font') { const f = familyOf(res(v)); if (f) stacks.push(f) }
   }
   return [...new Set(stacks.map((s) => s.trim()).filter((s) => s && !/var\(/.test(s)))]
 }

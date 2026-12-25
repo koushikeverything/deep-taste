@@ -5,8 +5,9 @@ Read this after `E motion` has run on a website run, before drawing any piece th
 ## Record it
 
 `E motion R` records the page on screen. Snap the page with `--widths` first: its sections name the places.
-The page is loaded again at the same address, four times in all: to record, under reduced motion, for the
-pictures, and to leave it as it was. It takes about a minute. Do it for the home page and one or two more kinds of page; motion repeats.
+The page is loaded again at the same address, five times in all: to record, under reduced motion, as a phone, for the
+pictures, and to leave it as it was. It takes about a minute and a half. Do it for the home page and for one page of every
+kind whose snap says it shows signs of motion: an about page often moves in ways the home page does not.
 
 It writes into the page's snap folder:
 
@@ -17,6 +18,10 @@ It writes into the page's snap folder:
 It works on website runs only; a signed-in product is never loaded again to be watched (use `E states`). It scrolls, rests
 the pointer on one thing of each kind, and opens at most three view-only parts (a tab, a question). It follows no link and
 fills in nothing. A bot check stops it, as it stops `snap`.
+
+**What was not seen.** *Nothing changed (one was tried)*: the pointer rested on one such thing, and it stood still. *Not
+tried*: there was none to try, which says nothing; *could not reach it*: one was there, under something else. A page under *Not recorded* in `blueprint.md` was never watched: do not
+write that it stands still. *At once*: it changes without a transition; draw it without one.
 
 **What the marks mean.** *fitted*: the site moves it by script, and the curve is the nearest to what was seen, not what its
 authors wrote. *⚠ frames a second*: the page drew slowly, so fitted values are rough. *⚠ the page is long*: its foot was not
@@ -64,6 +69,12 @@ In plain CSS, with the tokens:
 | Hover, opening, tab | `transition: transform var(--taste-time-hover-button) var(--taste-ease-hover-button, ease)`; the `, ease` is for a key without a curve |
 | Spin, pulse, slides | `@keyframes` with `var(--taste-time-pulse)`, `infinite`, and `alternate` when the digest says so |
 | Draws itself | `stroke-dasharray` and a `stroke-dashoffset` that goes to 0, over the key's time |
+| Stacks (`stacks: 1 of 3`) | each block `position: sticky` at the same `top`, on its own ground, so that the next slides over it |
+| A label that sticks | `position: sticky; top: <n>px` beside the text that scrolls |
+| A bar at the foot or a side | `position: fixed`; if it leaves, move it out by its own height on the way down and back on the way up |
+| Spins under the pointer, and runs out | a little script: speed up to the measured degrees a second, then slow down over the measured time |
+| A clock that ticks | a script, once a second; still under reduced motion |
+| Films | drawn pictures in their place that drift or change slowly |
 | Pinned (`pin`) | `position: sticky; top: 0` in a box as tall as the screen plus `var(--taste-hold-pin)` |
 | Follows the scroll (`scrub`) | `animation-timeline: view()` from the measured start; or skip it and say so |
 
@@ -97,6 +108,7 @@ starts by itself, without `replay`. Reveal what the blueprint says is revealed, 
 ## Check
 
 `M check --run R` compares the tokens with what was measured (times within 10%, steps within 20 ms, distances within 2 px,
-marquee speed within 5%, curves closely), and fails a key with no piece and no line, a
-`data-motion` mark for motion the recording did not find, a piece that animates in CSS without a reduced-motion rule of its
+marquee speed within 5%, curves closely), and fails a key with no piece and no line,
+a page that showed signs of motion and was never recorded,
+a `data-motion` mark for motion the recording did not find, a piece that animates in CSS without a reduced-motion rule of its
 own, and a missing `motion.js`. An animation in a piece that uses no measured time is pointed at. A run without `E motion` is not held to any of this.

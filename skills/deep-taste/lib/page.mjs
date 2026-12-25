@@ -21,6 +21,8 @@ const UNROLL_FN = load('unroll')
 export const UNROLL = `(${UNROLL_FN})(false)`
 export const ROLL_BACK = `(${UNROLL_FN})(true)`
 export const DIGEST = load('digest')
+/** 1.5.1: signs that the page moves (page/signs.js) */
+export const SIGNS = `(${load('signs')})()`
 const CONSENT_FN = load('consent')
 /**
  * P2-5: the consent probe; hideOnly (a signed-in session) hides banners and never clicks. Loop 4 W4: with
